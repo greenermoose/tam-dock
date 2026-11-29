@@ -1,12 +1,26 @@
 WHATNOW
 
-Updated: 2026-11-28, with W1
+Updated: 2026-11-28, with W2
 
 STATE
 
-  0.1.0 native prototype. See README for build and use.
+  The 0.1.0 native prototype is implemented. W2 recorded seven dock and
+  bar comparisons in ideas/synthesis.md and set out the parity-first
+  milestones in ROADMAP.md.
 
 NEXT
 
-  1. Complete menu behavior and output handling (P01).
-  2. Port the live widgets and wire up the Tamlinux session (P02).
+  1. Complete compatible layout, menus, popups and output handling
+     (P01, 0.2.0).
+  2. Port the live widgets and panels, then rehearse native ownership
+     and the fallback (P02, 0.3.0 and 0.4.0).
+  3. Add optional grouped app switching after parity (P03, 0.5.0).
+
+WAITING FOR FRED
+
+  Desktop acceptance at each build milestone.
+
+WATCH OUT
+
+  The comparison is source-based. Keep the 0.7.8 behavior baseline and
+  current session owner during the replacement trial.

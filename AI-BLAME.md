@@ -22,3 +22,4 @@ describes:
 | Milestone | Tool | Model | Record |
 | --- | --- | --- | --- |
 | Native prototype | Codex 0.172.0 | gpt-6.2-sol | [W1](work/W1-native-dock) |
+| Dock research and parity roadmap | Codex 0.172.0 | gpt-6.2-sol | [W2](work/W2-dock-research) |

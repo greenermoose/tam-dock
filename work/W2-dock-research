@@ -1,0 +1,27 @@
+W2 DOCK RESEARCH
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Research docks, including the bar that Omarchy provides, and
+  record your findings in tam-dock/ideas. Evaluate ideas and update the
+  phases, plans, milestones, and ROADMAP of tam-dock based on what you
+  discover."
+  Fred: "Make sure to write this up in ideas/ in the tam-dock repo."
+  Fred: "Implement the plan."
+
+DONE
+
+  - Recorded seven source-based comparisons and the synthesis in ideas.
+  - Recorded Fred's parity-first choice in ROADMAP.md and linked the
+    adopted ideas to P01, P02 and P03.
+  - Passed idol-check, whitespace and local-link checks.
+
+HANDOFF
+
+  P01 covers the layout, menu and output contract. P02 covers the
+  parity trial and fallback. P03 relies on a tam-atom client binding
+  for grouped activation.

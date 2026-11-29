@@ -1,12 +1,48 @@
 # P02 Desktop parity
 
-Use the Tamlinux 0.7.8 bar as the parity baseline. Port workspace,
-indicator, clock, version, weather, tides, keyboard, agents, network,
-Bluetooth, audio, display, system info, tray and associated panels.
-Use native tam-keys for the keyboard board. Preserve existing user
-settings and helper contracts.
+**Status:** Planned. Current development version is 0.1.0.
 
-Land the pinned tam-atom and tam-dock source build, the native tam-keys
-pin, compatible menu and panel IPC routing, and a user service for the
-tam-pane session. Keep the current Hyprland fallback. Verify on headless
-tam-pane and in a desktop trial before preparing Tamlinux 0.7.9.
+## Goal
+
+Replace the bar, menu and panels on tam-pane after the parity trial.
+Use [Tamlinux 0.7.8](https://github.com/greenermoose/tamlinux/tree/bb2b6c327646438240246d0a214b7bfe6c7463d3/src/desktop/shell)
+as the behavior baseline.
+
+## Versions
+
+- **0.3.0** ports workspace, indicators, clock, version, weather, tides,
+  keyboard layout, agents, network, Bluetooth, audio, display, system
+  info, tray, power, and the associated panels. Use native tam-keys for
+  the keyboard board. Preserve widget IDs, settings and helper contracts.
+  Keep per-output active and occupied workspace state using the existing
+  tam-pane adapter semantics and tag IPC for occupancy. Preserve tray
+  pins, drawer and context menus, consistent icon slots, and panels
+  opening inward from either edge. See [Omarchy](../ideas/omarchy.md).
+- **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
+  assembly. Use the current UWSM graphical session and a user service.
+  Select the surface owner at startup. With native ownership, suppress
+  the Quickshell bar with `TAMLINUX_BAR=0` and disable the corresponding
+  menu and panel services. Keep the other Quickshell services active.
+  Route existing `tam-menu` and `tam-shell` bar, menu and panel calls
+  to the selected owner. Keep the Quickshell choice reversible on
+  tam-pane and retain the current Hyprland fallback.
+
+## Acceptance
+
+- Check the 0.3.0 widget and panel actions against the 0.7.8 stock
+  layout and a user override. Exercise disconnected devices, tray
+  actions, workspace changes across outputs, and existing bar, menu
+  and panel commands. Record the development trial.
+- For 0.4.0, rehearse the pinned source install and check a single bar
+  reservation and one command owner. Verify login and logout, native
+  service restart, app launch scope, existing desktop commands and
+  unrelated session services, then switch back to Quickshell and
+  exercise the Hyprland fallback. Fred's desktop parity trial gates
+  replacement.
+
+## Dependencies and risks
+
+Requires P01, pinned builds of tam-atom and tam-dock, and native tam-keys.
+Keep session ownership on its current contract. Track bar and service
+readiness as part of the cutover check. Tamlinux 0.7.9 is a conditional
+target once both milestones and the trial are complete.
