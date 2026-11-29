@@ -1,0 +1,22 @@
+W3 MACOS AND WINDOWS
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Do research on MacOS and Windows. Compare how their status
+  bars and dock areas work. Add an analsysis of their UI/UX to the
+  ideas/ folder and synthesis."
+
+DONE
+
+  - Compared Apple's and Microsoft's documented status areas, app
+    switching, and keyboard access in ideas/macos.md and
+    ideas/windows.md. Added the implications to ideas/synthesis.md.
+
+HANDOFF
+
+  Use the comparisons when designing P01 keyboard navigation, P02
+  status panels, and the optional P03 app switcher.
