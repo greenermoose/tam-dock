@@ -1,23 +1,21 @@
 WHATNOW
 
-Updated: 2026-11-28, with W7
+Updated: 2026-11-29, with W7
 
 STATE
 
   The dock is at 0.1.0. tam-pane 0.4.7 fixed nested fractional-scale
   pointer coordinates. Headless and live pointer checks passed at
-  both edges. See W7 for the builds and evidence.
+  both edges. Fred accepted the repeat trial. See W7 for evidence.
 
 NEXT
 
-  1. Record Fred's repeat prototype trial. Check blank left and
-     right clicks, a pinned launch, search, Tab/Enter, and Escape.
-  2. After prototype acceptance, complete compatible layout, menus,
-     popups, and output handling (P01, 0.2.0).
+  1. Complete compatible layout, menus, popups, and output handling
+     for P01, version 0.2.0.
 
 WAITING FOR FRED
 
-  Acceptance of the 0.1.0 prototype on the corrected compositor.
+  Nothing.
 
 WATCH OUT
 

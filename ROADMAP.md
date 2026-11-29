@@ -3,7 +3,7 @@
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 - **Current version:** 0.1.0 (dev)
-- **Progress:** PH01 is in progress. Nested pointer delivery is fixed. Fred’s repeat trial is pending. See [W7](work/W7-bottom-edge-input).
+- **Progress:** PH01 is in progress. Fred accepted the 0.1.0 prototype on 2026-11-29. See [W7](work/W7-bottom-edge-input).
 - **Versioning:** Each planned minor version marks a dock milestone. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -28,7 +28,7 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| 0.1.0 | Layer surfaces, clock, desktop-entry pins, and prototype menu implemented. Live Go opened at both edges. Repeat trial acceptance pending. | In progress |
+| 0.1.0 | Layer surfaces, clock, desktop-entry pins, and prototype menu implemented. Live Go opened at both edges after the nested pointer fix. | Accepted 2026-11-29 |
 | 0.2.0 | Compatible layout and complete menu behavior across outputs | Planned |
 
 ### Phase PH02: Desktop parity (0.3.0–0.4.0) — [P02](plans/P02-desktop-parity.md)

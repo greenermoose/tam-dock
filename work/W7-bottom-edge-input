@@ -9,6 +9,8 @@ GUIDANCE
 
   Fred: "Do the next work slice for tam-dock"
   Fred: "Proceed"
+  Fred: "Show me again, please"
+  Fred: "All passed"
 
 DONE
 
@@ -21,6 +23,9 @@ DONE
     from live input. Compositor binary SHA-256:
     dd9636430976d558e766f412f7dd4f6033ab3d9e83ef20f9174f223a0592e0f0
 
+  - On 2026-11-29 Fred passed the repeat trial on both edges,
+    including the pinned launch, Go search, Tab/Enter, and Escape.
+
 FAILED
 
   - Reproduced the original miss on tam-pane 0.4.6 with real nested
@@ -28,5 +33,4 @@ FAILED
 
 HANDOFF
 
-  Record Fred's result for the repeat prototype trial and the menu
-  and pin checks. Continue with P01 version 0.2.0 after acceptance.
+  Continue with P01 version 0.2.0 layout and menu parity.

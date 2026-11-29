@@ -1,6 +1,6 @@
 # P01 Native dock and menu
 
-**Status:** In progress at 0.1.0 (dev). The prototype is implemented.
+**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. The 0.2.0 parity milestone is next.
 
 ## Goal
 
@@ -16,7 +16,7 @@ anchor, overflow and keyboard behavior.
   The first nested trial found a bottom-edge input failure ([W6](../work/W6-prototype-trial)).
   tam-pane 0.4.7 corrects nested pointer coordinates and Go opened at
   both edges at 1.25× in the [repeat preview](../work/W7-bottom-edge-input).
-  Fred’s prototype acceptance is pending.
+  Fred passed the repeat trial on 2026-11-29.
 - **0.2.0** reads the existing three-group layout and position, output,
   visibility and reservation settings. Reload layout changes live and
   retain the last valid layout on invalid input. Keep the clock or
