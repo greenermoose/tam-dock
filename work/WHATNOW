@@ -1,19 +1,22 @@
 WHATNOW
 
-Updated: 2026-11-29, with W8
+Updated: 2026-11-29, with W9
 
 STATE
 
   The dock is at 0.1.1 on dev. Bar layout and edge changes reload live
   on the selected outputs, with a centered anchor where the groups
   fit. Headless checks cover reload, visibility and reservation.
-  Fred accepted the 0.1.0 prototype in W7.
+  Fred accepted the 0.1.0 prototype in W7. ROADMAP.md now orders the
+  work and gives completion checks through 0.8.x.
 
 NEXT
 
-  1. Add anchored layer popups in tam-atom. Use them for keyboard
-     overflow on narrow outputs and test dismissal and focus.
-  2. Complete menu behavior for the P01 0.2.0 parity milestone.
+  1. Target 0.1.2 for tam-atom anchored layer popups. Prove the Go
+     preview on both edges with dismissal and focus return.
+  2. Target 0.1.3 for named, keyboard-accessible overflow and check
+     narrow and mixed-scale outputs.
+  3. Complete menu behavior for the P01 0.2.0 parity milestone.
 
 WAITING FOR FRED
 

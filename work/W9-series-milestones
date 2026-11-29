@@ -1,0 +1,30 @@
+W9 SERIES MILESTONES
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W8
+
+GUIDANCE
+
+  Fred: "Fill out the milestones for the 0.1.x, 0.2.x, etc. series of
+  milestones for tam-dock. Think through what to do during each phase in
+  more detail and capture it in the tam-dock/ROADMAP.md file."
+  Fred selected "Number the next slices (Recommended)".
+  Fred: "Implement the plan."
+
+DONE
+
+  - Ordered work and added completion checks from 0.1.x through 0.8.x.
+  - Gave the next two slices tentative patch numbers and kept later
+    work ordered within its series.
+  - Verified phase links, milestone coverage, whitespace, and idol-check.
+
+FAILED
+
+  - The first idol-check flagged the heading and version syntax.
+    Restored the required format and reran the check.
+
+HANDOFF
+
+  Start with the 0.1.2 popup proof, then use it for overflow in 0.1.3.
