@@ -1,0 +1,32 @@
+W7 BOTTOM-EDGE INPUT
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W6
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-dock"
+  Fred: "Proceed"
+
+DONE
+
+  - Fixed nested pointer mapping in tam-pane 0.4.7 (3e1e6dd).
+    The compositor suite passed, including top and bottom pointer
+    events at scales 1.0 and 1.25 before and after resize.
+  - Dock 0.1.0 from 5c2d584 passed headless smoke on that compositor.
+    Its binary matched the SHA-256 in W6.
+  - Both previews reserved 34 logical pixels at 1.25 and opened Go
+    from live input. Compositor binary SHA-256:
+    dd9636430976d558e766f412f7dd4f6033ab3d9e83ef20f9174f223a0592e0f0
+
+FAILED
+
+  - Reproduced the original miss on tam-pane 0.4.6 with real nested
+    Wayland input. Its cursor mapped the click above the bottom bar.
+
+HANDOFF
+
+  Record Fred's result for the repeat prototype trial and the menu
+  and pin checks. Continue with P01 version 0.2.0 after acceptance.

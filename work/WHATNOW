@@ -1,27 +1,26 @@
 WHATNOW
 
-Updated: 2026-11-28, with W6
+Updated: 2026-11-28, with W7
 
 STATE
 
-  The 0.1.0 prototype passed headless smoke. Fred's nested desktop
-  trial found that clicks did not work in the bottom preview. Both
-  edges reserved 34 logical pixels. See W6 for the build and evidence.
+  The dock is at 0.1.0. tam-pane 0.4.7 fixed nested fractional-scale
+  pointer coordinates. Headless and live pointer checks passed at
+  both edges. See W7 for the builds and evidence.
 
 NEXT
 
-  1. Trace bottom-edge pointer events from tam-pane to the dock.
-     Compare both edges at scales 1 and 1.25 and on a resized output.
-     Fix the identified fault and repeat the P01 prototype trial.
+  1. Record Fred's repeat prototype trial. Check blank left and
+     right clicks, a pinned launch, search, Tab/Enter, and Escape.
   2. After prototype acceptance, complete compatible layout, menus,
      popups, and output handling (P01, 0.2.0).
 
 WAITING FOR FRED
 
-  Desktop acceptance after the bottom-edge click fix.
+  Acceptance of the 0.1.0 prototype on the corrected compositor.
 
 WATCH OUT
 
-  The headless smoke test maps Go by timer. Verify actual pointer and
-  keyboard input in the next desktop trial. Keep the current session
-  owner during dock development.
+  Headless dock smoke opens Go by timer. The compositor's nested
+  input regression delivers actual pointer events to both edges.
+  Keep the current session owner during dock development.

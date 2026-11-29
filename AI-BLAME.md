@@ -27,3 +27,4 @@ describes:
 | Influential docks and Raycast research | Codex 0.172.0 | gpt-6.2-sol | [W4](work/W4-influential-docks) |
 | Dock roadmap and milestones | Codex 0.172.0 | gpt-6.2-sol | [W5](work/W5-dock-roadmap) |
 | 0.1.0 prototype desktop trial | Codex 0.172.0 | gpt-6.2-sol | [W6](work/W6-prototype-trial) |
+| Bottom-edge pointer verification | Codex 0.172.0 | gpt-6.2-sol | [W7](work/W7-bottom-edge-input) |

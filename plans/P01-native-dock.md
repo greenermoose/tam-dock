@@ -12,9 +12,11 @@ anchor, overflow and keyboard behavior.
 
 - **0.1.0** implemented top/bottom layer surfaces, a clock, desktop-entry
   pins, and a Go menu prototype based on the shipped catalog. It merges
-  catalog extensions and filters basic labels. Headless smoke passed. Fred reported unresponsive bottom-edge clicks
-  in the [nested desktop trial](../work/W6-prototype-trial). Acceptance
-  is pending a fix and repeat trial.
+  catalog extensions and filters basic labels. Headless smoke passed.
+  The first nested trial found a bottom-edge input failure ([W6](../work/W6-prototype-trial)).
+  tam-pane 0.4.7 corrects nested pointer coordinates and Go opened at
+  both edges at 1.25× in the [repeat preview](../work/W7-bottom-edge-input).
+  Fred’s prototype acceptance is pending.
 - **0.2.0** reads the existing three-group layout and position, output,
   visibility and reservation settings. Reload layout changes live and
   retain the last valid layout on invalid input. Keep the clock or
