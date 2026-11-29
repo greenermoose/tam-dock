@@ -9,10 +9,13 @@ A blank bar press opens a grabbing xdg popup anchored to that output.
 The preview control socket accepts route toggles from the same user
 and is scoped to the Wayland display. Shortcut clients use tam-pane IPC
 to identify the focused output or, for Start, the pointer output.
-Shortcut menus render the same contents in an ARGB layer with exclusive
+Shortcut menus render in an ARGB layer with exclusive
 keyboard focus and no work-area reservation. Escape, selection, and an
 outside press on that output dismiss the menu. Layout and output changes
 close the transient before disposing of the bar.
+The same listener accepts select and input JSON requests for the preview.
+It acknowledges prompt creation and records completion separately in
+the caller's result files. Catalog reloads do not rebuild prompt rows.
 
 json-c reads bounded configuration, the installed menu catalog and
 user menu overrides. The periodic refresh publishes a validated merged

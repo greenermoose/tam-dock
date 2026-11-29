@@ -1,0 +1,32 @@
+W14 NATIVE SELECT AND INPUT PROMPTS
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W13
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Plan approved. Proceed."
+
+DONE
+
+  - 0.1.6 accepts the existing prompt payload and publishes the result
+    before the completion marker. Escape cancels immediately.
+  - make test passed with the extended tam-pane seat fixture on both
+    edges, including the fractional-scale output. The original 0.7.8
+    tam-menu-select passed with a temporary preview adapter for
+    tam-shell, returning the expected stdout and status.
+  - Dock executable SHA-256:
+    d3a10e1c4f203453c881ef9666d3680404f02bba2da7411e61fc8396fbabf90c
+
+FAILED
+
+  - The first seat test caught the highlight change submitting an
+    option. Programmatic updates are now guarded.
+
+HANDOFF
+
+  Try the 0.1.6 build-tree preview. Walk through menu parity on both
+  edges for the 0.2.0 trial.

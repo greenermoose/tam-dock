@@ -13,7 +13,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, REQUEST_LIMIT = 386 };
+enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, ROUTE_LIMIT = 386, PAYLOAD_LIMIT = 128 * 1024,
+	REQUEST_LIMIT = PAYLOAD_LIMIT + 80 };
 
 struct peer {
 	int fd, timer;
@@ -25,6 +26,8 @@ static char *socket_path;
 static int listener = -1;
 static struct peer peers[PEER_LIMIT];
 static bool (*toggle_menu)(const char *, const char *, const char *);
+static bool (*open_prompt)(json_object *, const char *);
+static void (*close_menu)(void);
 
 bool dock_menu_route_valid(const char *name)
 {
@@ -115,11 +118,27 @@ out:
 	close(fd);
 }
 
-int dock_menu_send(const char *route)
+static json_object *parse_prompt(const char *text)
 {
-	char focused[64] = "", pointer[64] = "";
-	compositor_output(false, focused);
-	compositor_output(true, pointer);
+	size_t size = strlen(text);
+	if (size >= PAYLOAD_LIMIT)
+		return NULL;
+	struct json_tokener *tok = json_tokener_new();
+	if (!tok)
+		return NULL;
+	json_tokener_set_flags(tok, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
+	json_object *doc = json_tokener_parse_ex(tok, text, (int)size + 1);
+	bool ok = json_tokener_get_error(tok) == json_tokener_success &&
+		json_object_is_type(doc, json_type_object);
+	json_tokener_free(tok);
+	if (ok)
+		return doc;
+	json_object_put(doc);
+	return NULL;
+}
+
+static int send_request(const char *request, const char *failure)
+{
 	g_autofree char *path = control_path();
 	int fd = path ? tam_sock_connect(path, TIMEOUT_MS) : -1;
 	if (fd < 0) {
@@ -128,17 +147,93 @@ int dock_menu_send(const char *route)
 	}
 	int status = 1;
 	if (same_user(fd)) {
-		char request[REQUEST_LIMIT + 1], reply[32];
-		int n = snprintf(request, sizeof(request), "%s\t%s\t%s\n", route, focused, pointer);
-		if (send(fd, request, (size_t)n, MSG_NOSIGNAL) == n &&
-		    tam_sock_read_line(fd, reply, sizeof(reply), TIMEOUT_MS) >= 0 &&
-		    strcmp(reply, "OK") == 0)
-			status = 0;
+		struct timeval timeout = {.tv_usec = TIMEOUT_MS * 1000};
+		char reply[32];
+		if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0) {
+			while (*request) {
+				ssize_t n = send(fd, request, strlen(request), MSG_NOSIGNAL);
+				if (n < 0 && errno == EINTR)
+					continue;
+				if (n <= 0)
+					break;
+				request += n;
+			}
+			if (!*request && tam_sock_read_line(fd, reply, sizeof(reply), TIMEOUT_MS) >= 0 &&
+			    strcmp(reply, "OK") == 0)
+				status = 0;
+		}
 	}
 	close(fd);
 	if (status)
-		fputs("tam-dock: could not toggle the menu on the initiating output\n", stderr);
+		fprintf(stderr, "tam-dock: %s\n", failure);
 	return status;
+}
+
+int dock_menu_send(const char *route)
+{
+	char focused[64] = "", pointer[64] = "";
+	compositor_output(false, focused);
+	compositor_output(true, pointer);
+	g_autofree char *request = g_strdup_printf("%s\t%s\t%s\n", route, focused, pointer);
+	return send_request(request, "could not toggle the menu on the initiating output");
+}
+
+int dock_menu_send_prompt(const char *payload)
+{
+	json_object *doc = parse_prompt(payload);
+	if (!doc) {
+		fputs("tam-dock: invalid menu prompt JSON\n", stderr);
+		return 2;
+	}
+	const char *compact = json_object_to_json_string_ext(doc,
+		JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+	if (!compact || strlen(compact) >= PAYLOAD_LIMIT) {
+		json_object_put(doc);
+		fputs("tam-dock: menu prompt is too large\n", stderr);
+		return 2;
+	}
+	char focused[64] = "";
+	compositor_output(false, focused);
+	g_autofree char *request = g_strdup_printf("\topen\t%s\t%s\n", focused, compact);
+	json_object_put(doc);
+	return send_request(request, "could not open menu prompt");
+}
+
+int dock_menu_send_close(void)
+{
+	return send_request("\tclose\n", "could not close the menu");
+}
+
+static bool dispatch_request(char *request)
+{
+	if (!strcmp(request, "\tclose")) {
+		close_menu();
+		return true;
+	}
+	if (g_str_has_prefix(request, "\topen\t")) {
+		char *output = request + strlen("\topen\t");
+		char *payload = strchr(output, '\t');
+		if (!payload)
+			return false;
+		*payload++ = 0;
+		if (!output_name_valid(output))
+			return false;
+		json_object *doc = parse_prompt(payload);
+		bool ok = doc && open_prompt(doc, output);
+		json_object_put(doc);
+		return ok;
+	}
+	char *output = strchr(request, '\t');
+	if (!output)
+		return false;
+	*output++ = 0;
+	char *pointer = strchr(output, '\t');
+	if (pointer)
+		*pointer++ = 0;
+	else
+		pointer = output;
+	return dock_menu_route_valid(request) && output_name_valid(output) &&
+		output_name_valid(pointer) && toggle_menu(request, output, pointer);
 }
 
 static void accept_peers(int fd, unsigned events, void *data);
@@ -168,25 +263,17 @@ static void peer_read(int fd, unsigned events, void *data)
 			return;
 		if (n > 0) {
 			peer->len += (size_t)n;
+			size_t limit = peer->request[0] == '\t' ? REQUEST_LIMIT : ROUTE_LIMIT;
 			char *end = memchr(peer->request, '\n', peer->len);
-			if (!end && peer->len < sizeof(peer->request))
+			if (!end && peer->len < limit)
 				return;
-			if (end == peer->request + peer->len - 1 &&
+			bool ok = false;
+			if (peer->len <= limit && end == peer->request + peer->len - 1 &&
 			    !memchr(peer->request, 0, peer->len)) {
 				*end = 0;
-				char *output = strchr(peer->request, '\t');
-				if (output) {
-					*output++ = 0;
-					char *pointer = strchr(output, '\t');
-					if (pointer)
-						*pointer++ = 0;
-					else
-						pointer = output;
-					bool ok = dock_menu_route_valid(peer->request) && output_name_valid(output) &&
-						output_name_valid(pointer) && toggle_menu(peer->request, output, pointer);
-					send(fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4, MSG_NOSIGNAL);
-				}
+				ok = dispatch_request(peer->request);
 			}
+			send(fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4, MSG_NOSIGNAL);
 		}
 	}
 	peer_close(peer);
@@ -220,11 +307,14 @@ static void accept_peers(int fd, unsigned events, void *data)
 	atom_loop_unwatch(atom_main_loop(), listener);
 }
 
-bool dock_menu_listen(bool (*toggle)(const char *, const char *, const char *))
+bool dock_menu_listen(bool (*toggle)(const char *, const char *, const char *),
+	bool (*prompt)(json_object *, const char *), void (*close_current)(void))
 {
 	for (size_t i = 0; i < G_N_ELEMENTS(peers); i++)
 		peers[i].fd = -1;
 	toggle_menu = toggle;
+	open_prompt = prompt;
+	close_menu = close_current;
 	socket_path = control_path();
 	if (socket_path)
 		listener = tam_sock_listen(socket_path, 0600, PEER_LIMIT);

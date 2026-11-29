@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "menu-control.h"
 #include "menu-model.h"
+#include "menu-prompt.h"
 #include "menu-runtime.h"
 
 #include <atom/atom.h>
@@ -19,10 +20,11 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
+enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, OVERLAY_INSET = 34, MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
 enum { GROUP_LIMIT = 32, CLOCK_LIMIT = 3 * GROUP_LIMIT };
 
 struct dock {
+	struct menu_prompt *prompt;
 	struct atom_output_info output, menu_output;
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
@@ -139,6 +141,8 @@ static void menu_destroyed(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct dock *dock = data;
+	menu_prompt_finish(dock->prompt, NULL);
+	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->overflow_clock_count = 0;
 	dock->menu_search = dock->menu_back = NULL;
@@ -525,6 +529,37 @@ static bool overlay_press(atom_widget *hit, int x, int y, void *data)
 	return true;
 }
 
+static struct dock *find_dock(const char *output)
+{
+	struct dock *dock = NULL;
+	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+		if (docks[i].window && (!*output || strcmp(docks[i].output.name, output) == 0)) {
+			dock = &docks[i];
+			break;
+		}
+	}
+	return dock;
+}
+
+static bool open_overlay(struct dock *dock)
+{
+	dock->menu = atom_layer_add("org.tamlinux.dock.menu", dock->output.id,
+		ATOM_LAYER_OVERLAY, ATOM_ANCHOR_TOP | ATOM_ANCHOR_BOTTOM |
+		ATOM_ANCHOR_LEFT | ATOM_ANCHOR_RIGHT, 0, 0);
+	if (!register_menu(dock))
+		return false;
+	if (atom_layer_alpha_enable(dock->menu) != 0) {
+		close_menu();
+		return false;
+	}
+	atom_style(dock->menu, "dock-menu-overlay");
+	atom_layer_exclusive_zone_set(dock->menu, -1);
+	atom_layer_keyboard_set(dock->menu, true);
+	atom_win_press_set(dock->menu, overlay_press, dock);
+
+	return true;
+}
+
 static bool open_shortcut_menu(const char *input, const char *focused, const char *pointer)
 {
 	if (open_menu) {
@@ -542,29 +577,9 @@ static bool open_shortcut_menu(const char *input, const char *focused, const cha
 	if (*target)
 		route = target;
 	const char *output = !strcmp(route, "start") ? pointer : focused;
-	struct dock *dock = NULL;
-	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
-		if (docks[i].window && (!*output || strcmp(docks[i].output.name, output) == 0)) {
-			dock = &docks[i];
-			break;
-		}
-	}
-	if (!dock)
+	struct dock *dock = find_dock(output);
+	if (!dock || !open_overlay(dock))
 		return false;
-	dock->menu = atom_layer_add("org.tamlinux.dock.menu", dock->output.id,
-		ATOM_LAYER_OVERLAY, ATOM_ANCHOR_TOP | ATOM_ANCHOR_BOTTOM |
-		ATOM_ANCHOR_LEFT | ATOM_ANCHOR_RIGHT, 0, 0);
-	if (!register_menu(dock))
-		return false;
-	if (atom_layer_alpha_enable(dock->menu) != 0) {
-		close_menu();
-		return false;
-	}
-	atom_style(dock->menu, "dock-menu-overlay");
-	atom_layer_exclusive_zone_set(dock->menu, -1);
-	atom_layer_keyboard_set(dock->menu, true);
-	atom_win_press_set(dock->menu, overlay_press, dock);
-
 	atom_widget *card = atom_box_add(dock->menu, ATOM_VERTICAL);
 	if (!card) {
 		close_menu();
@@ -578,6 +593,27 @@ static bool open_shortcut_menu(const char *input, const char *focused, const cha
 	dock->menu_parent = card;
 	set_menu_route(dock, route);
 	return open_menu == dock;
+}
+
+static bool open_prompt_menu(json_object *payload, const char *focused)
+{
+	struct dock *dock = find_dock(focused);
+	if (!dock)
+		return false;
+	struct menu_prompt *prompt = menu_prompt_new(payload, open_menu ? open_menu->prompt : NULL);
+	if (!prompt)
+		return false;
+	close_menu();
+	if (!open_overlay(dock)) {
+		menu_prompt_free(prompt);
+		return false;
+	}
+	dock->prompt = prompt;
+	if (!menu_prompt_show(prompt, dock->menu, &dock->menu_parent, bottom, OVERLAY_INSET)) {
+		close_menu();
+		return false;
+	}
+	return true;
 }
 
 static void show_go(atom_widget *widget, void *data)
@@ -981,9 +1017,13 @@ static bool refresh_outputs(void *unused)
 int main(int argc, char **argv)
 {
 	if (argc > 1 && strcmp(argv[1], "menu") == 0) {
+		if (argc == 4 && strcmp(argv[2], "open") == 0)
+			return dock_menu_send_prompt(argv[3]);
+		if (argc == 3 && strcmp(argv[2], "close") == 0)
+			return dock_menu_send_close();
 		const char *route = argc == 4 ? (dock_menu_route_valid(argv[3]) ? argv[3] : NULL) : "go";
 		if (argc < 3 || argc > 4 || strcmp(argv[2], "toggle") != 0 || !route) {
-			fputs("usage: tam-dock menu toggle [route]\n", stderr);
+			fputs("usage: tam-dock menu toggle [route] | open JSON | close\n", stderr);
 			return 2;
 		}
 		return dock_menu_send(route);
@@ -999,7 +1039,7 @@ int main(int argc, char **argv)
 		}
 		if (strcmp(argv[i], "--help") == 0) {
 			puts("usage: tam-dock [--position top|bottom] [--menu FILE] [--menu-control]\n"
-			     "       tam-dock menu toggle [route]");
+			     "       tam-dock menu toggle [route] | open JSON | close");
 			return 0;
 		}
 		if (strcmp(argv[i], "--position") == 0 && i + 1 < argc)
@@ -1031,12 +1071,13 @@ int main(int argc, char **argv)
 	int status = 1;
 	if (atom_init() == 0) {
 		atom_outputs(NULL, 0);
-		if (!*atom_error() && (!control || dock_menu_listen(open_shortcut_menu))) {
+		if (!*atom_error() && (!control || dock_menu_listen(open_shortcut_menu, open_prompt_menu, close_menu))) {
 			if (control) {
 				struct atom_theme theme = *atom_theme_get();
 				atom_theme_load_string(&theme, "[style]\n"
 					"window.dock-menu-overlay.bg = #00000000\n"
-					"window.dock-menu-overlay.padding = 34\n");
+					"window.dock-menu-overlay.padding = 34\n"
+					"box.dock-prompt-layout.bg = #00000000\n");
 				atom_theme_set(&theme);
 			}
 			menu_runtime_start(menu_results_changed);

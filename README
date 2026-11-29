@@ -14,7 +14,7 @@ BUILD AND USE
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Use libtam 0.18.1 or later
   for asynchronous menu helpers. Build tam-pane
-  build/tests/test_input_headless from the dock shortcut proof commit
+  build/tests/test_input_headless with the dock prompt seat proof
   to exercise real pointer and shortcut input.
   Build with tam-atom 0.4.4 and use tam-pane 0.4.8 or later for popup
   keyboard focus. make install and make uninstall honor PREFIX
@@ -54,6 +54,19 @@ SHORTCUT PREVIEW
   toggles also accept catalog routes and aliases, such as quick-launch.
   The preview starts tam-dock --menu-control on its own Wayland display.
   Close the nested compositor window to end the preview.
+
+SCRIPTED PROMPTS
+
+  In the preview display, tam-dock menu open JSON accepts the same
+  select and input payload as tam-shell menu open in Tamlinux 0.7.8.
+  Use absolute paths. Start with an empty or absent selectionFile and
+  an absent doneFile. The command returns when the dock accepts the
+  request. The dock writes the result followed by a newline before
+  creating doneFile. Select returns the label and optional tab-separated
+  detail, with the glyph omitted. Input can return an empty line.
+  Escape, an outside press on the prompt's output, or tam-dock menu
+  close completes the request without writing a result. A new prompt
+  cancels the previous one.
 
 WHERE THINGS ARE
 

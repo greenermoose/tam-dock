@@ -1,24 +1,22 @@
 WHATNOW
 
-Updated: 2026-11-29, with W13
+Updated: 2026-11-29, with W14
 
 STATE
 
-  Version 0.1.5 on dev. Go, Start, Quick Launch and Apps share a native
-  menu with live catalog reload, aliases, guards, checked rows and
-  the Font and Text Size providers. See W13 and the README.
+  Version 0.1.6 on dev. The native preview accepts select and input
+  payloads and publishes results and cancellation through the existing
+  result files. See W14 and the README.
 
 NEXT
 
-  1. Preserve select and input results and cancellation for 0.2.0.
-  2. Walk through menu parity on both edges for the 0.2.0 trial.
+  1. Walk through menu parity on both edges for the 0.2.0 trial.
 
 WAITING FOR FRED
 
-  Desktop trial of the 0.1.5 build-tree preview.
+  Desktop trial of the 0.1.6 build-tree preview.
 
 WATCH OUT
 
   Build with libtam 0.18.1 or later and tam-atom 0.4.4. Use tam-pane
-  0.4.8 or newer for popup keyboard focus and the W58 input fixture
-  for the shortcut proof.
+  0.4.8 or newer for popup focus and the W59 seat fixture for prompts.
