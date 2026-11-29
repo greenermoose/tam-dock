@@ -1,17 +1,19 @@
 WHATNOW
 
-Updated: 2026-11-29, with W7
+Updated: 2026-11-29, with W8
 
 STATE
 
-  The dock is at 0.1.0. tam-pane 0.4.7 fixed nested fractional-scale
-  pointer coordinates. Headless and live pointer checks passed at
-  both edges. Fred accepted the repeat trial. See W7 for evidence.
+  The dock is at 0.1.1 on dev. Bar layout and edge changes reload live
+  on the selected outputs, with a centered anchor where the groups
+  fit. Headless checks cover reload, visibility and reservation.
+  Fred accepted the 0.1.0 prototype in W7.
 
 NEXT
 
-  1. Complete compatible layout, menus, popups, and output handling
-     for P01, version 0.2.0.
+  1. Add anchored layer popups in tam-atom. Use them for keyboard
+     overflow on narrow outputs and test dismissal and focus.
+  2. Complete menu behavior for the P01 0.2.0 parity milestone.
 
 WAITING FOR FRED
 
@@ -19,6 +21,6 @@ WAITING FOR FRED
 
 WATCH OUT
 
-  Headless dock smoke opens Go by timer. The compositor's nested
-  input regression delivers actual pointer events to both edges.
-  Keep the current session owner during dock development.
+  Narrow bars use the sequential row until overflow is implemented.
+  The 0.1.1 build needs tam-atom's centered box and opt-in event loop.
+  Headless dock smoke opens Go by timer.

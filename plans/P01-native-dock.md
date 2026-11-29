@@ -1,6 +1,6 @@
 # P01 Native dock and menu
 
-**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. The 0.2.0 parity milestone is next.
+**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout is in 0.1.1 development. Anchored popups, overflow, and menu parity lead to 0.2.0.
 
 ## Goal
 
@@ -17,10 +17,11 @@ anchor, overflow and keyboard behavior.
   tam-pane 0.4.7 corrects nested pointer coordinates and Go opened at
   both edges at 1.25× in the [repeat preview](../work/W7-bottom-edge-input).
   Fred passed the repeat trial on 2026-11-29.
-- **0.2.0** reads the existing three-group layout and position, output,
+- **0.1.1** reads the existing three-group layout and position, output,
   visibility and reservation settings. Reload layout changes live and
   retain the last valid layout on invalid input. Keep the clock or
-  configured `centerAnchor` fixed when the groups fit. On narrow outputs,
+  configured `centerAnchor` fixed when the groups fit.
+- **0.2.0** completes narrow-output behavior. On narrow outputs,
   prioritize the anchor and a labeled keyboard-operable overflow containing
   the other controls in layout order, including a Go entry.
 - **0.2.0** preserves blank-area right-click Go and the existing Start and

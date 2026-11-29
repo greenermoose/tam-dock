@@ -28,3 +28,4 @@ describes:
 | Dock roadmap and milestones | Codex 0.172.0 | gpt-6.2-sol | [W5](work/W5-dock-roadmap) |
 | 0.1.0 prototype desktop trial | Codex 0.172.0 | gpt-6.2-sol | [W6](work/W6-prototype-trial) |
 | Bottom-edge pointer verification | Codex 0.172.0 | gpt-6.2-sol | [W7](work/W7-bottom-edge-input) |
+| 0.1.1 live layout | Codex 0.172.0 | gpt-6.2-sol | [W8](work/W8-live-layout) |

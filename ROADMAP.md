@@ -2,15 +2,15 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.1.0 (dev)
-- **Progress:** PH01 is in progress. Fred accepted the 0.1.0 prototype on 2026-11-29. See [W7](work/W7-bottom-edge-input).
-- **Versioning:** Each planned minor version marks a dock milestone. Tamlinux releases have their own version sequence.
+- **Current version:** 0.1.1 (dev)
+- **Progress:** PH01 is in progress. Fred accepted the 0.1.0 prototype on 2026-11-29. The 0.1.1 development build adds live layout and output handling.
+- **Versioning:** Bump the patch version with each development change in the 0.1.x series. Planned minor versions mark dock milestones. Tamlinux releases have their own version sequence.
 
 ## Phase summary
 
 | Phase | Versions | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
-| PH01 | 0.1.0–0.2.0 | Native layout and menu parity | [P01](plans/P01-native-dock.md) | In progress |
+| PH01 | 0.1.x–0.2.0 | Native layout and menu parity | [P01](plans/P01-native-dock.md) | In progress |
 | PH02 | 0.3.0–0.4.0 | Widget and panel parity and session integration | [P02](plans/P02-desktop-parity.md) | Planned |
 | PH03 | 0.5.0 | Optional grouped app switching | [P03](plans/P03-grouped-app-switching.md) | Planned |
 | PH04 | 0.6.0 | Go search, actions, and window switching | [P04](plans/P04-go-search.md) | Planned |
@@ -24,11 +24,12 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 ## Phases and milestones
 
-### Phase PH01: Native dock and menu (0.1.0–0.2.0) — [P01](plans/P01-native-dock.md)
+### Phase PH01: Native dock and menu (0.1.x–0.2.0) — [P01](plans/P01-native-dock.md)
 
 | Version | Milestone | Status |
 | --- | --- | --- |
 | 0.1.0 | Layer surfaces, clock, desktop-entry pins, and prototype menu implemented. Live Go opened at both edges after the nested pointer fix. | Accepted 2026-11-29 |
+| 0.1.1 | Live three-group layout, centered anchor, output selection, visibility, and reservation | Development |
 | 0.2.0 | Compatible layout and complete menu behavior across outputs | Planned |
 
 ### Phase PH02: Desktop parity (0.3.0–0.4.0) — [P02](plans/P02-desktop-parity.md)

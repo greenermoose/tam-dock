@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** Planned. Current development version is 0.1.0.
+**Status:** Planned.
 
 ## Goal
 

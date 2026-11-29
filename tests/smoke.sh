@@ -12,7 +12,18 @@ if [ ! -x "$pane" ]; then
 	exit 0
 fi
 runtime=$(mktemp -d)
-trap 'rm -rf "$runtime"' EXIT
+cleanup() {
+	for process in "${dock_pid:-}" "${pid:-}"; do
+		[ -n "$process" ] || continue
+		kill -TERM "$process" 2>/dev/null || :
+		wait "$process" 2>/dev/null || :
+	done
+	rm -rf "$runtime"
+}
+trap cleanup EXIT
+unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAMLINUX_BAR_LAYOUT TAM_PANE_SOCKET
+export HOME="$runtime/home" XDG_CONFIG_HOME="$runtime/config"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 for edge in top bottom; do
 	cat > "$runtime/run.sh" <<RUN
 #!/bin/sh
@@ -30,6 +41,7 @@ RUN
 	done
 	kill -TERM "$pid" 2>/dev/null || :
 	wait "$pid" || :
+	pid=
 	if ! test -f "$runtime/status" || ! test "$(cat "$runtime/status")" = 0 ||
 	   ! test "$(grep -c 'layer surface mapped: org.tamlinux.dock (layer 2, excl 34, kb 0)' "$runtime/log")" = 2 ||
 	   ! grep -q 'layer surface mapped: org.tamlinux.dock-menu (layer 3, excl 0, kb 1)' "$runtime/log"; then
@@ -39,3 +51,114 @@ RUN
 	rm -f "$runtime/status"
 	echo "headless: $edge dock mapped on both outputs and menu on the first"
 done
+
+mkdir -m 700 "$runtime/live"
+live="$runtime/live"
+printf 'tp.monitor{ output = "HEADLESS-2", scale = 1.25 }\n' > "$live/init.lua"
+env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$live" \
+	WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=2 \
+	"$pane" -d -c "$live/init.lua" > "$live/pane.log" 2>&1 &
+pid=$!
+for _ in $(seq 1 50); do
+	set -- "$live"/tam-pane/*.sock
+	test -S "$1" && break
+	sleep 0.1
+done
+ipc=$1
+if ! test -S "$ipc"; then
+	cat "$live/pane.log" >&2
+	exit 1
+fi
+display=$(basename "$ipc" .sock)
+monitors() {
+	"$pane" msg -S "$ipc" monitors
+}
+work_area() {
+	monitors | awk -F '\t' -v target="$1" -v wanted="$2" '
+		$2 == "name=" target {
+			for (i = 2; i <= NF; i++) {
+				split($i, pair, "=")
+				value[pair[1]] = pair[2]
+			}
+			if (wanted == "disabled") ok = !value["enabled"]
+			else if (value["enabled"]) {
+				inset = value["usable_y"] - value["y"]
+				reserved = value["h"] - value["usable_h"]
+				ok = (wanted == "top" && inset == 34 && reserved == 34) ||
+				     (wanted == "bottom" && inset == 0 && reserved == 34) ||
+				     (wanted == "full" && inset == 0 && reserved == 0)
+			}
+		}
+		END { exit !ok }'
+}
+expect_area() {
+	for _ in $(seq 1 50); do
+		work_area "$1" "$2" && return
+		sleep 0.1
+	done
+	echo "Expected $2 work area on $1" >&2
+	monitors >&2
+	cat "$live/dock.log" "$live/pane.log" >&2
+	exit 1
+}
+assert_stable_area() {
+	# Span more than a full reload interval.
+	for _ in $(seq 1 12); do
+		work_area "$1" "$2" || {
+			echo "Work area changed after an invalid layout update" >&2
+			exit 1
+		}
+		sleep 0.1
+	done
+}
+start_dock() {
+	XDG_RUNTIME_DIR="$live" WAYLAND_DISPLAY="$display" \
+		TAMLINUX_OUTPUT="$1" TAMLINUX_BAR_EXCLUSIVE="$2" \
+		TAMLINUX_BAR_LAYOUT="$live/layout.json" \
+		"$binary" --menu tests/menu.jsonc > "$live/dock.log" 2>&1 &
+	dock_pid=$!
+}
+stop_dock() {
+	kill -TERM "$dock_pid"
+	wait "$dock_pid" 2>/dev/null || :
+	dock_pid=
+}
+printf '%s\n' '{"position":"top","layout":{"center":["fred.clock"]}}' > "$live/layout.json"
+start_dock HEADLESS-2 1
+expect_area HEADLESS-2 top
+expect_area HEADLESS-1 full
+printf '%s\n' '{"position":"bottom","layout":{"center":[{"id":"fred.clock"}]}}' > "$live/next"
+mv "$live/next" "$live/layout.json"
+expect_area HEADLESS-2 bottom
+printf '%s\n' '{"position":"top"} trailing garbage' > "$live/layout.json"
+assert_stable_area HEADLESS-2 bottom
+printf '%s\n' '{"position":"top","layout":[]}' > "$live/layout.json"
+assert_stable_area HEADLESS-2 bottom
+rm "$live/layout.json"
+assert_stable_area HEADLESS-2 bottom
+printf '%s\n' '{"position":"top"}' > "$live/layout.json"
+expect_area HEADLESS-2 top
+flag="$HOME/.local/state/tamlinux/toggles/bar-off"
+mkdir -p "$(dirname "$flag")"
+touch "$flag"
+expect_area HEADLESS-2 full
+rm "$flag"
+expect_area HEADLESS-2 top
+"$pane" msg -S "$ipc" dispatch monitor disable HEADLESS-2
+expect_area HEADLESS-2 disabled
+sleep 1.1
+kill -0 "$dock_pid"
+"$pane" msg -S "$ipc" dispatch monitor enable HEADLESS-2
+expect_area HEADLESS-2 top
+stop_dock
+expect_area HEADLESS-2 full
+start_dock first 0
+for _ in $(seq 1 50); do
+	grep -q 'layer surface mapped: org.tamlinux.dock (layer 2, excl 0, kb 0)' "$live/pane.log" && break
+	sleep 0.1
+done
+test "$(grep -c 'layer surface mapped: org.tamlinux.dock (layer 2, excl 0, kb 0)' "$live/pane.log")" = 1
+expect_area HEADLESS-1 full
+expect_area HEADLESS-2 full
+stop_dock
+echo 'headless: live reload, selection, visibility, output return and reservation passed'

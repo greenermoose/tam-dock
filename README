@@ -2,10 +2,10 @@ TAM-DOCK - THE TAMLINUX DESKTOP DOCK
 
 Follows the tam-idol 1.5.0 standard.
 
-tam-dock is a native Wayland dock built with tam-atom. The first build
-provides top and bottom layer surfaces, a clock, desktop-entry pins,
-and a prototype of the Go menu. See ROADMAP.md for the work toward
-replacing the Tamlinux bar.
+tam-dock is a native Wayland dock built with tam-atom. It provides a
+live three-group layout on top or bottom layer surfaces, a clock,
+desktop-entry pins, and a prototype of the Go menu. See ROADMAP.md for
+the work toward replacing the Tamlinux bar.
 
 BUILD AND USE
 
@@ -16,12 +16,17 @@ BUILD AND USE
   honor PREFIX (default ~/.local) and DESTDIR.
 
   In a development session, run build/tam-dock --position bottom.
-  Without an override it reads position from the existing
-  $XDG_CONFIG_HOME/tamlinux/shell/layout.json (default top).
+  The dock reloads TAMLINUX_BAR_LAYOUT or the existing
+  $XDG_CONFIG_HOME/tamlinux/shell/layout.json. A command-line position
+  overrides the file. Select all, first, or a named TAMLINUX_OUTPUT.
+  TAMLINUX_BAR_EXCLUSIVE=0 disables reservation. The existing
+  ~/.local/state/tamlinux/toggles/bar-off flag hides the bar.
 
   To pin a program, include an entry such as
-  {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Blank left
-  and right clicks open the menu. Escape closes it. --menu FILE selects
+  {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use
+  fred.clock to place the clock and centerAnchor to center a named
+  control from the center group. Blank left and right clicks open the
+  menu. Escape closes it. --menu FILE selects
   a prototype menu catalog. The installed Tamlinux default is used
   otherwise.
 

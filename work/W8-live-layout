@@ -1,0 +1,32 @@
+W8 LIVE BAR LAYOUT
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W7
+
+GUIDANCE
+
+  Fred: "do the next slice of tam-dock"
+  Fred: "Bump VERSION with each change. Update the ROADMAP to show 0.1.x
+  series. If tam-dock is already at 0.1.0, this work slice should be
+  0.1.1."
+  Fred: "Implement the plan."
+
+DONE
+
+  - Bumped to 0.1.1 and recorded the 0.1.x development series.
+  - Built with tam-atom 70915c0. Both repositories passed make test.
+  - Kept the chosen anchor centered where the natural widths fit.
+  - The headless trial checked reload, output selection, hide/show,
+    output return and reservation by querying usable monitor geometry.
+
+FAILED
+
+  - The sandbox blocked the baseline Wayland socket. An isolated
+    headless run outside the sandbox passed.
+
+HANDOFF
+
+  Build anchored layer popups and then use them for overflow. Complete
+  Go, Start and Quick Launch parity after that.
