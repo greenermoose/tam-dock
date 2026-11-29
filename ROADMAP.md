@@ -34,7 +34,7 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 4. **0.1.3, in development.** When the groups no longer fit, keep the center anchor and a named overflow control. List displaced controls in layout order with a named Go entry. Restore the full row as width returns.
 5. **0.1.4, in development.** Go, Start, Quick Launch, and Apps share the native menu. An isolated preview exercises the existing tam-pane gestures. [Development record](work/W12-menu-routes)
 6. **0.1.5, in development.** Catalogs reload live. Native routes resolve aliases, evaluate guards and checked state, and populate Font and Text Size. [Development record](work/W13-menu-catalog)
-7. **0.1.6, in development.** Native select and input preserve the existing result files and cancellation. [Development record](work/W14-menu-prompts)
+7. **0.1.6, desktop trial passed.** Native select and input preserve the existing result files and cancellation. Fred passed the nested preview on 2026-11-29. [Development record](work/W14-menu-prompts)
 
 Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and output removal and return. Change the edge or hide the bar with a popup open and verify it closes before its anchor disappears. Verify the configured work area and that widget clicks still invoke their own actions.
 

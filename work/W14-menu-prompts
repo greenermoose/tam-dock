@@ -3,12 +3,15 @@ W14 NATIVE SELECT AND INPUT PROMPTS
 Date: 2026-11-29
 AI harness: codex 0.172.0
 AI model: gpt-6.2-sol
+Commits: 2ed4684
 Continues: W13
 
 GUIDANCE
 
   Fred: "Do the next work slice of tam-dock"
   Fred: "Plan approved. Proceed."
+  Fred: "Let me see and use tam-dock in a test window"
+  Fred: "Looks good. Note that the test passed."
 
 DONE
 
@@ -18,6 +21,8 @@ DONE
     edges, including the fractional-scale output. The original 0.7.8
     tam-menu-select passed with a temporary preview adapter for
     tam-shell, returning the expected stdout and status.
+  - Fred passed the 0.1.6 desktop trial on 2026-11-29 in the nested
+    tam-pane 0.4.8 window with the bottom dock at 1.25 scale.
   - Dock executable SHA-256:
     d3a10e1c4f203453c881ef9666d3680404f02bba2da7411e61fc8396fbabf90c
 
@@ -28,5 +33,4 @@ FAILED
 
 HANDOFF
 
-  Try the 0.1.6 build-tree preview. Walk through menu parity on both
-  edges for the 0.2.0 trial.
+  Walk through menu parity on both edges for the 0.2.0 trial.
