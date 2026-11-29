@@ -25,6 +25,8 @@ anchor, overflow and keyboard behavior.
   Keep one transient menu open, on the initiating output. Give controls
   visible keyboard focus and dismiss on Escape, selection or outside click,
   restoring focus where the previous surface still exists.
+- Keep Meta+Space for Go and Ctrl+F12 for Apps. Put a named Go control
+  in the overflow and keep browsing usable with an empty query.
 
 ## Acceptance
 
@@ -34,8 +36,9 @@ anchor, overflow and keyboard behavior.
   replug with a menu open, live edge changes, hide/show and effective
   work area. Widget clicks trigger their own action.
 - Exercise Start and Quick Launch, keyboard navigation and focus
-  restoration, extension load and reload, guards, providers, and
-  select/input success and cancellation. Record Fred's desktop trial.
+  restoration, Go and Apps shortcuts, extension load and reload,
+  guards, providers, and select/input success and cancellation.
+  Record Fred's desktop trial.
 
 ## Dependencies and risks
 

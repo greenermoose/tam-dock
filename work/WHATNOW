@@ -1,26 +1,24 @@
 WHATNOW
 
-Updated: 2026-11-28, with W4
+Updated: 2026-11-28, with W5
 
 STATE
 
-  The 0.1.0 native prototype is implemented. W2 recorded seven dock and
-  bar comparisons in ideas/synthesis.md and set out the parity-first
-  milestones in ROADMAP.md. W3 added macOS and Windows comparisons
-  and updated ideas/synthesis.md. W4 added more dock and taskbar
-  comparisons and evaluated Raycast for Go.
+  The 0.1.0 native prototype is ready for a desktop trial. ROADMAP.md
+  puts parity first, followed by the optional app strip, Go improvements,
+  quick controls, and edge reveal.
 
 NEXT
 
-  1. Complete compatible layout, menus, popups and output handling
+  1. Run the headless smoke test and record Fred's 0.1.0 desktop trial.
+  2. Complete compatible layout, menus, popups, and output handling
      (P01, 0.2.0).
-  2. Port the live widgets and panels, then rehearse native ownership
-     and the fallback (P02, 0.3.0 and 0.4.0).
-  3. Add optional grouped app switching after parity (P03, 0.5.0).
+  3. Port widgets and panels and rehearse native ownership and
+     Quickshell rollback on tam-pane (P02, 0.3.0 and 0.4.0).
 
 WAITING FOR FRED
 
-  Desktop acceptance at each build milestone.
+  Desktop acceptance at each milestone.
 
 WATCH OUT
 

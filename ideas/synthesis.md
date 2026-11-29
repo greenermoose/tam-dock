@@ -83,18 +83,37 @@ the bar, Apps has Ctrl+F12, and Start opens Quick Launch and Settings.
 The 0.7.8 menu already searches labels and aliases and exposes named
 routes. [Tamlinux bindings](https://github.com/greenermoose/tamlinux/blob/bb2b6c327646438240246d0a214b7bfe6c7463d3/src/desktop/session/tam-pane.lua#L211-L214) · [Raycast search](https://manual.raycast.com/search-bar)
 
-After parity, consider a small action list that returns to the current
-query, explicit favorites, and exact-alias ranking improvements. Once
-[P03](../plans/P03-grouped-app-switching.md) provides live windows, Go
-could offer a searchable Windows route using the same data as the dock.
-Keep activation specific to the selected window and remove stale choices
-when a window closes. [Raycast action panel](https://manual.raycast.com/action-panel) · [Raycast window navigation](https://manual.raycast.com/navigation#switch-windows)
+[P04](../plans/P04-go-search.md) adds predictable exact-route and alias
+ranking, explicit favorites, and named actions that return to the
+current query and selection. The Windows route shares P03's live
+window model and activates the exact selected window. [Raycast action panel](https://manual.raycast.com/action-panel) · [Raycast window navigation](https://manual.raycast.com/navigation#switch-windows)
+
+## Quick controls and reveal
+
+[P05](../plans/P05-quick-controls.md) draws on the macOS and Windows
+control panels and the actionable status icons in RISC OS. It gathers
+common network, audio, and display actions while retaining the direct
+widget paths, tray drawer, and notification history.
+
+[P06](../plans/P06-reveal-and-polish.md) draws on
+[Dash to Dock](dash-to-dock.md), [DankMaterialShell](dank-material-shell.md),
+[nwg-dock-hyprland](nwg-dock-hyprland.md), and Omarchy for simple
+reveal with a narrow pointer target, keyboard access, and popup hold.
+The same bar can stay visible or reveal on configured outputs.
 
 ## Ideas to revisit
 
-[Dash to Dock](dash-to-dock.md) and [DankMaterialShell](dank-material-shell.md)
-show why reveal needs keyboard access, predictable hit regions, and a
-hold while a popup is open. Consider simple reveal after app switching.
-Leave geometry-driven hiding, vertical layouts, pin dragging, and
-thumbnails in ideas until their input, geometry, or capture behavior
-can be proved.
+- Geometry-driven hiding needs reliable geometry and overlap events.
+  Vertical edges need a layout, overflow, and popup trial at mixed
+  scales. Drag-to-pin needs keyboard reordering and safe persistence.
+- Output filters need reliable output membership across window moves.
+  Per-workspace filtering needs window-to-tag membership,
+  click-to-minimize needs compositor support, and thumbnails need a
+  capture contract that handles lock and window closure.
+- Launch acknowledgement needs a way to distinguish a pending request
+  from success when an app reuses a running process. Quick Launch
+  can carry web and routine shortcuts through existing catalog routes.
+  Direct keyboard access to app and status areas needs a shortcut
+  conflict check.
+- Learned ranking, recent-file indexing, extension distribution,
+  and global app menus stay outside the delivery roadmap.

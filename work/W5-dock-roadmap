@@ -1,0 +1,27 @@
+W5 DOCK ROADMAP AND MILESTONES
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W4
+
+GUIDANCE
+
+  Fred: "Consider all the ideas in the ideas/ folder, then update the
+  phases, plans, milestones, and ROADMAP of tam-dock so we can create a
+  fabulous dock for Tamlinux."
+  Fred: "Implement the plan."
+  Fred: "commmit"
+
+DONE
+
+  - Mapped the research to parity, an optional app strip, Go search and
+    window selection, quick controls, and opt-in edge reveal.
+  - Set the native parity cutover and Quickshell fallback on tam-pane.
+  - Passed idol-check and verified milestone agreement, local links,
+    and whitespace.
+
+HANDOFF
+
+  Record the 0.1.0 desktop trial, then complete P01 layout and menu
+  parity.

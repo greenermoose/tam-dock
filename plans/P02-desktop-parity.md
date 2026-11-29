@@ -19,13 +19,13 @@ as the behavior baseline.
   pins, drawer and context menus, consistent icon slots, and panels
   opening inward from either edge. See [Omarchy](../ideas/omarchy.md).
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
-  assembly. Use the current UWSM graphical session and a user service.
+  assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress
   the Quickshell bar with `TAMLINUX_BAR=0` and disable the corresponding
   menu and panel services. Keep the other Quickshell services active.
   Route existing `tam-menu` and `tam-shell` bar, menu and panel calls
-  to the selected owner. Keep the Quickshell choice reversible on
-  tam-pane and retain the current Hyprland fallback.
+  to the selected owner. Keep Quickshell selectable on tam-pane for
+  rollback, using the same layout and settings.
 
 ## Acceptance
 
@@ -35,14 +35,13 @@ as the behavior baseline.
   and panel commands. Record the development trial.
 - For 0.4.0, rehearse the pinned source install and check a single bar
   reservation and one command owner. Verify login and logout, native
-  service restart, app launch scope, existing desktop commands and
-  unrelated session services, then switch back to Quickshell and
-  exercise the Hyprland fallback. Fred's desktop parity trial gates
-  replacement.
+  service readiness and restart, app launch scope, existing desktop
+  commands, and unrelated session services. Switch back to Quickshell
+  on tam-pane and repeat the bar, menu, and panel checks. Fred's
+  desktop parity trial gates replacement.
 
 ## Dependencies and risks
 
 Requires P01, pinned builds of tam-atom and tam-dock, and native tam-keys.
-Keep session ownership on its current contract. Track bar and service
-readiness as part of the cutover check. Tamlinux 0.7.9 is a conditional
-target once both milestones and the trial are complete.
+Keep session ownership on its current contract. A dock milestone is
+independent of the Tamlinux release sequence.

@@ -3,7 +3,7 @@
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 - **Current version:** 0.1.0 (dev)
-- **Progress:** The native prototype is implemented. PH01 is in progress.
+- **Progress:** PH01 is in progress. The native prototype is ready for a desktop trial.
 - **Versioning:** Each planned minor version marks a dock milestone. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -13,10 +13,14 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 | PH01 | 0.1.0–0.2.0 | Native layout and menu parity | [P01](plans/P01-native-dock.md) | In progress |
 | PH02 | 0.3.0–0.4.0 | Widget and panel parity and session integration | [P02](plans/P02-desktop-parity.md) | Planned |
 | PH03 | 0.5.0 | Optional grouped app switching | [P03](plans/P03-grouped-app-switching.md) | Planned |
+| PH04 | 0.6.0 | Go search, actions, and window switching | [P04](plans/P04-go-search.md) | Planned |
+| PH05 | 0.7.0 | Quick controls for network, audio, and display | [P05](plans/P05-quick-controls.md) | Planned |
+| PH06 | 0.8.0 | Optional edge reveal and desktop polish | [P06](plans/P06-reveal-and-polish.md) | Planned |
 
 ## Decided
 
 - **2026-11-28:** Fred chose parity first. Grouped app switching follows the replacement trial. See the [dock research synthesis](ideas/synthesis.md).
+- **2026-11-28:** Fred chose an optional app strip in the existing bar and separate milestones for Go, quick controls, and reveal.
 
 ## Phases and milestones
 
@@ -38,7 +42,25 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| 0.5.0 | Opt-in running groups, stable pins, and click-to-focus | Planned |
+| 0.5.0 | Optional app strip with stable pins, running groups, and a keyboard window chooser | Planned |
+
+### Phase PH04: Go search and actions (0.6.0) — [P04](plans/P04-go-search.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| 0.6.0 | Predictable search, explicit favorites, named actions, and a searchable Windows route | Planned |
+
+### Phase PH05: Quick controls (0.7.0) — [P05](plans/P05-quick-controls.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| 0.7.0 | One panel for common network, audio, and display controls, reachable from Go and the bar | Planned |
+
+### Phase PH06: Edge reveal and polish (0.8.0) — [P06](plans/P06-reveal-and-polish.md)
+
+| Version | Milestone | Status |
+| --- | --- | --- |
+| 0.8.0 | Opt-in pointer and keyboard reveal per output, with a desktop trial for readability, input, and idle use | Planned |
 
 ## How a milestone is done
 
