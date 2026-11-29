@@ -1,22 +1,24 @@
 WHATNOW
 
-Updated: 2026-11-29, with W11
+Updated: 2026-11-29, with W12
 
 STATE
 
-  Version 0.1.3 on dev. Narrow bars keep the center anchor when it fits
-  with the Overflow button. Open Overflow by pointer and use keyboard
-  navigation to reach Go and displaced app pins. See W11.
+  Version 0.1.4 on dev. Go, Start, Quick Launch and Apps share the
+  native menu. The isolated tam-pane preview drives the existing
+  gestures. See W12 and the README.
 
 NEXT
 
-  1. Route Go, Start, Quick Launch, and Apps through the native menu
-     and wire their existing bindings for the 0.2.0 parity milestone.
+  1. Match catalog reload, aliases, guarded and checked rows and the
+     remaining providers from Tamlinux 0.7.8.
+  2. Preserve select and input results and cancellation for 0.2.0.
 
 WAITING FOR FRED
 
-  The 0.1.3 build-tree preview is ready for a desktop trial.
+  Desktop trial of the 0.1.4 build-tree preview.
 
 WATCH OUT
 
-  Build with tam-atom 0.4.3. Popup keyboard focus needs tam-pane 0.4.8.
+  Build with tam-atom 0.4.4. Use tam-pane 0.4.8 or newer for popup
+  keyboard focus and the W58 input fixture for the shortcut proof.

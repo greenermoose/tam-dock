@@ -3,5 +3,6 @@
   "apps": {"label": "Apps", "provider": "apps"},
   "start": {"label": "Start"},
   "quicklaunch": {"label": "Quick Launch"},
-  "quicklaunch.test": {"label": "Test action", "action": "/usr/bin/true"}
+  "quicklaunch.test": {"label": "Test action", "target": "start"},
+  "style.bar.position": {"label": "Position", "target": "quicklaunch"}
 }

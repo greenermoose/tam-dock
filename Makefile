@@ -18,9 +18,11 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-build/tam-dock: src/main.c VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+SOURCES = src/main.c src/menu-control.c
+
+build/tam-dock: $(SOURCES) src/menu-control.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
 test: all
 	tests/smoke.sh build/tam-dock

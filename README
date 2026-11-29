@@ -4,8 +4,8 @@ Follows the tam-idol 1.5.0 standard.
 
 tam-dock is a native Wayland dock built with tam-atom. It provides a
 live three-group layout on top or bottom layer surfaces, a clock,
-desktop-entry pins, and a prototype of the Go menu. See ROADMAP.md for
-the work toward replacing the Tamlinux bar.
+desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
+See ROADMAP.md for the work toward replacing the Tamlinux bar.
 
 BUILD AND USE
 
@@ -13,8 +13,9 @@ BUILD AND USE
   tam-atom, json-c and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Build tam-pane
-  build/tests/test_input_headless to exercise the real Go popup.
-  Build with tam-atom 0.4.3 and use tam-pane 0.4.8 or later for popup
+  build/tests/test_input_headless from the dock shortcut proof commit
+  to exercise real pointer and shortcut input.
+  Build with tam-atom 0.4.4 and use tam-pane 0.4.8 or later for popup
   keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
 
@@ -31,13 +32,26 @@ BUILD AND USE
   control from the center group. Blank left and right clicks open the
   menu. On narrow outputs, click Overflow, then use Tab, arrow keys,
   or Enter to reach Go and displaced pins. Escape or an outside press
-  closes the popup. --menu FILE selects
-  a prototype menu catalog. The installed Tamlinux default is used
-  otherwise.
+  closes the popup. --menu FILE or TAMLINUX_MENU_DEFAULT selects the
+  catalog. The installed Tamlinux catalog is used by default. The user
+  extension comes from TAMLINUX_MENU_EXTENSION or the usual Tamlinux
+  menu/extension.jsonc under XDG_CONFIG_HOME.
+
+SHORTCUT PREVIEW
+
+  From this checkout, start a nested compositor with the bundled preview.
+
+    PATH="$PWD/build:$PATH" WLR_BACKENDS=wayland ../tam-pane/build/tam-pane -c preview/tam-pane.lua
+
+  Meta+Space opens Go and Ctrl+F12 opens Apps. Meta+right-click on the
+  desktop background opens Start. Quick Launch is available from Go or
+  via tam-dock menu toggle quicklaunch in the preview display.
+  The preview starts tam-dock --menu-control on its own Wayland display.
+  Close the nested compositor window to end the preview.
 
 WHERE THINGS ARE
 
-  src/       Dock and preview menu
+  src/       Dock and native menu
   tests/     CLI and headless compositor smoke test
   arch/      Architecture
   plans/     Phases toward the native replacement

@@ -21,13 +21,15 @@ cleanup() {
 	rm -rf "$runtime"
 }
 trap cleanup EXIT
+unset TAMLINUX_MENU_DEFAULT TAMLINUX_MENU_EXTENSION
 unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAMLINUX_BAR_LAYOUT TAM_PANE_SOCKET
 export HOME="$runtime/home" XDG_CONFIG_HOME="$runtime/config"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 input_test=${TAM_PANE_INPUT_TEST:-../tam-pane/build/tests/test_input_headless}
 input_runner=${TAM_PANE_INPUT_RUNNER:-../tam-pane/tests/run-input-headless.sh}
 if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
-	sh "$input_runner" "$input_test" --dock "$binary" "$(realpath tests/menu.jsonc)"
+	sh "$input_runner" "$input_test" --dock "$binary" "$(realpath tests/menu.jsonc)" \
+		"$(realpath preview/tam-pane.lua)"
 else
 	echo 'headless: Go input proof skipped (tam-pane input test unavailable)'
 fi
@@ -142,3 +144,36 @@ expect_area HEADLESS-1 full
 expect_area HEADLESS-2 full
 stop_dock
 echo 'headless: live reload, selection, visibility, output return and reservation passed'
+
+# Exercise the preview startup hook as well as the bindings loaded by
+# the seat-input harness. This compositor has its own display and socket.
+kill -TERM "$pid"
+wait "$pid" 2>/dev/null || :
+pid=
+preview="$runtime/preview"
+mkdir -m 700 "$preview"
+PATH="$(dirname "$binary"):$PATH" XDG_RUNTIME_DIR="$preview" \
+	TAMLINUX_MENU_DEFAULT="$(realpath tests/menu.jsonc)" \
+	env -u DISPLAY -u WAYLAND_DISPLAY WLR_BACKENDS=headless WLR_RENDERER=pixman \
+	"$pane" -d -c "$(realpath preview/tam-pane.lua)" > "$preview/pane.log" 2>&1 &
+pid=$!
+for _ in $(seq 1 50); do
+	set -- "$preview"/tam-pane/*.sock
+	if [ -S "$1" ]; then
+		display=$(basename "$1" .sock)
+		if XDG_RUNTIME_DIR="$preview" WAYLAND_DISPLAY="$display" \
+		    "$binary" menu toggle go 2> "$preview/control.log"; then
+			break
+		fi
+	fi
+	sleep 0.1
+done
+for _ in $(seq 1 50); do
+	if grep -Fq 'layer surface mapped: org.tamlinux.dock.menu (layer 3, excl -1, kb 1)' "$preview/pane.log"; then
+		echo 'headless: preview startup opened Go through its display socket'
+		exit 0
+	fi
+	sleep 0.1
+done
+cat "$preview/pane.log" "$preview/control.log" >&2
+exit 1

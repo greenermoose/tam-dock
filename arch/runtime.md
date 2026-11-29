@@ -1,16 +1,20 @@
 # Runtime
 
-The main loop belongs to tam-atom. Each selected output gets a layer
+tam-atom runs the main loop. Each selected output gets a layer
 surface with keyboard interactivity off and a default 34-logical-pixel
-reservation. The layout refresh reconciles output selection and
-visibility, including when no bar is mapped. Invalid edits retain the
-last valid layout. A press on a blank part of the dock opens Go as a
-layer-anchored xdg popup on that output. The popup opens inward and owns
-keyboard focus until Escape, an action, or an outside press dismisses
-it. A layout reload or loss of the bar also closes it.
+reservation. Layout refresh reconciles output selection and visibility
+and keeps the last valid layout after an invalid edit.
+
+A blank bar press opens a grabbing xdg popup anchored to that output.
+The preview control socket accepts route toggles from the same user
+and is scoped to the Wayland display. Shortcut clients use tam-pane IPC
+to identify the focused output or, for Start, the pointer output.
+Shortcut menus render the same contents in an ARGB layer with exclusive
+keyboard focus and no work-area reservation. Escape, selection, and an
+outside press on that output dismiss the menu. Layout and output changes
+close the transient before disposing of the bar.
 
 json-c reads bounded configuration, the installed menu catalog and
-user menu overrides. GIO
-discovers desktop entries. User application launches go through
-uwsm-app and gtk-launch. Trusted catalog actions retain the product's
-shell action format and run in the graphical application slice.
+user menu overrides. GIO discovers desktop entries. Application
+launches go through uwsm-app and gtk-launch. Catalog actions keep the
+product's shell action format and run in the graphical application slice.

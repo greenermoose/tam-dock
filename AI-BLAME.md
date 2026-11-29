@@ -32,3 +32,4 @@ describes:
 | Series milestones through 0.8.x | Codex 0.172.0 | gpt-6.2-sol | [W9](work/W9-series-milestones) |
 | Anchored go | codex 0.172.0 | gpt-6.2-sol | [W10](work/W10-anchored-go) |
 | 0.1.3 narrow-bar overflow | Codex 0.172.0 | gpt-6.2-sol | [W11](work/W11-overflow) |
+| 0.1.4 native menu routes and preview | Codex 0.172.0 | gpt-6.2-sol | [W12](work/W12-menu-routes) |

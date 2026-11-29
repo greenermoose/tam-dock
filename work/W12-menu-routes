@@ -1,0 +1,34 @@
+W12 NATIVE MENU ROUTES AND PREVIEW SHORTCUTS
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W11
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Implement the plan."
+  Fred chose isolated preview bindings and transparent outside dismissal.
+
+DONE
+
+  - 0.1.4 shares a native renderer across Go, Start, Quick Launch and
+    Apps. An opt-in menu control socket routes preview shortcuts.
+  - tam-atom 0.4.4 gives shortcut menus a transparent backdrop.
+    The seat proof covers both edges, mixed scale, route input,
+    dismissal, focus return, output removal and retained reservation.
+  - make test also proved the preview startup hook starts the dock.
+  - Dock executable SHA-256:
+    a89354e4842dac1025f252d2015fb7880c00af1e6706e38cd0846ed94b281c68
+
+FAILED
+
+  - The initial proof caught a resize race. A newly opened Go popup
+    now records the current output mode, and the proof waits for the
+    resized bar buffer before clicking.
+
+HANDOFF
+
+  Record Fred's trial against the build. Continue catalog reload and
+  the remaining menu behaviors toward 0.2.0.
