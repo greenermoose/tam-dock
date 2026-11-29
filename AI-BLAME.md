@@ -24,3 +24,4 @@ describes:
 | Native prototype | Codex 0.172.0 | gpt-6.2-sol | [W1](work/W1-native-dock) |
 | Dock research and parity roadmap | Codex 0.172.0 | gpt-6.2-sol | [W2](work/W2-dock-research) |
 | macOS and Windows UI research | Codex 0.172.0 | gpt-6.2-sol | [W3](work/W3-macos-windows) |
+| Influential docks and Raycast research | Codex 0.172.0 | gpt-6.2-sol | [W4](work/W4-influential-docks) |

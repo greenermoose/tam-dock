@@ -1,0 +1,23 @@
+W4 INFLUENTIAL DOCKS AND LAUNCHERS
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Do a survey of other influential UI/UX regarding taskbars and
+  docks. Also consider Raycast as an app launcher and how that fits in
+  with the Tamlinux dock idea."
+
+DONE
+
+  - Recorded additional dock and launcher patterns in ideas.
+  - Compared Raycast's search and action model with the existing Go
+    catalog, application search, routes, and select/input callers.
+  - Passed idol-check, whitespace and local-reference checks.
+
+HANDOFF
+
+  Preserve the existing Go menu contract during P01. Consider launcher
+  refinements after parity, with app switching handled in P03.

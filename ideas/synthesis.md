@@ -53,6 +53,43 @@ handler can switch tags. tam-atom needs a client binding. Minimize and
 per-window workspace filtering depend on additional compositor contracts.
 [tam-pane implementation](https://github.com/greenermoose/tam-pane/blob/cd4ef418345b3e4c0c9790026928ecc9282d748c/src/foreign_toplevel.c) · [Wayland workspace protocol](https://github.com/wayland-mirror/wayland-protocols/blob/main/staging/ext-workspace/ext-workspace-v1.xml)
 
+## Historical and modern dock patterns
+
+[NeXTSTEP](nextstep.md) used lasting app slots to start a stopped app
+or retrieve its windows. [RISC OS](risc-os.md) gave devices and apps
+distinct positions on one bar. Carry those two choices forward as
+stable pins and legible roles. Replace fixed slot counts and
+pointer-only scrolling with the existing plans for named overflow reachable by keyboard.
+
+[GNOME Shell](gnome-shell.md) keeps status persistent and opens an
+Activities overview for browsing, search and switching. [ChromeOS](chromeos.md)
+gives the Shelf, searchable Launcher and status area distinct entry
+points. Their designs support a visible launch affordance, an existing
+shortcut into Go, and a browse path for users who do not yet know the
+command they want.
+
+## Raycast and Go
+
+| Tamlinux surface | User task |
+| --- | --- |
+| Persistent bar and pins | Glance at status or use a familiar app slot. P03 adds focus and grouped window choices. |
+| Start and Quick Launch | Browse a small curated list of actions and destinations. |
+| Go and Apps | Use the existing menu service to find an app, command or route by name. Preserve select/input callers. |
+
+[Raycast](raycast.md) demonstrates focused search, one clear primary
+action and named secondary actions. For [P01](../plans/P01-native-dock.md),
+preserve the existing behaviors first. Go opens from Meta+Space and
+the bar, Apps has Ctrl+F12, and Start opens Quick Launch and Settings.
+The 0.7.8 menu already searches labels and aliases and exposes named
+routes. [Tamlinux bindings](https://github.com/greenermoose/tamlinux/blob/bb2b6c327646438240246d0a214b7bfe6c7463d3/src/desktop/session/tam-pane.lua#L211-L214) · [Raycast search](https://manual.raycast.com/search-bar)
+
+After parity, consider a small action list that returns to the current
+query, explicit favorites, and exact-alias ranking improvements. Once
+[P03](../plans/P03-grouped-app-switching.md) provides live windows, Go
+could offer a searchable Windows route using the same data as the dock.
+Keep activation specific to the selected window and remove stale choices
+when a window closes. [Raycast action panel](https://manual.raycast.com/action-panel) · [Raycast window navigation](https://manual.raycast.com/navigation#switch-windows)
+
 ## Ideas to revisit
 
 [Dash to Dock](dash-to-dock.md) and [DankMaterialShell](dank-material-shell.md)
