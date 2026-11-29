@@ -30,3 +30,4 @@ describes:
 | Bottom-edge pointer verification | Codex 0.172.0 | gpt-6.2-sol | [W7](work/W7-bottom-edge-input) |
 | 0.1.1 live layout | Codex 0.172.0 | gpt-6.2-sol | [W8](work/W8-live-layout) |
 | Series milestones through 0.8.x | Codex 0.172.0 | gpt-6.2-sol | [W9](work/W9-series-milestones) |
+| Anchored go | codex 0.172.0 | gpt-6.2-sol | [W10](work/W10-anchored-go) |

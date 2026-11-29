@@ -1,6 +1,6 @@
 # P01 Native dock and menu
 
-**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout is in 0.1.1 development. Anchored popups, overflow, and menu parity lead to 0.2.0.
+**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout landed in 0.1.1 and the anchored Go popup in 0.1.2. Overflow and menu parity lead to 0.2.0.
 
 ## Goal
 

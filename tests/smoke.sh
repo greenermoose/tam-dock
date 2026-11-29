@@ -24,33 +24,13 @@ trap cleanup EXIT
 unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAMLINUX_BAR_LAYOUT TAM_PANE_SOCKET
 export HOME="$runtime/home" XDG_CONFIG_HOME="$runtime/config"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME"
-for edge in top bottom; do
-	cat > "$runtime/run.sh" <<RUN
-#!/bin/sh
-"$binary" --position "$edge" --smoke --menu tests/menu.jsonc
-echo \$? > "$runtime/status"
-RUN
-	chmod +x "$runtime/run.sh"
-	env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$runtime" \
-		WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=2 \
-		"$pane" -d -c /dev/null -s "$runtime/run.sh" > "$runtime/log" 2>&1 &
-	pid=$!
-	for _ in $(seq 1 50); do
-		test ! -s "$runtime/status" || break
-		sleep 0.1
-	done
-	kill -TERM "$pid" 2>/dev/null || :
-	wait "$pid" || :
-	pid=
-	if ! test -f "$runtime/status" || ! test "$(cat "$runtime/status")" = 0 ||
-	   ! test "$(grep -c 'layer surface mapped: org.tamlinux.dock (layer 2, excl 34, kb 0)' "$runtime/log")" = 2 ||
-	   ! grep -q 'layer surface mapped: org.tamlinux.dock-menu (layer 3, excl 0, kb 1)' "$runtime/log"; then
-		cat "$runtime/log" >&2
-		exit 1
-	fi
-	rm -f "$runtime/status"
-	echo "headless: $edge dock mapped on both outputs and menu on the first"
-done
+input_test=${TAM_PANE_INPUT_TEST:-../tam-pane/build/tests/test_input_headless}
+input_runner=${TAM_PANE_INPUT_RUNNER:-../tam-pane/tests/run-input-headless.sh}
+if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
+	sh "$input_runner" "$input_test" --dock "$binary" "$(realpath tests/menu.jsonc)"
+else
+	echo 'headless: Go input proof skipped (tam-pane input test unavailable)'
+fi
 
 mkdir -m 700 "$runtime/live"
 live="$runtime/live"

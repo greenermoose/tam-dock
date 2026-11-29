@@ -1,0 +1,32 @@
+W10 ANCHORED GO
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W9
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Implement the plan."
+
+DONE
+
+  - Go uses a grabbing layer popup from tam-atom 0.4.2 on tam-pane
+    0.4.8. Route changes reuse the popup and keep its grab.
+  - make test exercised pointer and keyboard input, Escape, outside
+    presses, and focus return on both edges. The narrow output ran
+    at 1.25x beside a 1x output. Hide, edge reload, and output loss
+    closed Go, and it reopened when the bar returned.
+  - Dock executable SHA-256:
+    0d2817b5449588de12245c322fc480c39945d02484e6ed1bc4220cddd77c90e3
+
+FAILED
+
+  - The first headless proof found the compositor kept keyboard
+    focus on the previous window. tam-pane 0.4.8 fixes it.
+
+HANDOFF
+
+  Continue with named, keyboard-accessible overflow in 0.1.3.
+  Record a desktop trial when Fred tries this build.

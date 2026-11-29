@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.1.1 on dev. Live layout and output handling are in development. Fred accepted the 0.1.0 prototype on 2026-11-29.
-- **Next** — Prove anchored layer popups with Go, then use them for keyboard-accessible overflow.
+- **Current version:** 0.1.2 on dev. The Go preview opens in an anchored popup. Fred accepted the 0.1.0 prototype on 2026-11-29.
+- **Next** — Use anchored layer popups for keyboard-accessible overflow.
 - **Versioning** — Bump the patch version with each code change in a development series. Only the next two slices have tentative patch numbers. Assign later patches as work lands. The named minor milestones below mark capability and acceptance targets. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -30,7 +30,7 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 1. **0.1.0, accepted.** Top and bottom layer surfaces, clock, desktop-entry pins, and prototype Go. Fred passed the desktop trial on both edges after the fractional-scale pointer fix in tam-pane 0.4.7. [Trial record](work/W7-bottom-edge-input)
 2. **0.1.1, in development.** Reload the three layout groups, edge, visibility, output selection, and work-area reservation. Keep the last valid layout after an invalid edit. Center the clock or configured anchor when the groups fit. [Development record](work/W8-live-layout)
-3. **0.1.2 target.** Add anchored layer popups in tam-atom and use the existing Go preview to prove them. Place the popup inward from the bar and within the initiating output's logical bounds. Check pointer and keyboard input, Escape, outside dismissal, and focus return when the prior target still exists.
+3. **0.1.2, in development.** Go uses a grabbing layer popup on the initiating output. Seat-driven checks cover inward placement, pointer and keyboard input, outside dismissal, and focus return. [Development record](work/W10-anchored-go)
 4. **0.1.3 target.** When the groups no longer fit, keep the center anchor and a named overflow control. List displaced controls in layout order with a named Go entry. Restore the full row as width returns.
 
 Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and output removal and return. Change the edge or hide the bar with a popup open and verify it closes before its anchor disappears. Verify the configured work area and that widget clicks still invoke their own actions.

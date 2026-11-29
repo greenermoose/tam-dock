@@ -23,10 +23,8 @@ struct dock {
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *clocks[CLOCK_LIMIT];
 	size_t clock_count;
-	atom_widget *menu_scroller, *menu_rows;
+	atom_widget *menu_body, *menu_scroller, *menu_rows;
 	const char *menu_route;
-	int click_x;
-	bool click_pending;
 };
 static struct dock docks[MAX_OUTPUTS];
 static json_object *layout, *menu_data;
@@ -147,14 +145,19 @@ static void merge_menu(const char *path)
 	json_object_put(extension);
 }
 
-static void close_menu(void)
+static void menu_destroyed(atom_widget *widget, void *data)
 {
-	if (!open_menu)
-		return;
-	atom_del(open_menu->menu);
-	open_menu->menu = NULL;
+	(void)widget;
+	struct dock *dock = data;
+	dock->menu = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	open_menu = NULL;
 	g_clear_pointer(&menu_app_ids, g_ptr_array_unref);
+}
+
+static void close_menu(void)
+{
+	if (open_menu)
+		atom_del(open_menu->menu);
 }
 
 static void close_action(atom_widget *widget, void *data)
@@ -186,7 +189,7 @@ static atom_widget *add_app(atom_widget *parent, const char *id, const char *lab
 	return button;
 }
 
-static void show_menu(struct dock *dock, const char *route);
+static void set_menu_route(struct dock *dock, const char *route);
 
 static void menu_action(atom_widget *widget, void *data)
 {
@@ -203,14 +206,14 @@ static void menu_action(atom_widget *widget, void *data)
 			perror("tam-dock: menu action");
 		close_menu();
 	} else if (open_menu) {
-		show_menu(open_menu, *target ? target : id);
+		set_menu_route(open_menu, *target ? target : id);
 	}
 }
 
 static void back_action(atom_widget *widget, void *data)
 {
 	(void)widget;
-	show_menu(data, "");
+	set_menu_route(data, "");
 }
 
 static bool direct_child(const char *id, const char *parent)
@@ -293,31 +296,15 @@ static void search_changed(atom_widget *entry, void *data)
 	rebuild_menu_rows(data, atom_entry_text_get(entry));
 }
 
-static void show_menu(struct dock *dock, const char *route)
+static void set_menu_route(struct dock *dock, const char *route)
 {
-	close_menu();
-	int height = dock->output.height / (dock->output.scale > 0 ? dock->output.scale : 1);
-	int width = dock->output.width / (dock->output.scale > 0 ? dock->output.scale : 1);
-	if (width <= 0 || height <= BAR_HEIGHT)
-		return;
-	int menu_width = width < MENU_WIDTH ? width : MENU_WIDTH;
-	int menu_height = height - BAR_HEIGHT < 500 ? height - BAR_HEIGHT : 500;
-	int left = dock->click_x;
-	if (left > width - menu_width)
-		left = width - menu_width;
-	unsigned edge = bottom ? ATOM_ANCHOR_BOTTOM : ATOM_ANCHOR_TOP;
-	dock->menu = atom_layer_add("org.tamlinux.dock-menu", dock->output.id,
-		ATOM_LAYER_OVERLAY, edge | ATOM_ANCHOR_LEFT, menu_width, menu_height);
-	if (!dock->menu)
-		return;
-	open_menu = dock;
-	atom_layer_keyboard_set(dock->menu, true);
-	int inset = exclusive ? 0 : BAR_HEIGHT;
-	atom_layer_margin_set(dock->menu, bottom ? 0 : inset, 0,
-		bottom ? inset : 0, left);
-	atom_win_key(dock->menu, 0, ATOM_KEY_ESC, close_action, NULL);
-	atom_on(dock->menu, ATOM_CLOSE, close_action, NULL);
+	atom_del(dock->menu_body);
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
+	if (col == NULL) {
+		close_menu();
+		return;
+	}
+	dock->menu_body = col;
 	atom_box_padding_set(col, 8);
 	atom_box_spacing_set(col, 4);
 	if (*route) {
@@ -325,38 +312,44 @@ static void show_menu(struct dock *dock, const char *route)
 		atom_on(back, ATOM_CLICKED, back_action, dock);
 	}
 	atom_widget *search = atom_entry_add(col);
+	if (search == NULL) {
+		close_menu();
+		return;
+	}
 	atom_entry_placeholder_set(search, "Go…");
 	atom_on(search, ATOM_CHANGED, search_changed, dock);
 	atom_focus(search);
 	dock->menu_route = route;
 	dock->menu_scroller = atom_scroller_add(col);
+	if (dock->menu_scroller == NULL) {
+		close_menu();
+		return;
+	}
 	dock->menu_rows = NULL;
 	atom_expand(dock->menu_scroller, 1, 1);
 	rebuild_menu_rows(dock, "");
 }
 
-static void toggle_menu(void *data)
-{
-	struct dock *dock = data;
-	if (!dock->window || !dock->click_pending)
-		return;
-	dock->click_pending = false;
-	if (open_menu == dock)
-		close_menu();
-	else
-		show_menu(dock, "");
-}
-
-static void blank_click(atom_widget *hit, int x, int y, void *data)
+static bool blank_press(atom_widget *hit, int x, int y, void *data)
 {
 	(void)y;
 	struct dock *dock = data;
 	if (hit != dock->window && hit != dock->row &&
 	    hit != dock->gap_left && hit != dock->gap_right && hit != dock->center)
-		return;
-	dock->click_x = x;
-	dock->click_pending = true;
-	atom_loop_defer(atom_main_loop(), toggle_menu, dock);
+		return false;
+	struct atom_rect anchor = {x, 0, 1, BAR_HEIGHT};
+	dock->menu = atom_layer_popup_add(dock->window, &anchor, MENU_WIDTH, 500);
+	if (dock->menu == NULL)
+		return false;
+	if (atom_on(dock->menu, ATOM_DESTROY, menu_destroyed, dock) != 0) {
+		atom_del(dock->menu);
+		dock->menu = NULL;
+		return true;
+	}
+	open_menu = dock;
+	atom_win_key(dock->menu, 0, ATOM_KEY_ESC, close_action, NULL);
+	set_menu_route(dock, "");
+	return true;
 }
 
 static const char *entry_id(json_object *entry)
@@ -435,7 +428,6 @@ static void dock_closed(atom_widget *widget, void *data)
 	if (open_menu == dock)
 		close_menu();
 	dock->clock_count = 0;
-	dock->click_pending = false;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -482,7 +474,7 @@ static bool add_dock(struct dock *dock)
 		return false;
 	atom_layer_exclusive_zone_set(dock->window, exclusive ? BAR_HEIGHT : 0);
 	atom_on(dock->window, ATOM_CLOSE, dock_closed, dock);
-	atom_win_click_set(dock->window, blank_click, dock);
+	atom_win_press_set(dock->window, blank_press, dock);
 	dock->row = atom_box_add(dock->window, ATOM_HORIZONTAL);
 	if (!dock->row) {
 		dock_closed(dock->window, dock);
@@ -609,31 +601,11 @@ static bool refresh_outputs(void *unused)
 	return update_clock();
 }
 
-static bool smoke_menu(void *unused)
-{
-	(void)unused;
-	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
-		if (docks[i].window) {
-			show_menu(&docks[i], "");
-			break;
-		}
-	}
-	return false;
-}
-
-static bool stop(void *unused)
-{
-	(void)unused;
-	atom_quit(0);
-	return false;
-}
-
 int main(int argc, char **argv)
 {
 	const char *menu_path = getenv("TAMLINUX_MENU_DEFAULT");
 	if (!menu_path)
 		menu_path = "/usr/lib/tamlinux/current/share/tamlinux/menu/default.jsonc";
-	bool smoke = false;
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--version") == 0) {
 			puts("tam-dock " DOCK_VERSION);
@@ -647,8 +619,6 @@ int main(int argc, char **argv)
 			edge_override = argv[++i];
 		else if (strcmp(argv[i], "--menu") == 0 && i + 1 < argc)
 			menu_path = argv[++i];
-		else if (strcmp(argv[i], "--smoke") == 0)
-			smoke = true;
 		else
 			return 2;
 	}
@@ -683,10 +653,6 @@ int main(int argc, char **argv)
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
-			if (smoke) {
-				atom_loop_timer(atom_main_loop(), 120, smoke_menu, NULL);
-				atom_loop_timer(atom_main_loop(), 600, stop, NULL);
-			}
 			status = atom_run();
 		} else {
 			fprintf(stderr, "tam-dock: cannot connect to Wayland: %s\n", atom_error());
