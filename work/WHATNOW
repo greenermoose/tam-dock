@@ -1,26 +1,27 @@
 WHATNOW
 
-Updated: 2026-11-28, with W5
+Updated: 2026-11-28, with W6
 
 STATE
 
-  The 0.1.0 native prototype is ready for a desktop trial. ROADMAP.md
-  puts parity first, followed by the optional app strip, Go improvements,
-  quick controls, and edge reveal.
+  The 0.1.0 prototype passed headless smoke. Fred's nested desktop
+  trial found that clicks did not work in the bottom preview. Both
+  edges reserved 34 logical pixels. See W6 for the build and evidence.
 
 NEXT
 
-  1. Run the headless smoke test and record Fred's 0.1.0 desktop trial.
-  2. Complete compatible layout, menus, popups, and output handling
-     (P01, 0.2.0).
-  3. Port widgets and panels and rehearse native ownership and
-     Quickshell rollback on tam-pane (P02, 0.3.0 and 0.4.0).
+  1. Trace bottom-edge pointer events from tam-pane to the dock.
+     Compare both edges at scales 1 and 1.25 and on a resized output.
+     Fix the identified fault and repeat the P01 prototype trial.
+  2. After prototype acceptance, complete compatible layout, menus,
+     popups, and output handling (P01, 0.2.0).
 
 WAITING FOR FRED
 
-  Desktop acceptance at each milestone.
+  Desktop acceptance after the bottom-edge click fix.
 
 WATCH OUT
 
-  The comparison is source-based. Keep the 0.7.8 behavior baseline and
-  current session owner during the replacement trial.
+  The headless smoke test maps Go by timer. Verify actual pointer and
+  keyboard input in the next desktop trial. Keep the current session
+  owner during dock development.

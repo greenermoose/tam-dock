@@ -12,7 +12,9 @@ anchor, overflow and keyboard behavior.
 
 - **0.1.0** implemented top/bottom layer surfaces, a clock, desktop-entry
   pins, and a Go menu prototype based on the shipped catalog. It merges
-  catalog extensions and filters basic labels. A desktop trial is pending.
+  catalog extensions and filters basic labels. Headless smoke passed. Fred reported unresponsive bottom-edge clicks
+  in the [nested desktop trial](../work/W6-prototype-trial). Acceptance
+  is pending a fix and repeat trial.
 - **0.2.0** reads the existing three-group layout and position, output,
   visibility and reservation settings. Reload layout changes live and
   retain the last valid layout on invalid input. Keep the clock or

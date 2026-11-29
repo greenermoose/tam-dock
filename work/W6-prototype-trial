@@ -1,0 +1,35 @@
+W6 PROTOTYPE DESKTOP TRIAL
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W5
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Implement the plan."
+
+DONE
+
+  - Ran 0.1.0 from d544111 with a clean source checkout.
+    Binary SHA-256:
+    68984af651259db528a17721b47199473e41f2ccc44ab6cd5251d9991d5419cb
+  - Passed the headless smoke test. At each edge, the bar mapped on
+    two outputs and Go mapped on the first output.
+  - Ran both edges in nested tam-pane 0.4.6 at scale 1.25. The
+    compositor reported a 34-logical-pixel reservation at each edge.
+    The top preview logged a Foot launch and a Go menu map.
+
+FAILED
+
+  - Fred reported that the bottom preview did not register his
+    clicks. Its log showed no Go menu map or additional app launch.
+    The input failure's cause is unconfirmed. Desktop acceptance
+    remains pending.
+
+HANDOFF
+
+  Trace pointer input through the nested compositor to the dock at
+  the bottom edge. Repeat the desktop checks on both edges after
+  the fix, including search, keyboard selection, and Escape.
