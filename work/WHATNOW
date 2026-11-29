@@ -1,24 +1,22 @@
 WHATNOW
 
-Updated: 2026-11-29, with W10
+Updated: 2026-11-29, with W11
 
 STATE
 
-  Version 0.1.2 on dev. Go opens inward as a layer popup on the
-  active bar. Headless seat input covers both edges, mixed scale,
-  dismissal, focus return and anchor loss. See W10.
+  Version 0.1.3 on dev. Narrow bars keep the center anchor when it fits
+  with the Overflow button. Open Overflow by pointer and use keyboard
+  navigation to reach Go and displaced app pins. See W11.
 
 NEXT
 
-  1. Target 0.1.3 for named, keyboard-accessible overflow and check
-     narrow and mixed-scale outputs.
-  2. Complete menu behavior for the P01 0.2.0 parity milestone.
+  1. Route Go, Start, Quick Launch, and Apps through the native menu
+     and wire their existing bindings for the 0.2.0 parity milestone.
 
 WAITING FOR FRED
 
-  The 0.1.2 build-tree popup is ready for a desktop trial.
+  The 0.1.3 build-tree preview is ready for a desktop trial.
 
 WATCH OUT
 
-  Narrow bars use the sequential row until overflow is implemented.
-  Go needs tam-atom 0.4.2 and tam-pane 0.4.8 for keyboard focus.
+  Build with tam-atom 0.4.3. Popup keyboard focus needs tam-pane 0.4.8.

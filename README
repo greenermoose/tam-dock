@@ -14,8 +14,9 @@ BUILD AND USE
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Build tam-pane
   build/tests/test_input_headless to exercise the real Go popup.
-  Go requires tam-atom 0.4.2 and tam-pane 0.4.8 for keyboard focus. make install and make uninstall
-  honor PREFIX (default ~/.local) and DESTDIR.
+  Build with tam-atom 0.4.3 and use tam-pane 0.4.8 or later for popup
+  keyboard focus. make install and make uninstall honor PREFIX
+  (default ~/.local) and DESTDIR.
 
   In a development session, run build/tam-dock --position bottom.
   The dock reloads TAMLINUX_BAR_LAYOUT or the existing
@@ -28,7 +29,9 @@ BUILD AND USE
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use
   fred.clock to place the clock and centerAnchor to center a named
   control from the center group. Blank left and right clicks open the
-  menu. Escape or a press outside it closes it. --menu FILE selects
+  menu. On narrow outputs, click Overflow, then use Tab, arrow keys,
+  or Enter to reach Go and displaced pins. Escape or an outside press
+  closes the popup. --menu FILE selects
   a prototype menu catalog. The installed Tamlinux default is used
   otherwise.
 

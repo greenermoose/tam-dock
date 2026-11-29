@@ -1,0 +1,32 @@
+W11 DOCK OVERFLOW
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W10
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Implement the plan."
+  Fred chose keyboard navigation after opening Overflow by pointer.
+
+DONE
+
+  - Narrow bars open Overflow with the named Go entry focused. Pins
+    retain their normal launch action. The full bar returns on resize.
+  - The dock uses tam-atom 0.4.3 to measure and choose each output's
+    row before allocation. The seat-input proof covers both edges,
+    keyboard traversal, Go, focus return and mixed-scale resizing.
+  - Dock executable SHA-256:
+    a85b3e40b28d5b047d1be0e47540cb6a78c35a1ea602344f97315ae0e7f482ad
+
+FAILED
+
+  - Anchoring to just the button's height made the bottom popup overlap
+    the bar. The final popup uses the full bar height for positioning.
+
+HANDOFF
+
+  Record Fred's desktop trial when he tries this build. Continue with
+  the native menu routes and bindings for 0.2.0.

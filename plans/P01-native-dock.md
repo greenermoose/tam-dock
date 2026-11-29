@@ -1,6 +1,6 @@
 # P01 Native dock and menu
 
-**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout landed in 0.1.1 and the anchored Go popup in 0.1.2. Overflow and menu parity lead to 0.2.0.
+**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout landed in 0.1.1 and the anchored Go popup in 0.1.2. Overflow landed in 0.1.3. Menu parity leads to 0.2.0.
 
 ## Goal
 
@@ -21,7 +21,7 @@ anchor, overflow and keyboard behavior.
   visibility and reservation settings. Reload layout changes live and
   retain the last valid layout on invalid input. Keep the clock or
   configured `centerAnchor` fixed when the groups fit.
-- **0.2.0** completes narrow-output behavior. On narrow outputs,
+- **0.1.3** adds narrow-output overflow. On narrow outputs,
   prioritize the anchor and a labeled keyboard-operable overflow containing
   the other controls in layout order, including a Go entry.
 - **0.2.0** preserves blank-area right-click Go and the existing Start and
