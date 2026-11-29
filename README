@@ -12,7 +12,8 @@ BUILD AND USE
   Build with make and test with make test. The C17 build links libtam,
   tam-atom, json-c and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
   installed dependencies, or the sibling checkouts. The tests use a
-  built sibling tam-pane when available. Build tam-pane
+  built sibling tam-pane when available. Use libtam 0.18.1 or later
+  for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless from the dock shortcut proof commit
   to exercise real pointer and shortcut input.
   Build with tam-atom 0.4.4 and use tam-pane 0.4.8 or later for popup
@@ -35,7 +36,11 @@ BUILD AND USE
   closes the popup. --menu FILE or TAMLINUX_MENU_DEFAULT selects the
   catalog. The installed Tamlinux catalog is used by default. The user
   extension comes from TAMLINUX_MENU_EXTENSION or the usual Tamlinux
-  menu/extension.jsonc under XDG_CONFIG_HOME.
+  menu/extension.jsonc under XDG_CONFIG_HOME. Catalog edits take effect
+  while the dock is running. The last valid menu stays available during
+  an invalid edit. A user Quick Launch tree replaces the starter rows.
+  Go searches labels, aliases and nested routes. Guarded rows follow
+  helper state, and a check mark indicates the selected setting.
 
 SHORTCUT PREVIEW
 
@@ -45,7 +50,8 @@ SHORTCUT PREVIEW
 
   Meta+Space opens Go and Ctrl+F12 opens Apps. Meta+right-click on the
   desktop background opens Start. Quick Launch is available from Go or
-  via tam-dock menu toggle quicklaunch in the preview display.
+  via tam-dock menu toggle quicklaunch in the preview display. Menu
+  toggles also accept catalog routes and aliases, such as quick-launch.
   The preview starts tam-dock --menu-control on its own Wayland display.
   Close the nested compositor window to end the preview.
 

@@ -13,7 +13,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, REQUEST_LIMIT = 96 };
+enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, REQUEST_LIMIT = 386 };
 
 struct peer {
 	int fd, timer;
@@ -24,17 +24,12 @@ struct peer {
 static char *socket_path;
 static int listener = -1;
 static struct peer peers[PEER_LIMIT];
-static bool (*toggle_menu)(const char *, const char *);
+static bool (*toggle_menu)(const char *, const char *, const char *);
 
-const char *dock_menu_route(const char *name)
+bool dock_menu_route_valid(const char *name)
 {
-	const char *const routes[] = {"go", "start", "quicklaunch", "apps"};
-	if (strcmp(name, "root") == 0)
-		return routes[0];
-	for (size_t i = 0; i < G_N_ELEMENTS(routes); i++)
-		if (strcmp(name, routes[i]) == 0)
-			return routes[i];
-	return NULL;
+	return *name && strlen(name) <= 256 && g_utf8_validate(name, -1, NULL) &&
+		!strpbrk(name, "\t\r\n");
 }
 
 static const char *wayland_display(void)
@@ -66,9 +61,8 @@ static bool output_name_valid(const char *name)
 	return strlen(name) < 64 && !strpbrk(name, "\t\r\n");
 }
 
-static void compositor_output(const char *route, char output[64])
+static void compositor_output(bool pointer, char output[64])
 {
-	bool pointer = strcmp(route, "start") == 0;
 	const char *path = g_getenv("TAM_PANE_SOCKET");
 	g_autofree char *fallback = NULL;
 	if (!path || !*path) {
@@ -123,8 +117,9 @@ out:
 
 int dock_menu_send(const char *route)
 {
-	char output[64] = "";
-	compositor_output(route, output);
+	char focused[64] = "", pointer[64] = "";
+	compositor_output(false, focused);
+	compositor_output(true, pointer);
 	g_autofree char *path = control_path();
 	int fd = path ? tam_sock_connect(path, TIMEOUT_MS) : -1;
 	if (fd < 0) {
@@ -133,8 +128,8 @@ int dock_menu_send(const char *route)
 	}
 	int status = 1;
 	if (same_user(fd)) {
-		char request[REQUEST_LIMIT], reply[32];
-		int n = snprintf(request, sizeof(request), "%s\t%s\n", route, output);
+		char request[REQUEST_LIMIT + 1], reply[32];
+		int n = snprintf(request, sizeof(request), "%s\t%s\t%s\n", route, focused, pointer);
 		if (send(fd, request, (size_t)n, MSG_NOSIGNAL) == n &&
 		    tam_sock_read_line(fd, reply, sizeof(reply), TIMEOUT_MS) >= 0 &&
 		    strcmp(reply, "OK") == 0)
@@ -182,8 +177,13 @@ static void peer_read(int fd, unsigned events, void *data)
 				char *output = strchr(peer->request, '\t');
 				if (output) {
 					*output++ = 0;
-					const char *route = dock_menu_route(peer->request);
-					bool ok = route && output_name_valid(output) && toggle_menu(route, output);
+					char *pointer = strchr(output, '\t');
+					if (pointer)
+						*pointer++ = 0;
+					else
+						pointer = output;
+					bool ok = dock_menu_route_valid(peer->request) && output_name_valid(output) &&
+						output_name_valid(pointer) && toggle_menu(peer->request, output, pointer);
 					send(fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4, MSG_NOSIGNAL);
 				}
 			}
@@ -220,7 +220,7 @@ static void accept_peers(int fd, unsigned events, void *data)
 	atom_loop_unwatch(atom_main_loop(), listener);
 }
 
-bool dock_menu_listen(bool (*toggle)(const char *, const char *))
+bool dock_menu_listen(bool (*toggle)(const char *, const char *, const char *))
 {
 	for (size_t i = 0; i < G_N_ELEMENTS(peers); i++)
 		peers[i].fd = -1;

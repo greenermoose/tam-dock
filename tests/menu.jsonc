@@ -1,8 +1,11 @@
 // A small catalog for compositor smoke tests.
 {
   "apps": {"label": "Apps", "provider": "apps"},
-  "start": {"label": "Start"},
-  "quicklaunch": {"label": "Quick Launch"},
+  "start": {"label": "Start", "aliases": ["start-menu"]},
+  "start.fixture": {"label": "Fixture", "action": "true"},
+  "quicklaunch": {"label": "Quick Launch", "aliases": ["quick"]},
   "quicklaunch.test": {"label": "Test action", "target": "start"},
+  "style": {"label": "Style"},
+  "style.bar": {"label": "Menu Bar"},
   "style.bar.position": {"label": "Position", "target": "quicklaunch"}
 }

@@ -1,0 +1,35 @@
+W13 NATIVE MENU CATALOG PARITY
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W12
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-dock"
+  Fred: "Do this plan"
+
+DONE
+
+  - Version 0.1.5 reloads both catalogs, retains the last valid menu,
+    and preserves partial overrides and a user-owned Quick Launch.
+  - Catalog routes and aliases share native browse and search. Guards
+    and the Font and Text Size providers run off the Wayland loop.
+  - Catalog and runtime tests covered reload, alias precedence, guards,
+    stale and timed-out jobs, and provider refresh. The pinned
+    Tamlinux 0.7.8 catalog passed validation.
+  - make test passed with tam-atom 0.4.4 and the 4cc184f seat fixture.
+    The preview also opened a route through the socket with an alias.
+  - Dock executable SHA-256:
+    b7e423ef891d6ed6eab86d8986b3f5c37e40c09949c12db1c1fad4fefd49f121
+
+FAILED
+
+  - The first seat proof found a hidden Quick Launch link. Its
+    destination had no visible children. The fixture now has a child.
+
+HANDOFF
+
+  Record Fred's desktop trial of the build-tree preview. Preserve
+  select and input results and cancellation in the next slice.

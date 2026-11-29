@@ -162,7 +162,7 @@ for _ in $(seq 1 50); do
 	if [ -S "$1" ]; then
 		display=$(basename "$1" .sock)
 		if XDG_RUNTIME_DIR="$preview" WAYLAND_DISPLAY="$display" \
-		    "$binary" menu toggle go 2> "$preview/control.log"; then
+		    "$binary" menu toggle quick 2> "$preview/control.log"; then
 			break
 		fi
 	fi
@@ -170,7 +170,7 @@ for _ in $(seq 1 50); do
 done
 for _ in $(seq 1 50); do
 	if grep -Fq 'layer surface mapped: org.tamlinux.dock.menu (layer 3, excl -1, kb 1)' "$preview/pane.log"; then
-		echo 'headless: preview startup opened Go through its display socket'
+		echo 'headless: preview startup opened Quick Launch by alias through its display socket'
 		exit 0
 	fi
 	sleep 0.1

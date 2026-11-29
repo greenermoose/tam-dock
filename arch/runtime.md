@@ -15,6 +15,10 @@ outside press on that output dismiss the menu. Layout and output changes
 close the transient before disposing of the bar.
 
 json-c reads bounded configuration, the installed menu catalog and
-user menu overrides. GIO discovers desktop entries. Application
+user menu overrides. The periodic refresh publishes a validated merged
+catalog and keeps the last valid one on read or validation failure.
+libtam runs guard and provider queries with deadlines and output caps
+while tam-atom continues handling input. Catalog changes discard jobs
+and results from the previous version. GIO discovers desktop entries. Application
 launches go through uwsm-app and gtk-launch. Catalog actions keep the
 product's shell action format and run in the graphical application slice.

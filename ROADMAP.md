@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.1.4 on dev. The native menu has four routes and isolated tam-pane shortcut bindings. Fred accepted the 0.1.0 prototype on 2026-11-29.
-- **Next** — Match catalog reload, aliases, guarded and checked rows, and the remaining providers.
+- **Current version:** 0.1.5 on dev. The native menu reloads its catalog and supports aliases, guards and providers. Fred accepted the 0.1.0 prototype on 2026-11-29.
+- **Next** — Preserve select and text-input results and cancellation for 0.2.0.
 - **Versioning** — Bump the patch version with each code change in a development series. Only the next two slices have tentative patch numbers. Assign later patches as work lands. The named minor milestones below mark capability and acceptance targets. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -33,6 +33,7 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 3. **0.1.2, in development.** Go uses a grabbing layer popup on the initiating output. Seat-driven checks cover inward placement, pointer and keyboard input, outside dismissal, and focus return. [Development record](work/W10-anchored-go)
 4. **0.1.3, in development.** When the groups no longer fit, keep the center anchor and a named overflow control. List displaced controls in layout order with a named Go entry. Restore the full row as width returns.
 5. **0.1.4, in development.** Go, Start, Quick Launch, and Apps share the native menu. An isolated preview exercises the existing tam-pane gestures. [Development record](work/W12-menu-routes)
+6. **0.1.5, in development.** Catalogs reload live. Native routes resolve aliases, evaluate guards and checked state, and populate Font and Text Size. [Development record](work/W13-menu-catalog)
 
 Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and output removal and return. Change the edge or hide the bar with a popup open and verify it closes before its anchor disappears. Verify the configured work area and that widget clicks still invoke their own actions.
 

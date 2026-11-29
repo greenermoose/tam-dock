@@ -33,3 +33,4 @@ describes:
 | Anchored go | codex 0.172.0 | gpt-6.2-sol | [W10](work/W10-anchored-go) |
 | 0.1.3 narrow-bar overflow | Codex 0.172.0 | gpt-6.2-sol | [W11](work/W11-overflow) |
 | 0.1.4 native menu routes and preview | Codex 0.172.0 | gpt-6.2-sol | [W12](work/W12-menu-routes) |
+| 0.1.5 native menu catalog parity | Codex 0.172.0 | gpt-6.2-sol | [W13](work/W13-menu-catalog) |

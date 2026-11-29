@@ -9,7 +9,7 @@ LIBTAM_INCLUDE ?= $(if $(wildcard $(LIBTAM_PREFIX)/include/tam.h),$(LIBTAM_PREFI
 ATOM_INCLUDE ?= $(if $(filter $(ATOM_DIR)/build/libatom.a,$(ATOM_LIB)),$(ATOM_DIR)/include,$(ATOM_PREFIX)/include)
 PKG_CONFIG ?= pkg-config
 PKGS = json-c gio-unix-2.0
-CPPFLAGS += -I$(LIBTAM_INCLUDE) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -Iinclude \
+CPPFLAGS += -I$(LIBTAM_INCLUDE) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -Isrc \
   $(shell $(PKG_CONFIG) --cflags $(PKGS)) -DDOCK_VERSION='"$(shell cat VERSION)"'
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
@@ -18,13 +18,18 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-SOURCES = src/main.c src/menu-control.c
+SOURCES = src/main.c src/menu-control.c src/menu-model.c src/menu-runtime.c
 
-build/tam-dock: $(SOURCES) src/menu-control.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+build/tam-dock: $(SOURCES) src/menu-control.h src/menu-model.h src/menu-runtime.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
-test: all
+build/test-menu: tests/menu-model.c src/menu-model.c src/menu-runtime.c src/menu-model.h src/menu-runtime.h $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+test: all build/test-menu
+	build/test-menu
 	tests/smoke.sh build/tam-dock
 
 install: all
