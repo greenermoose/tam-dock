@@ -1,0 +1,35 @@
+PREFIX ?= $(HOME)/.local
+LIBTAM_DIR ?= ../libtam
+ATOM_DIR ?= ../tam-atom
+LIBTAM_PREFIX ?= $(HOME)/.local
+ATOM_PREFIX ?= $(HOME)/.local
+LIBTAM_LIB ?= $(or $(wildcard $(LIBTAM_PREFIX)/lib/libtam.a),$(LIBTAM_DIR)/build/libtam.a)
+ATOM_LIB ?= $(or $(wildcard $(ATOM_DIR)/build/libatom.a),$(ATOM_PREFIX)/lib/libatom.a)
+LIBTAM_INCLUDE ?= $(if $(wildcard $(LIBTAM_PREFIX)/include/tam.h),$(LIBTAM_PREFIX)/include,$(LIBTAM_DIR)/include)
+ATOM_INCLUDE ?= $(if $(filter $(ATOM_DIR)/build/libatom.a,$(ATOM_LIB)),$(ATOM_DIR)/include,$(ATOM_PREFIX)/include)
+PKG_CONFIG ?= pkg-config
+PKGS = json-c gio-unix-2.0
+CPPFLAGS += -I$(LIBTAM_INCLUDE) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -Iinclude \
+  $(shell $(PKG_CONFIG) --cflags $(PKGS)) -DDOCK_VERSION='"$(shell cat VERSION)"'
+CFLAGS ?= -O2 -g
+CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
+LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
+
+.PHONY: all test install uninstall clean
+all: build/tam-dock
+
+build/tam-dock: src/main.c VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+
+test: all
+	tests/smoke.sh build/tam-dock
+
+install: all
+	install -Dm755 build/tam-dock "$(DESTDIR)$(PREFIX)/bin/tam-dock"
+
+uninstall:
+	rm -f "$(DESTDIR)$(PREFIX)/bin/tam-dock"
+
+clean:
+	rm -rf build

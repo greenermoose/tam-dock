@@ -1,0 +1,7 @@
+// A small catalog for compositor smoke tests.
+{
+  "apps": {"label": "Apps", "provider": "apps"},
+  "start": {"label": "Start"},
+  "quicklaunch": {"label": "Quick Launch"},
+  "quicklaunch.test": {"label": "Test action", "action": "/usr/bin/true"}
+}

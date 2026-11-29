@@ -1,0 +1,18 @@
+W1 NATIVE DOCK
+
+Date: 2026-11-28
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Implement the plan."
+
+DONE
+
+  Added the native dock prototype and smoke tests.
+
+HANDOFF
+
+  See WHATNOW for the menu, panel and integration work.

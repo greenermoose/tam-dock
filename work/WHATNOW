@@ -1,0 +1,12 @@
+WHATNOW
+
+Updated: 2026-11-28, with W1
+
+STATE
+
+  0.1.0 native prototype. See README for build and use.
+
+NEXT
+
+  1. Complete menu behavior and output handling (P01).
+  2. Port the live widgets and wire up the Tamlinux session (P02).

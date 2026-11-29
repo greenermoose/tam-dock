@@ -1,0 +1,41 @@
+PLANS
+
+This folder holds phase plans and supporting plans. ROADMAP.md lists
+ordered phases, their milestones, and the plan for each phase.
+
+
+NAMING
+
+  Roadmap phases use PH01, PH02, and so on in milestone order. Plan
+  files use P01-<name>.md, P02-<name>.md, and so on. Use at least two
+  digits in both identifiers. A plan keeps its number when the roadmap
+  order changes. Assign new plans the next unused number.
+
+
+WHAT A PLAN HOLDS
+
+  Status        not started, in progress, or done, with the current
+                version
+  Goal          what the phase achieves, in a sentence or two
+  Versions      each version in the phase with its work items
+  Acceptance    the checks that say a version is done
+  Dependencies  what the phase adds or removes (keep
+                arch/dependencies.md in step)
+  Risks         what could go wrong, and what we do about it
+  Open points   questions for Fred, which stay open until he decides
+
+
+KEEPING PLANS CURRENT
+
+  - Update the status line when work starts and when a version lands.
+  - When the work shows a plan was wrong, change the plan in the same
+    commit as the code, and say why in the commit message.
+  - Fred's decisions are written into the plan as decisions, with their
+    date. Until then, a remark from Fred is context, not a decision.
+  - Bugs found while working on a phase go in bugs/, linked from the
+    plan.
+
+
+IN THIS REPOSITORY
+
+  Records for the tam-dock plans directory.
