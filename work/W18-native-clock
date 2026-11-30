@@ -1,0 +1,28 @@
+W18 NATIVE CLOCK AND AGENDA
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W17
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred selected "Clock and agenda (Recommended)".
+  Fred: "Implement the plan."
+
+DONE
+
+  - 0.2.3 adds stock clock formats and the countdown, plus the native
+    read-only agenda and timezone picker on both bar edges and in
+    Overflow. It uses the stock calendar cache and fetch helper.
+  - The clock unit test covers formats, week boundaries, countdown,
+    multi-day events, cache limits, and preservation of other settings.
+  - Headless dock checks verified pointer and keyboard paths, reload,
+    both outputs, and focus return. The timezone proof used a fixture.
+  - Dock executable SHA-256:
+    703d183a9c9f771d8d71912a983686c4014cbd277b84fb1e9667c5fb4700c322
+
+HANDOFF
+
+  Weather is next. Fred’s desktop trial is pending.

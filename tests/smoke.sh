@@ -23,6 +23,7 @@ cleanup() {
 trap cleanup EXIT
 unset TAMLINUX_MENU_DEFAULT TAMLINUX_MENU_EXTENSION
 unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAMLINUX_BAR_LAYOUT TAM_PANE_SOCKET
+export TAMLINUX_CLOCK_OFFLINE=1
 export HOME="$runtime/home" XDG_CONFIG_HOME="$runtime/config"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 input_test=${TAM_PANE_INPUT_TEST:-../tam-pane/build/tests/test_input_headless}
@@ -32,7 +33,8 @@ if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
 	ln -s "$(realpath tests/widget-helper)" "$runtime/helpers/tam-shell"
 	ln -s "$(realpath tests/widget-helper)" "$runtime/helpers/tam-pane"
 	if ! PATH="$runtime/helpers:$PATH" TAM_DOCK_TEST_PANE="$(realpath "$pane")" \
-	    TAM_DOCK_PROMPT_PROOF=1 TAM_DOCK_WIDGET_PROOF=1 TAM_DOCK_VERSION_PROOF=1 sh "$input_runner" "$input_test" --dock "$binary" \
+	    TAM_DOCK_PROMPT_PROOF=1 TAM_DOCK_WIDGET_PROOF=1 TAM_DOCK_VERSION_PROOF=1 \
+	    TAM_DOCK_TEST_TIMEZONE="$(realpath tests/clock-timezone)" sh "$input_runner" "$input_test" --dock "$binary" \
 	    "$(realpath tests/menu.jsonc)" "$(realpath preview/tam-pane.lua)" \
 	    > "$runtime/input.log" 2>&1; then
 		cat "$runtime/input.log"
@@ -43,6 +45,7 @@ if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
 		"$runtime/input.log"
 	grep -Fq 'headless: workspaces and indicator hover on both edges' "$runtime/input.log"
 	grep -Fq 'headless: dock version hover, notes and Overflow on both edges' "$runtime/input.log"
+	grep -Fq 'headless: dock clock gestures and Overflow on both edges' "$runtime/input.log"
 else
 	echo 'headless: Go input proof skipped (tam-pane input test unavailable)'
 fi

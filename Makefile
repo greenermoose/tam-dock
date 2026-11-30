@@ -18,9 +18,9 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-SOURCES = src/main.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c
+SOURCES = src/main.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c
 
-build/tam-dock: $(SOURCES) src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+build/tam-dock: $(SOURCES) src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
@@ -32,9 +32,14 @@ build/test-version: tests/version-widget.c src/version-widget.c src/version-widg
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
 
-test: all build/test-menu build/test-version
+build/test-clock: tests/clock-widget.c src/clock-widget.c src/clock-widget.h $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+test: all build/test-menu build/test-version build/test-clock
 	build/test-menu
 	build/test-version
+	build/test-clock
 	tests/smoke.sh build/tam-dock
 
 install: all

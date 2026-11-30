@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+case "$*" in
+	list-timezones) printf '%s\n' America/New_York Etc/UTC ;;
+	'set-timezone Etc/UTC') printf '%s\n' Etc/UTC > "$XDG_RUNTIME_DIR/clock-zone" ;;
+	*) exit 1 ;;
+esac

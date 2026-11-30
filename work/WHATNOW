@@ -1,17 +1,16 @@
 WHATNOW
 
-Updated: 2026-11-29, with W17
+Updated: 2026-11-29, with W18
 
 STATE
 
-  Version 0.2.2 on dev adds the native fred.tamversion widget.
-  See W17 for the hover, version notes and Overflow checks.
+  Version 0.2.3 on dev adds the clock countdown, format cycling, timezone
+  picker and read-only agenda. See W18 for the both-edge seat proof.
 
 NEXT
 
-  1. Bring fred.clock to stock settings, display, action and Overflow
-     parity in 0.2.3. Verify both edges against Tamlinux 0.7.8.
-  2. Continue P02 with weather, then tides.
+  1. Port weather in 0.2.4, then tides in 0.2.5. See P02.
+  2. Complete the clock calendar panel in 0.2.6.
 
 WAITING FOR FRED
 
@@ -19,5 +18,5 @@ WAITING FOR FRED
 
 WATCH OUT
 
-  Build with tam-atom 0.4.6 and libtam 0.18.1 or later. Use tam-pane
-  0.4.8 or newer with the W62 seat fixture for dock tests.
+  Build with tam-atom 0.4.7 and libtam 0.18.1 or later. Use tam-pane
+  0.4.8 or newer with the W63 seat fixture.

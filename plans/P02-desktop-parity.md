@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.2.2.
+**Status:** In progress on dev at 0.2.3.
 
 ## Goal
 
@@ -20,8 +20,16 @@ as the behavior baseline.
   and notes paths. Hover and bar-click popups leave keyboard focus in
   the application. Overflow opens the same notes in its keyboard menu.
 
-- **0.3.0** ports workspace, indicators, clock, version, weather, tides,
-  keyboard layout, agents, network, Bluetooth, audio, display, system
+- **0.2.3** ports the clock label, countdown and format settings. The
+  native calendar reads the stock agenda cache. The timezone picker and
+  all clock actions are available from Overflow. Verify both bar edges
+  against 0.7.8 with an isolated calendar and timezone fixture.
+
+- **0.2.6** completes the calendar panel after weather and tides,
+  including local event editing, journals, meeting links, agenda copy,
+  and life-progress controls. Check these before the P02 desktop trial.
+
+- **0.3.0** starts the remaining widget ports for keyboard layout, agents, network, Bluetooth, audio, display, system
   info, tray, power, and the associated panels. Use native tam-keys for
   the keyboard board. Preserve widget IDs, settings and helper contracts.
   Keep per-output active and occupied workspace state using the existing

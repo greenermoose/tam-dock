@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
 #include "bar-widgets.h"
+#include "clock-widget.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -14,6 +15,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <locale.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +39,7 @@ struct dock {
 	size_t control_count, anchor_index;
 	atom_widget *clocks[CLOCK_LIMIT + 1], *overflow_clocks[CLOCK_LIMIT];
 	size_t clock_count, overflow_clock_count;
-	size_t notes_index;
+	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
 	atom_widget *menu_search, *menu_back;
@@ -52,7 +54,6 @@ static char *layout_path, *settings_path, *hidden_path;
 static struct stat layout_stamp, settings_stamp;
 static struct dock *open_menu;
 static GPtrArray *menu_callback_data;
-static char clock_text[64];
 
 static json_object *member(json_object *obj, const char *name)
 {
@@ -156,6 +157,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->overflow_clock_count = 0;
+	dock->clock_index = SIZE_MAX;
 	dock->menu_search = dock->menu_back = NULL;
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
@@ -505,6 +507,7 @@ static bool register_menu(struct dock *dock)
 	 * refresh. Snapshot the current mode for the popup opened next. */
 	struct atom_output_info outputs[MAX_OUTPUTS];
 	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
+	dock->clock_index = SIZE_MAX;
 	dock->menu_output = dock->output;
 	for (size_t i = 0; i < count; i++)
 		if (outputs[i].id == dock->output.id) {
@@ -691,6 +694,125 @@ static void show_bar_notes(atom_widget *button, void *data)
 	atom_tooltip_show(button, notes);
 }
 
+static json_object *clock_entry(void);
+static void update_clock(void);
+static void refresh_settings(void);
+
+static bool cycle_clock(void)
+{
+	if (!settings_path)
+		return false;
+	/* Read the current document again so another widget's edit is retained. */
+	struct stat stamp = {0};
+	json_object *latest = load_object(settings_path, &stamp);
+	json_object *version = member(latest, "version");
+	json_object *entries = member(latest, "entries");
+	bool valid = json_object_is_type(version, json_type_int) &&
+		json_object_get_int(version) == 1 && json_object_is_type(entries, json_type_object);
+	struct stat current;
+	bool absent = !latest && lstat(settings_path, &current) < 0 && errno == ENOENT;
+	bool unchanged = valid && stat(settings_path, &current) == 0 && same_file(&stamp, &current);
+	bool saved = false;
+	if (absent || unchanged) {
+		if (absent) {
+			g_autofree char *dir = g_path_get_dirname(settings_path);
+			absent = tam_fs_mkdir_p(dir, 0700);
+		}
+		if (absent || unchanged)
+			saved = clock_save_format(settings_path, latest,
+				clock_next_format(member(entries, "fred.clock")));
+	}
+	json_object_put(latest);
+	if (saved) {
+		refresh_settings();
+		update_clock();
+	}
+	return saved;
+}
+
+static atom_widget *clock_body(struct dock *dock)
+{
+	dock->overflow_clock_count = 0;
+	atom_del(dock->menu_body);
+	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
+	dock->menu_body = col;
+	atom_box_padding_set(col, 8);
+	atom_box_spacing_set(col, 4);
+	return col;
+}
+
+static void back_to_clock_actions(atom_widget *button, void *data);
+static void back_to_clock_row(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->clock_index);
+}
+
+static atom_widget *clock_action(atom_widget *col, const char *text, atom_cb cb, struct dock *dock)
+{
+	atom_widget *button = atom_button_add(col, text);
+	return button && atom_on(button, ATOM_CLICKED, cb, dock) == 0 ? button : NULL;
+}
+
+static void show_clock_page(struct dock *dock, bool timezone)
+{
+	atom_widget *col = clock_body(dock);
+	if (col && dock->clock_index != SIZE_MAX)
+		clock_action(col, "Back to Clock", back_to_clock_actions, dock);
+	atom_widget *page = col ? atom_box_add(col, ATOM_VERTICAL) : NULL;
+	if (page)
+		atom_expand(page, 1, 1);
+	if (!page || !(timezone ? clock_timezone(page) : clock_agenda(page, clock_entry())))
+		close_menu();
+}
+
+static void overflow_calendar(atom_widget *button, void *data)
+{
+	(void)button;
+	show_clock_page(data, false);
+}
+
+static void overflow_timezone(atom_widget *button, void *data)
+{
+	(void)button;
+	show_clock_page(data, true);
+}
+
+static void overflow_cycle(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	if (!cycle_clock() && open_menu == dock)
+		atom_label_add(dock->menu_body, "Could not save clock format");
+	else if (open_menu == dock)
+		back_to_clock_row(NULL, dock);
+}
+
+static void back_to_clock_actions(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_widget *col = clock_body(dock);
+	if (!col) {
+		close_menu();
+		return;
+	}
+	clock_action(col, "Back to Overflow", back_to_clock_row, dock);
+	atom_widget *calendar = clock_action(col, "Calendar", overflow_calendar, dock);
+	clock_action(col, "Cycle format", overflow_cycle, dock);
+	clock_action(col, "Set timezone", overflow_timezone, dock);
+	atom_focus(calendar);
+}
+
+static void overflow_clock(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->clock_index = GPOINTER_TO_UINT(atom_data_get(button));
+	back_to_clock_actions(NULL, dock);
+}
+
 static void show_overflow(struct dock *dock, size_t focus_index)
 {
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
@@ -711,11 +833,14 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 			continue;
 		const char *id = dock->controls[i];
 		if (strcmp(id, "fred.clock") == 0) {
-			char label[80];
-			snprintf(label, sizeof(label), "Clock · %s", clock_text);
-			atom_widget *clock = atom_label_add(rows, label);
-			if (clock)
+			g_autofree char *label = g_strconcat("Clock · ", clock_label(), NULL);
+			atom_widget *clock = clock_action(rows, label, overflow_clock, dock);
+			if (clock) {
 				dock->overflow_clocks[dock->overflow_clock_count++] = clock;
+				atom_data_set(clock, GUINT_TO_POINTER((unsigned)i));
+				if (i == focus_index)
+					atom_focus(clock);
+			}
 		} else if (!strcmp(id, "fred.tamversion")) {
 			atom_widget *button = version_widget_add(rows, show_overflow_notes, dock, false);
 			if (button) {
@@ -735,11 +860,25 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 	}
 }
 
-static bool bar_press(atom_widget *hit, int x, int y, void *data)
+static bool bar_press(atom_widget *hit, int x, int y,
+	enum atom_pointer_button button, void *data)
 {
 	(void)y;
 	struct dock *dock = data;
 	struct atom_rect anchor = {x, 0, 1, BAR_HEIGHT};
+	for (size_t i = 0; i < dock->clock_count; i++) {
+		if (hit != dock->clocks[i])
+			continue;
+		if (button == ATOM_POINTER_RIGHT) {
+			if (!cycle_clock() && dock->window)
+				atom_tooltip_show(hit, "Could not save clock format");
+		} else if (open_popup(dock, dock->window, &anchor)) {
+			show_clock_page(dock, button == ATOM_POINTER_MIDDLE);
+		}
+		return true;
+	}
+	if (button == ATOM_POINTER_MIDDLE)
+		return false;
 	if (hit == dock->compact_button || hit == dock->only_button) {
 		if (open_popup(dock, hit, &anchor))
 			show_overflow(dock, SIZE_MAX);
@@ -778,9 +917,12 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 	if (!strcmp(id, "fred.tamversion"))
 		return version_widget_add(row, show_bar_notes, NULL, true);
 	if (strcmp(id, "fred.clock") == 0) {
-		atom_widget *clock = atom_label_add(row, clock_text);
-		if (clock)
+		atom_widget *clock = atom_button_add(row, clock_label());
+		if (clock) {
+			atom_style(clock, "flat");
+			atom_tooltip_set(clock, clock_tooltip());
 			dock->clocks[dock->clock_count++] = clock;
+		}
 		return clock;
 	}
 	if (bar_widgets_supported(id)) {
@@ -839,26 +981,44 @@ static atom_widget *add_group(struct dock *dock, atom_widget *row, size_t group)
 	return configured ? configured : clock;
 }
 
-static bool update_clock(void)
+static json_object *clock_entry(void)
 {
-	time_t now = time(NULL);
-	struct tm local;
-	char label[64];
-	if (!localtime_r(&now, &local) ||
-	    !strftime(label, sizeof(label), "%a %d %b %H:%M", &local) ||
-	    strcmp(clock_text, label) == 0)
+	return member(member(settings, "entries"), "fred.clock");
+}
+
+static bool clock_enabled(void)
+{
+	if (hidden)
+		return false;
+	json_object *sections = member(layout, "layout");
+	if (!sections)
 		return true;
-	snprintf(clock_text, sizeof(clock_text), "%s", label);
-	char overflow_label[80];
-	snprintf(overflow_label, sizeof(overflow_label), "Clock · %s", label);
+	for (size_t i = 0; i < G_N_ELEMENTS(groups); i++) {
+		json_object *entries = member(sections, groups[i]);
+		if (!json_object_is_type(entries, json_type_array))
+			continue;
+		size_t count = MIN(json_object_array_length(entries), GROUP_LIMIT);
+		for (size_t j = 0; j < count; j++)
+			if (!strcmp(entry_id(json_object_array_get_idx(entries, j)), "fred.clock"))
+				return true;
+	}
+	return false;
+}
+
+static void update_clock(void)
+{
+	if (!clock_update(clock_entry(), clock_enabled()))
+		return;
+	g_autofree char *overflow = g_strconcat("Clock · ", clock_label(), NULL);
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
-		for (size_t j = 0; j < dock->clock_count; j++)
-			atom_label_text_set(dock->clocks[j], clock_text);
+		for (size_t j = 0; j < dock->clock_count; j++) {
+			atom_button_text_set(dock->clocks[j], clock_label());
+			atom_tooltip_set(dock->clocks[j], clock_tooltip());
+		}
 		for (size_t j = 0; j < dock->overflow_clock_count; j++)
-			atom_label_text_set(dock->overflow_clocks[j], overflow_label);
+			atom_button_text_set(dock->overflow_clocks[j], overflow);
 	}
-	return true;
 }
 
 static void dock_closed(atom_widget *widget, void *data)
@@ -995,7 +1155,7 @@ static bool add_dock(struct dock *dock)
 		return false;
 	atom_layer_exclusive_zone_set(dock->window, exclusive ? BAR_HEIGHT : 0);
 	atom_on(dock->window, ATOM_CLOSE, dock_closed, dock);
-	atom_win_press_set(dock->window, bar_press, dock);
+	atom_win_button_press_set(dock->window, bar_press, dock);
 	atom_win_hover_set(dock->window, bar_hover, dock);
 	dock->anchor_index = SIZE_MAX;
 	dock->compact = dock->compact_button = dock->only_button = NULL;
@@ -1245,6 +1405,8 @@ int main(int argc, char **argv)
 			menu_runtime_start(menu_results_changed);
 			bar_widgets_start();
 			version_widget_start();
+			setlocale(LC_TIME, "");
+			clock_start();
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1258,6 +1420,7 @@ int main(int argc, char **argv)
 		dock_menu_stop();
 		close_menu();
 		menu_runtime_stop();
+		clock_stop();
 		atom_shutdown();
 		bar_widgets_stop();
 		version_widget_stop();
