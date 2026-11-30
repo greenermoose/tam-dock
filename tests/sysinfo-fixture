@@ -1,0 +1,85 @@
+#!/bin/sh
+# Seed offline sysinfo sample data for the nested widget preview.
+set -eu
+root=${1:?usage: sysinfo-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/sysinfo-fixture.json" <<'JSON'
+{
+  "system": {
+    "vendor": "Playpen",
+    "product": "Preview Desk",
+    "board": "Sample Board",
+    "bios_version": "P1.00",
+    "bios_date": "11/30/2026",
+    "ec_version": "v1.0",
+    "chassis": "Desktop (x86_64)",
+    "kernel": "Linux 7.3",
+    "uptime": "2h 15m"
+  },
+  "cpu": {
+    "model": "Sample Ryzen",
+    "full_model": "Sample Ryzen 7",
+    "cores": 8,
+    "threads": 16,
+    "topology": "8C / 16T",
+    "architecture": "x86_64",
+    "cache": "512K / 4M / 16M",
+    "avg_freq_mhz": 3600,
+    "min_freq_mhz": 2200,
+    "max_freq_mhz": 4200,
+    "min_limit_mhz": 400,
+    "max_limit_mhz": 4500,
+    "governor": "performance",
+    "usage_percent": 18.5,
+    "load_avg": "0.42, 0.38, 0.31",
+    "power_profile": "balanced",
+    "temp_c": 48.0
+  },
+  "gpu": {
+    "model": "AMD Radeon Vega",
+    "temp_c": 46.0,
+    "power_w": 15.5,
+    "clock_mhz": 1100,
+    "voltage_v": 0.95
+  },
+  "temperatures": {
+    "cpu": 48.0,
+    "gpu": 46.0,
+    "nvme": 35.0,
+    "wifi": 39.0,
+    "lan1": 41.0,
+    "lan2": null
+  },
+  "memory": {
+    "total_gb": 32.0,
+    "used_gb": 12.5,
+    "avail_gb": 19.5,
+    "used_percent": 39.1,
+    "swap_total_gb": 8.0,
+    "swap_used_gb": 0.2,
+    "swap_used_percent": 2.5
+  },
+  "storage": {
+    "model": "Sample NVMe",
+    "total_gb": 931.5,
+    "used_gb": 420.0,
+    "free_gb": 511.5,
+    "used_percent": 45.1
+  },
+  "network": {
+    "iface": "enp1s0",
+    "rx_kbps": 12.3,
+    "tx_kbps": 4.1,
+    "rx_bytes": 1000,
+    "tx_bytes": 500,
+    "available": true
+  },
+  "io": {
+    "ethernet": "Realtek RTL8125 2.5GbE",
+    "wifi": "Intel Wi-Fi 6E AX210",
+    "graphics": "AMD Radeon Vega",
+    "audio": "AMD HD Audio",
+    "usb_peripherals": ["Sample Keyboard", "Sample Mouse"]
+  }
+}
+JSON

@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.1.
+**Status:** In progress on dev at 0.3.2.
 
 ## Goal
 
@@ -66,7 +66,11 @@ as the behavior baseline.
   bars, model breakdown, keyboard shortcuts), and Overflow access. Also
   fixes audited bugs across existing widgets and factors shared helpers
   into `dock-util`. See [W24](../work/W24-native-agents).
-- The rest of **0.3.x** covers system info, network, Bluetooth, audio,
+- **0.3.2** ports `fred.sysinfo` with a C-native sysfs/procfs probe (no
+  Python helper), secure private cache, hover summary, power-profile
+  controls, click-to-copy, btop launch, and Overflow access. See
+  [W25](../work/W25-native-sysinfo).
+- The rest of **0.3.x** covers network, Bluetooth, audio,
   display, tray, power, and their panels. Preserve widget
   IDs, settings and helper contracts. Keep per-output workspace state,
   tray pins and menus, and panels opening inward from either edge.

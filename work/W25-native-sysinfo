@@ -1,0 +1,35 @@
+W25 NATIVE SYSINFO WIDGET (C-NATIVE PROBE)
+
+Date: 2026-11-30
+AI harness: Cursor 3.32.4
+AI model: composer
+Continues: W24
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-dock" then approved the plan with
+  language decision 3: implement the probe in C inside sysinfo-widget, with
+  no Python, Lua, or shell helper.
+
+DONE
+
+  - Added src/sysinfo-widget.{h,c} for fred.sysinfo 0.3.2:
+    - C-native sysfs/procfs/PCI probe matching sysinfo-probe.py coverage
+      (static cache, CPU usage deltas, thermals, memory/storage, network
+      rates, USB list, DMI, lspci -mm naming).
+    - Secure cache under XDG_RUNTIME_DIR/tamlinux/sysinfo (or XDG_CACHE_HOME)
+      with openat/O_NOFOLLOW/O_EXCL, 0700/0600, 64 KiB cap.
+    - Bar chip, refresh-on-stale hover tooltip, scrollable panel sections,
+      power-profile buttons via closed-env powerprofilesctl, click-to-copy,
+      tam-launch-terminal btop, Overflow access.
+    - Offline fixture mode via TAMLINUX_SYSINFO_OFFLINE and
+      TAMLINUX_SYSINFO_FIXTURE.
+  - Wired into src/main.c and the Makefile (build/test-sysinfo).
+  - Added tests/sysinfo-widget.c, tests/sysinfo-fixture, and playpen
+    --widgets layout entry.
+  - Bumped VERSION to 0.3.2.
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample sysinfo panel. Desktop trial still
+  pending. Continue with 0.3.3 (network widget) after Fred's trials.
