@@ -1,26 +1,28 @@
 WHATNOW
 
-Updated: 2026-11-30, with W26
+Updated: 2026-11-30, with W27
 
 STATE
 
-  0.3.3 on dev ports tamlinux.network with closed-env helpers and nmcli
-  Wi-Fi actions, bar glyph and hover, scrollable panel (hero, details,
-  band, DNS, Wi-Fi list, QR, speed test), Overflow access, and offline
-  fixtures for the playpen and disconnected checks.
+  0.3.4 on dev ports tamlinux.bluetooth with closed-env bluetoothctl
+  polls, tam-bluetooth-power / tam-bluetooth-device actions, discovery
+  with pairable for tam-bt-agent, audio-sink handoff after connect,
+  bar glyphs and hover, scrollable panel (hero, Connected / Paired /
+  Available), Overflow access, and offline fixtures for no-adapter and
+  powered-off. Earlier widgets through network remain as before.
 
 NEXT
 
-  1. Port the Bluetooth widget in 0.3.4. See ROADMAP.md.
+  1. Port the audio widget in 0.3.5. See ROADMAP.md.
   2. Follow the native physical keyboard board in tam-keys.
 
 WAITING FOR FRED
 
   Desktop trials for the weather curve and forecast, the keyboard
   controls, the agents widget and panel, the version widget, the
-  system-info panel, and the network panel. playpen/widgets opens them
-  together with sample data. The calendar's bracket and letter keys
-  were not tried by hand in W22.
+  system-info panel, the network panel, and the Bluetooth panel.
+  playpen/widgets opens them together with sample data. The calendar's
+  bracket and letter keys were not tried by hand in W22.
 
 WATCH OUT
 
@@ -36,4 +38,7 @@ WATCH OUT
   Helpers run with a closed environment (closed_environment); a test
   fixture can rely only on the variables each call passes.
   Network offline mode uses TAMLINUX_NETWORK_OFFLINE and
-  TAMLINUX_NETWORK_FIXTURE. Passphrases never appear in argv.
+  TAMLINUX_NETWORK_FIXTURE. Bluetooth offline mode uses
+  TAMLINUX_BLUETOOTH_OFFLINE and TAMLINUX_BLUETOOTH_FIXTURE.
+  Passphrases never appear in argv. Pairing goes through tam-bt-agent
+  (NoInputNoOutput, auto-accept); no PIN UI is expected.

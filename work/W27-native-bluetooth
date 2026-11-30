@@ -1,0 +1,41 @@
+W27 NATIVE BLUETOOTH WIDGET
+
+Date: 2026-11-30
+AI harness: Cursor
+AI model: composer
+Continues: W26
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock" then approved the 0.3.4
+  plan: bluetoothctl state polls (like nmcli for network), keep
+  tam-bluetooth-power and tam-bluetooth-device helper contracts,
+  discovery with pairable for tam-bt-agent, audio sink handoff after
+  connect, offline fixtures for no-adapter and powered-off.
+
+DONE
+
+  - Added src/bluetooth-widget.{h,c} for tamlinux.bluetooth 0.3.4:
+    - Parser helpers matching Model.js (human names, UUID/address
+      filters, Connected / Known / Discovered sections).
+    - Closed-env bluetoothctl polls for adapter and devices; power via
+      tam-bluetooth-power; device actions via tam-bluetooth-device.
+    - Panel-owned discovery (scan + pairable) with stop on close;
+      pending Connecting/Disconnecting/Forgetting; audio default
+      handoff via pactl match and tam-audio-output-set-default.
+    - Bar glyphs and hover; scrollable panel with hero, Connected,
+      Paired and Available; Overflow access; hidden with no adapter.
+    - Offline fixture mode via TAMLINUX_BLUETOOTH_OFFLINE and
+      TAMLINUX_BLUETOOTH_FIXTURE, including no-adapter and off samples.
+  - Wired into src/main.c and the Makefile (build/test-bluetooth).
+  - Added tests/bluetooth-widget.c, tests/bluetooth-fixture, and
+    playpen --widgets layout entry.
+  - Bumped VERSION to 0.3.4.
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample Bluetooth panel. Swap
+  TAMLINUX_BLUETOOTH_FIXTURE to bluetooth-off.json or
+  bluetooth-no-adapter.json to preview those states. Desktop trial
+  still pending. Continue with 0.3.5 (audio widget) after Fred's
+  trials.

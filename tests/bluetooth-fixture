@@ -1,0 +1,54 @@
+#!/bin/sh
+# Seed offline Bluetooth sample data for the nested widget preview.
+set -eu
+root=${1:?usage: bluetooth-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/bluetooth-fixture.json" <<'JSON'
+{
+  "adapter_present": true,
+  "adapter": "AA:BB:CC:DD:EE:00",
+  "powered": true,
+  "discovering": true,
+  "devices": [
+    {
+      "address": "11:22:33:44:55:66",
+      "name": "AirPods Pro",
+      "connected": true,
+      "paired": true,
+      "trusted": true,
+      "battery": 72
+    },
+    {
+      "address": "11:22:33:44:55:67",
+      "name": "Playpen Keyboard",
+      "connected": false,
+      "paired": true,
+      "trusted": true
+    },
+    {
+      "address": "11:22:33:44:55:68",
+      "name": "Cafe Speaker",
+      "connected": false,
+      "paired": false,
+      "trusted": false
+    }
+  ]
+}
+JSON
+cat > "$root/bluetooth-no-adapter.json" <<'JSON'
+{
+  "adapter_present": false,
+  "powered": false,
+  "discovering": false,
+  "devices": []
+}
+JSON
+cat > "$root/bluetooth-off.json" <<'JSON'
+{
+  "adapter_present": true,
+  "adapter": "AA:BB:CC:DD:EE:00",
+  "powered": false,
+  "discovering": false,
+  "devices": []
+}
+JSON

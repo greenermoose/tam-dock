@@ -46,3 +46,4 @@ describes:
 | 0.3.0 Weather curve, calendar split and keyboard controls | Codex 0.172.0 | gpt-6.2-sol | [W23](work/W23-weather-calendar-keyboard) |
 | 0.3.2 Native sysinfo with C-native probe | Cursor 3.32.4 | composer | [W25](work/W25-native-sysinfo) |
 | 0.3.3 Native network widget | Cursor | composer | [W26](work/W26-native-network) |
+| 0.3.4 Native Bluetooth widget | Cursor | composer | [W27](work/W27-native-bluetooth) |

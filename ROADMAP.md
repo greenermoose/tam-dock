@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.3.3 on dev. Native `tamlinux.network` with helper/nmcli actions and offline fixtures, plus earlier sysinfo/agents/weather/tides/calendar widgets.
-- **Next** — Port Bluetooth in 0.3.4, and run desktop trials for weather curve, keyboard controls, agents, system info, and network. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.3.4 on dev. Native `tamlinux.bluetooth` with bluetoothctl polls, helper actions, discovery lifecycle and offline fixtures, plus earlier network/sysinfo/agents/weather/tides/calendar widgets.
+- **Next** — Port audio in 0.3.5, and run desktop trials for weather curve, keyboard controls, agents, system info, network, and Bluetooth. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -66,7 +66,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | **0.3.1** | Port the agents widget and its actions, fix audited bugs, and factor shared dock utilities. [Work record](work/W24-native-agents) | Development, desktop trial pending |
 | **0.3.2** | Port system info with a C-native probe (no Python) and its existing actions. [Work record](work/W25-native-sysinfo) | Development, desktop trial pending |
 | **0.3.3** | Port the network widget, panel, and actions. Verify the disconnected state. [Work record](work/W26-native-network) | Development, desktop trial pending |
-| **0.3.4** | Port the Bluetooth widget, panel, and actions. Verify unavailable and disconnected devices. | Planned |
+| **0.3.4** | Port the Bluetooth widget, panel, and actions. Verify unavailable and disconnected devices. [Work record](work/W27-native-bluetooth) | Development, desktop trial pending |
 | **0.3.5** | Port the audio widget, panel, and actions for volume, mute, and device selection. | Planned |
 | **0.3.6** | Port the display widget, panel, and actions, including brightness where supported. | Planned |
 | **0.3.7** | Port the tray, keeping stable pins and icon slots, the drawer, and context menus. | Planned |

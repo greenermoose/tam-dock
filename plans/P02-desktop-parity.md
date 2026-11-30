@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.2.
+**Status:** In progress on dev at 0.3.4.
 
 ## Goal
 
@@ -75,10 +75,17 @@ as the behavior baseline.
   scrollable panel (hero, details, band, DNS, Wi-Fi list, QR canvas,
   speed test), Overflow access, and offline fixtures that cover the
   disconnected state. See [W26](../work/W26-native-network).
-- The rest of **0.3.x** covers Bluetooth, audio,
-  display, tray, power, and their panels. Preserve widget
-  IDs, settings and helper contracts. Keep per-output workspace state,
-  tray pins and menus, and panels opening inward from either edge.
+- **0.3.4** ports `tamlinux.bluetooth` with closed-env `bluetoothctl`
+  adapter and device polls, `tam-bluetooth-power` /
+  `tam-bluetooth-device` actions, discovery with pairable for
+  `tam-bt-agent`, audio-sink handoff after connect, bar glyphs and
+  hover, scrollable panel (hero, Connected / Paired / Available),
+  Overflow access, and offline fixtures for no-adapter and powered-off.
+  See [W27](../work/W27-native-bluetooth).
+- The rest of **0.3.x** covers audio, display, tray, power, and their
+  panels. Preserve widget IDs, settings and helper contracts. Keep
+  per-output workspace state, tray pins and menus, and panels opening
+  inward from either edge.
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress
