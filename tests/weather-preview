@@ -1,0 +1,22 @@
+#!/bin/sh
+# Run the dock in a nested compositor with offline weather and private state.
+set -eu
+cd "$(dirname "$0")/.."
+position=${1:-top}
+case "$position" in top|bottom) ;; *) exit 2 ;; esac
+pane=${TAM_PANE:-../tam-pane/build/tam-pane}
+test -x build/tam-dock && test -x "$pane"
+root=$(mktemp -d "${TMPDIR:-/tmp}/tam-dock-weather.XXXXXX")
+trap 'rm -rf "$root"' EXIT HUP INT TERM
+umask 077
+mkdir -p "$root/bin" "$root/home"
+tests/weather-fixture "$root"
+ln -s "$PWD/tests/weather-location" "$root/bin/tam-weather-location"
+ln -s "$PWD/tests/weather-notice" "$root/bin/tam-notification-send"
+printf '{"position":"%s","layout":{"center":["fred.weather","fred.clock"]}}\n' "$position" > "$root/layout.json"
+export HOME="$root/home" XDG_CACHE_HOME="$root" XDG_STATE_HOME="$root"
+export XDG_CONFIG_HOME="$root" XDG_DATA_HOME="$root" TAMLINUX_BIN="$root/bin"
+export TAMLINUX_WEATHER_OFFLINE=1 TAMLINUX_CLOCK_OFFLINE=1
+export TAMLINUX_BAR_LAYOUT="$root/layout.json" PATH="$PWD/build:$PATH"
+unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAM_PANE_SOCKET
+WLR_BACKENDS=wayland "$pane" -c preview/tam-pane.lua

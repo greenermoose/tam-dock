@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+test "$#" -eq 1
+printf '%s\n' "$1" > "${XDG_STATE_HOME:-$XDG_RUNTIME_DIR}/dock-weather-notice"

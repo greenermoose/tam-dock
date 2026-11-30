@@ -1,0 +1,19 @@
+#!/bin/sh
+# Preview stand-in for the installed location helper. Only writes preview state.
+set -eu
+state=${XDG_STATE_HOME:?}/tamlinux/settings
+umask 077
+case "$1" in
+	--set)
+		mkdir -p "$state"
+		temp=$(mktemp "$state/.weather.XXXXXX")
+		trap 'rm -f "$temp"' EXIT HUP INT TERM
+		jq -n --arg name "$2" --arg pin "${3:-}" '
+			{name: $name} + if $pin == "" then {} else
+				($pin | split(",") | map(tonumber)) as $c |
+				{latitude: $c[0], longitude: $c[1]} end' > "$temp"
+		mv "$temp" "$state/weather.json"
+		;;
+	--clear) rm -f "$state/weather.json" ;;
+	*) exit 2 ;;
+esac

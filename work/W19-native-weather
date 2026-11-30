@@ -1,0 +1,36 @@
+W19 NATIVE WEATHER
+
+Date: 2026-11-30
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W18
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred selected "Native forecast lists (Recommended)".
+  Fred: "Implement the plan."
+
+DONE
+
+  - 0.2.5 ports the weather widget and both forecast lists. It keeps
+    the weather location helper and settings shared with the stock UI.
+  - Weather uses a single asynchronous model and a private cache.
+    Both edges and Overflow use the same keyboard-accessible popup.
+  - The libtam compatibility update used 0.2.4. Weather is in 0.2.5.
+  - make test passed, including the W64 seat proof on both edges and
+    the mixed-scale Overflow check.
+  - The isolated preview uses fixtures for forecasts and location
+    actions. The desktop trial and live provider verification are pending.
+  - Dock executable SHA-256:
+    8a8ea867241f450118225ac1cb8aecf24c57ca5e6a6d0d7a2a79c8e6b3df6643
+
+FAILED
+
+  The first seat run caught Escape closing the popup from the editor.
+  Registering the editor key when it opens fixed the rerun.
+
+HANDOFF
+
+  Port tides in 0.2.6. The weather chart and on-demand focus still
+  need parity before the native bar replaces the Quickshell bar.

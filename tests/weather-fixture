@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+root=$1
+umask 077
+mkdir -p "$root/fred.weather"
+jq -n '
+  now * 1000 as $stamp |
+  now / 3600 | floor * 3600 as $start |
+  {version: 1, locationQuery: "",
+   report: {updatedAt: $stamp, data: {
+     nearest_area: [{areaName: [{value: "Fixture City"}], region: [{value: "Maine"}],
+                     country: [{value: "United States"}], latitude: "43.9", longitude: "-69.9"}],
+     current_condition: [{temp_C: "10", FeelsLikeC: "8", weatherCode: "119",
+                           humidity: "73", windspeedKmph: "16", winddirDegree: "335"}]}},
+   dailyForecast: {updatedAt: $stamp, data: {utc_offset_seconds: 0,
+     hourly: {time: [range(0; 48) | $start + . * 3600 | strftime("%Y-%m-%dT%H:%M")],
+              temperature_2m: [range(0; 48) | 5 + (. % 12)],
+              weather_code: [range(0; 48) | 3],
+              precipitation_probability: [range(0; 48) | (. % 5) * 10],
+              precipitation: [range(0; 48) | 0]},
+     daily: {time: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%d")],
+             sunrise: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%dT07:15")],
+             sunset: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%dT17:02")],
+             weather_code: [range(0; 10) | 2],
+             temperature_2m_max: [range(10; 20)],
+             temperature_2m_min: [range(0; 10)],
+             precipitation_probability_max: [range(0; 10) | . * 5]}}}}
+' > "$root/fred.weather/weather-cache.json"

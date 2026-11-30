@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.2.3.
+**Status:** In progress on dev at 0.2.5.
 
 ## Goal
 
@@ -27,7 +27,16 @@ as the behavior baseline.
   trial with sample events and the timezone picker in Overflow.
   See [W18](../work/W18-native-clock).
 
-- **0.2.6** completes the calendar panel after weather and tides,
+- **0.2.4** raises the libtam floor to 0.20.7.
+
+- **0.2.5** ports weather with current conditions, 48-hour and 10-day
+  forecast lists, location editing, refresh and notifications. Both
+  bar edges and Overflow use the native popup. The desktop trial is
+  pending. See [W19](../work/W19-native-weather).
+
+- **0.2.6** ports tides with the shared location settings.
+
+- **0.2.7** completes the calendar panel after weather and tides,
   including local event editing, journals, meeting links, agenda copy,
   and life-progress controls. Check these before the P02 desktop trial.
 
@@ -48,6 +57,10 @@ as the behavior baseline.
   rollback, using the same layout and settings.
 
 ## Acceptance
+
+- Before native replacement, restore the weather temperature curve and
+  verify that a forecast can stay open on one output while another
+  output has keyboard focus.
 
 - Check the 0.3.0 widget and panel actions against the 0.7.8 stock
   layout and a user override. Exercise disconnected devices, tray

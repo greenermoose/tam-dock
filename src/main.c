@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "bar-widgets.h"
 #include "clock-widget.h"
+#include "weather-widget.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -30,7 +31,7 @@
 #include <unistd.h>
 
 enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, OVERLAY_INSET = 34, MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
-enum { GROUP_LIMIT = 32, CLOCK_LIMIT = 3 * GROUP_LIMIT };
+enum { GROUP_LIMIT = 32, CONTROL_LIMIT = 3 * GROUP_LIMIT };
 
 struct dock {
 	struct menu_prompt *prompt;
@@ -40,10 +41,12 @@ struct dock {
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
 	atom_widget *compact_button, *only_button;
-	const char *controls[CLOCK_LIMIT];
+	const char *controls[CONTROL_LIMIT];
 	size_t control_count, anchor_index;
-	atom_widget *clocks[CLOCK_LIMIT + 1], *overflow_clocks[CLOCK_LIMIT];
+	atom_widget *clocks[CONTROL_LIMIT + 1], *overflow_clocks[CONTROL_LIMIT];
 	size_t clock_count, overflow_clock_count;
+	atom_widget *weather[CONTROL_LIMIT + 1];
+	size_t weather_count, weather_index;
 	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
@@ -162,7 +165,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->overflow_clock_count = 0;
-	dock->clock_index = SIZE_MAX;
+	dock->clock_index = dock->weather_index = SIZE_MAX;
 	dock->menu_search = dock->menu_back = NULL;
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
@@ -512,7 +515,7 @@ static bool register_menu(struct dock *dock)
 	 * refresh. Snapshot the current mode for the popup opened next. */
 	struct atom_output_info outputs[MAX_OUTPUTS];
 	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
-	dock->clock_index = SIZE_MAX;
+	dock->clock_index = dock->weather_index = SIZE_MAX;
 	dock->menu_output = dock->output;
 	for (size_t i = 0; i < count; i++)
 		if (outputs[i].id == dock->output.id) {
@@ -735,7 +738,7 @@ static bool cycle_clock(void)
 	return saved;
 }
 
-static atom_widget *clock_body(struct dock *dock)
+static atom_widget *replace_popup_body(struct dock *dock)
 {
 	dock->overflow_clock_count = 0;
 	atom_del(dock->menu_body);
@@ -763,7 +766,7 @@ static atom_widget *clock_action(atom_widget *col, const char *text, atom_cb cb,
 
 static void show_clock_page(struct dock *dock, bool timezone)
 {
-	atom_widget *col = clock_body(dock);
+	atom_widget *col = replace_popup_body(dock);
 	if (col && dock->clock_index != SIZE_MAX)
 		clock_action(col, "Back to Clock", back_to_clock_actions, dock);
 	atom_widget *page = col ? atom_box_add(col, ATOM_VERTICAL) : NULL;
@@ -799,7 +802,7 @@ static void back_to_clock_actions(atom_widget *button, void *data)
 {
 	(void)button;
 	struct dock *dock = data;
-	atom_widget *col = clock_body(dock);
+	atom_widget *col = replace_popup_body(dock);
 	if (!col) {
 		close_menu();
 		return;
@@ -816,6 +819,34 @@ static void overflow_clock(atom_widget *button, void *data)
 	struct dock *dock = data;
 	dock->clock_index = GPOINTER_TO_UINT(atom_data_get(button));
 	back_to_clock_actions(NULL, dock);
+}
+
+static void back_from_weather(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->weather_index);
+}
+
+static void show_weather(struct dock *dock)
+{
+	atom_widget *col = replace_popup_body(dock);
+	if (col && dock->weather_index != SIZE_MAX) {
+		atom_widget *back = atom_button_add(col, "Back to Overflow");
+		atom_on(back, ATOM_CLICKED, back_from_weather, dock);
+	}
+	if (!col || !weather_panel(col))
+		close_menu();
+	else
+		weather_refresh();
+}
+
+static void overflow_weather(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->weather_index = GPOINTER_TO_UINT(atom_data_get(button));
+	show_weather(dock);
 }
 
 static void show_overflow(struct dock *dock, size_t focus_index)
@@ -845,6 +876,13 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 				atom_data_set(clock, GUINT_TO_POINTER((unsigned)i));
 				if (i == focus_index)
 					atom_focus(clock);
+			}
+		} else if (!strcmp(id, WEATHER_ID)) {
+			atom_widget *button = atom_button_add(rows, "Weather");
+			if (button && atom_on(button, ATOM_CLICKED, overflow_weather, dock) == 0) {
+				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
+				if (i == focus_index)
+					atom_focus(button);
 			}
 		} else if (!strcmp(id, "fred.tamversion")) {
 			atom_widget *button = version_widget_add(rows, show_overflow_notes, dock, false);
@@ -880,6 +918,17 @@ static bool bar_press(atom_widget *hit, int x, int y,
 		} else if (open_popup(dock, dock->window, &anchor)) {
 			show_clock_page(dock, button == ATOM_POINTER_MIDDLE);
 		}
+		return true;
+	}
+	for (size_t i = 0; i < dock->weather_count; i++) {
+		if (hit != dock->weather[i])
+			continue;
+		if (button == ATOM_POINTER_MIDDLE)
+			weather_refresh();
+		else if (button == ATOM_POINTER_RIGHT)
+			weather_notify();
+		else if (open_popup(dock, dock->window, &anchor))
+			show_weather(dock);
 		return true;
 	}
 	if (button == ATOM_POINTER_MIDDLE)
@@ -929,6 +978,15 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 			dock->clocks[dock->clock_count++] = clock;
 		}
 		return clock;
+	}
+	if (!strcmp(id, WEATHER_ID)) {
+		atom_widget *weather = atom_button_add(row, weather_label());
+		if (weather) {
+			atom_style(weather, "flat");
+			atom_tooltip_set(weather, weather_tooltip());
+			dock->weather[dock->weather_count++] = weather;
+		}
+		return weather;
 	}
 	if (bar_widgets_supported(id)) {
 		atom_widget *group = bar_widgets_add(row, id, dock->output.name,
@@ -1026,6 +1084,17 @@ static void update_clock(void)
 	}
 }
 
+static void weather_changed(void)
+{
+	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+		struct dock *dock = &docks[i];
+		for (size_t j = 0; j < dock->weather_count; j++) {
+			atom_button_text_set(dock->weather[j], weather_label());
+			atom_tooltip_set(dock->weather[j], weather_tooltip());
+		}
+	}
+}
+
 static void dock_closed(atom_widget *widget, void *data)
 {
 	struct dock *dock = data;
@@ -1035,7 +1104,7 @@ static void dock_closed(atom_widget *widget, void *data)
 		atom_loop_timer_cancel(atom_main_loop(), dock->hover_timer);
 	dock->hover_timer = 0;
 	dock->revealed = false;
-	dock->clock_count = dock->control_count = 0;
+	dock->clock_count = dock->weather_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -1063,7 +1132,8 @@ static bool has_center_anchor(void)
 		if (strcmp(id, "fred.clock") == 0)
 			return true;
 		if (strcmp(id, wanted) == 0) {
-			if (!strcmp(id, "fred.workspaces") || !strcmp(id, "fred.tamversion"))
+			if (!strcmp(id, "fred.workspaces") || !strcmp(id, "fred.tamversion") ||
+			    !strcmp(id, WEATHER_ID))
 				return true;
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
@@ -1102,7 +1172,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 		return NULL;
 	atom_box_spacing_set(row, 8);
 	atom_visible_set(row, false);
-	size_t clock_count = dock->clock_count;
+	size_t clock_count = dock->clock_count, weather_count = dock->weather_count;
 	atom_widget *left = gap_add(row);
 	atom_data_set(left, dock);
 	if (!left)
@@ -1120,6 +1190,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 		return row;
 failed:
 	dock->clock_count = clock_count;
+	dock->weather_count = weather_count;
 	atom_del(row);
 	return NULL;
 }
@@ -1334,6 +1405,10 @@ static bool refresh_outputs(void *unused)
 	bar_widgets_update();
 	bar_widgets_refresh(false);
 	version_widget_refresh();
+	bool has_weather = false;
+	for (size_t i = 0; i < MAX_OUTPUTS; i++)
+		has_weather |= docks[i].window && docks[i].weather_count > 0;
+	weather_update(member(member(settings, "entries"), WEATHER_ID), has_weather);
 	return true;
 }
 
@@ -1412,6 +1487,7 @@ int main(int argc, char **argv)
 			version_widget_start();
 			setlocale(LC_TIME, "");
 			clock_start();
+			weather_start(weather_changed);
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1426,6 +1502,7 @@ int main(int argc, char **argv)
 		close_menu();
 		menu_runtime_stop();
 		clock_stop();
+		weather_stop();
 		atom_shutdown();
 		bar_widgets_stop();
 		version_widget_stop();

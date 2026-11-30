@@ -15,7 +15,7 @@ BUILD AND USE
   built sibling tam-pane when available. Use libtam 0.20.7 or later
   for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless with the dock widget seat proof
-  to exercise real pointer and shortcut input, including the clock.
+  to exercise real pointer and shortcut input, including clock and weather.
   Build with tam-atom 0.4.7 and use tam-pane 0.4.8 or later for popup
   keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
@@ -51,6 +51,18 @@ BUILD AND USE
   TAMLINUX_PLUGINS_DIR when the plugin payload is outside the standard
   installation. TAMLINUX_CLOCK_OFFLINE=1 uses the available cache
   without fetching or offering a live timezone change.
+
+  Use fred.weather for current conditions and an inward-opening forecast.
+  Hover for a briefing. Left click opens hourly and daily forecasts,
+  middle click refreshes, and right click sends a weather notification.
+  The Weather row in Overflow gives keyboard access to every action.
+  Settings are unit (auto, metric, or imperial) and refreshMinutes.
+  Location changes use tam-weather-location and its shared state file.
+  Weather writes to XDG_CACHE_HOME/fred.weather/weather-cache.json. It
+  can use a matching, private cache under XDG_CACHE_HOME/tamlinux/weather.
+  TAMLINUX_WEATHER_OFFLINE=1 disables provider requests. Run
+  tests/weather-preview top (or bottom) for an isolated nested preview
+  with sample data, fixture helpers, and no provider requests.
 
   To pin a program, include an entry such as
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use

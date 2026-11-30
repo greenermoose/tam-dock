@@ -1,25 +1,22 @@
 WHATNOW
 
-Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
+Updated: 2026-11-30, with W19
 
 STATE
 
-  0.2.4 on dev: built and tested against libtam 0.20.7, which is
-  now the floor (libtam work/W36).
-
-  Version 0.2.3 on dev adds the clock countdown, format cycling, timezone
-  picker and read-only agenda. See W18 for the seat and desktop trials.
+  Version 0.2.5 on dev adds native weather and location controls. See
+  W19 for the verification and isolated preview.
 
 NEXT
 
-  1. Port weather in 0.2.4, then tides in 0.2.5. See P02.
-  2. Complete the clock calendar panel in 0.2.6.
+  1. Port tides in 0.2.6 using the shared location file. See P02.
+  2. Complete the clock calendar panel in 0.2.7.
 
 WAITING FOR FRED
 
-  The 0.2.3 clock trial passed. Earlier native widget trials are pending.
+  Weather 0.2.5 and the earlier version widget await a desktop trial.
 
 WATCH OUT
 
-  Build with tam-atom 0.4.7 and libtam 0.18.1 or later. Use tam-pane
-  0.4.8 or newer with the W63 seat fixture.
+  Build with tam-atom 0.4.7 or later and libtam 0.20.7 or later.
+  Use tam-pane with the W64 seat fixture for the weather proof.

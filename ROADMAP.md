@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.4 on dev. The native clock includes a read-only agenda.
-- **Next** — Port weather in 0.2.4. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.2.5 on dev. The native weather widget and forecast popup are available.
+- **Next** — Port tides in 0.2.6. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -50,9 +50,10 @@ Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and outp
 | **0.2.1** | Add per-output native workspaces and hover-revealed indicators with existing settings and helper actions. [Work record](work/W16-native-widgets) | Done (2026-11-29) |
 | **0.2.2** | Port `fred.tamversion` with milestone labels, identity hover, version notes, and keyboard access in Overflow. [Work record](work/W17-version-widget) | Headless checks passed, desktop trial pending |
 | **0.2.3** | Port the clock label, countdown, format cycling, timezone picker, and read-only calendar with keyboard access in Overflow. [Trial record](work/W18-native-clock) | Done (2026-11-29) |
-| **0.2.4** | Port weather. Preserve its widget ID, settings, and helper contract. | Planned |
-| **0.2.5** | Port tides. Preserve its widget ID, settings, and helper contract. | Planned |
-| **0.2.6** | Complete the calendar panel with local event editing, journal actions, meeting links, agenda copy, and life-progress controls. | Planned |
+| **0.2.4** | Build against libtam 0.20.7. | Done (2026-11-30) |
+| **0.2.5** | Port weather, with current conditions, hourly and daily forecasts, location controls, and keyboard access in Overflow. [Work record](work/W19-native-weather) | Desktop trial pending |
+| **0.2.6** | Port tides. Preserve its widget ID, settings, and helper contract. | Planned |
+| **0.2.7** | Complete the calendar panel with local event editing, journal actions, meeting links, agenda copy, and life-progress controls. | Planned |
 
 #### 0.3.x — Remaining widgets and panels
 

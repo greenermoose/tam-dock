@@ -39,3 +39,4 @@ describes:
 | 0.2.1 Native workspaces and indicators | Codex 0.172.0 | gpt-6.2-sol | [W16](work/W16-native-widgets) |
 | 0.2.2 Native Tamlinux version widget | Codex 0.172.0 | gpt-6.2-sol | [W17](work/W17-version-widget) |
 | 0.2.3 Native clock and read-only agenda | Codex 0.172.0 | gpt-6.2-sol | [W18](work/W18-native-clock) |
+| 0.2.5 Native weather | Codex 0.172.0 | gpt-6.2-sol | [W19](work/W19-native-weather) |
