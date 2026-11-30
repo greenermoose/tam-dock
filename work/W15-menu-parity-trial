@@ -3,6 +3,7 @@ W15 NATIVE MENU PARITY TRIAL
 Date: 2026-11-29
 AI harness: codex 0.172.0
 AI model: gpt-6.2-sol
+Commits: bfce67a
 Continues: W14
 
 GUIDANCE
@@ -21,6 +22,12 @@ DONE
   - The model test passed against the Tamlinux 0.7.8 catalog at bb2b6c3.
   - Opened the nested 1.25x preview with a 34-logical-pixel reservation,
     harmless catalog actions, and deterministic provider rows.
+  - Drove both edges through nested compositor IPC at 1.25x.
+    Screenshots showed all four routes, the guarded row omitted, and
+    checked catalog, Font and Text Size rows. Both edges took a valid
+    extension edit and retained it after an invalid edit while open.
+  - Both edges returned the exact Select and Input payload bytes.
+    Escape created each completion marker without a value file.
   - Dock executable SHA-256:
     98b9c8cf523c1b64a34e901d18611f81a1146d6b7d0ba23e725df27f83dbab7d
 
@@ -30,4 +37,4 @@ FAILED
 
 HANDOFF
 
-  Record Fred's desktop walkthrough verdict for both edges.
+  Record Fred's physical pointer check in the nested preview.

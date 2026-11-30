@@ -5,16 +5,17 @@ Updated: 2026-11-29, with W15
 STATE
 
   Version 0.2.0 on dev for the native menu parity trial. The model,
-  legacy select helper, and both-edge seat checks passed. See W15.
+  legacy select helper, and both-edge seat and nested IPC checks
+  passed. See W15.
 
 NEXT
 
-  1. Record the outcome of the 0.2.0 nested preview on both edges.
+  1. Record the physical pointer check in the 0.2.0 nested preview.
   2. After acceptance, start PH02 with native workspaces and indicators.
 
 WAITING FOR FRED
 
-  Acceptance of the 0.2.0 nested menu parity walkthrough.
+  Physical pointer check in the 0.2.0 nested preview.
 
 WATCH OUT
 
