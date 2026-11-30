@@ -18,9 +18,9 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-SOURCES = src/main.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c
+SOURCES = src/main.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c
 
-build/tam-dock: $(SOURCES) src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+build/tam-dock: $(SOURCES) src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 

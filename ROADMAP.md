@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.0 on dev. The native menu parity trial passed.
-- **Next** — Begin native workspaces and indicators. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.2.1 on dev. Native workspaces and indicators are available.
+- **Next** — Continue widget parity with the version widget. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Only the next two slices have tentative patch numbers. Assign later patches as work lands. The named minor milestones below mark capability and acceptance targets. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -11,7 +11,7 @@ tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 | Phase | Series | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
 | PH01 | 0.1.x–0.2.x | Native layout and menu parity | [P01](plans/P01-native-dock.md) | Complete |
-| PH02 | 0.3.x–0.4.x | Widget and panel parity and session integration | [P02](plans/P02-desktop-parity.md) | Planned |
+| PH02 | 0.2.1–0.4.x | Widget and panel parity and session integration | [P02](plans/P02-desktop-parity.md) | In progress |
 | PH03 | 0.5.x | Optional grouped app switching | [P03](plans/P03-grouped-app-switching.md) | Planned |
 | PH04 | 0.6.x | Go search, actions, and window switching | [P04](plans/P04-go-search.md) | Planned |
 | PH05 | 0.7.x | Quick controls for network, audio, and display | [P05](plans/P05-quick-controls.md) | Planned |

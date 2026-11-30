@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** Planned.
+**Status:** In progress on dev.
 
 ## Goal
 
@@ -9,6 +9,12 @@ Use [Tamlinux 0.7.8](https://github.com/greenermoose/tamlinux/tree/bb2b6c3276464
 as the behavior baseline.
 
 ## Versions
+
+- **0.2.1** adds the native workspace and indicator controls. The dock
+  reads active and occupied tag masks by output and switches tags on
+  the clicked output. Active indicators stay visible, and hovering over
+  the bar reveals the rest. The existing indicator settings and helper
+  commands carry over.
 
 - **0.3.0** ports workspace, indicators, clock, version, weather, tides,
   keyboard layout, agents, network, Bluetooth, audio, display, system

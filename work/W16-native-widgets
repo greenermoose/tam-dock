@@ -1,0 +1,36 @@
+W16 NATIVE WORKSPACES AND INDICATORS
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W15
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-dock"
+  Fred: "Preserve hover reveal"
+  Fred: "Plan approved. Proceed."
+
+DONE
+
+  - Dock 0.2.1 displays nine native tags with per-output active and
+    occupied state. Clicks dispatch to the corresponding output.
+  - Added the five indicator controls and kept the existing settings
+    file and helper contracts. Atom 0.4.5 (86be7d9) supplies the hover
+    callback. Hover reveals inactive controls on the hovered bar.
+  - The two-edge dock suite passed with the pane seat fixture
+    at 018beec. It verified DND with an isolated stub, live settings,
+    tag state, invalid replies, and keyboard access through Overflow.
+    The installed session and helper settings were untouched.
+  - Dock executable SHA-256:
+    4d161ffac4ee5e2fbd3d87115706dbdb1b6d6ecf145a253c732bfc6bb24d9a34
+
+FAILED
+
+  - The narrow workspace bar originally overflowed on an empty center
+    group. The fit check now requires centering only with an anchor.
+  - The live desktop and the remaining real helpers await a trial.
+
+HANDOFF
+
+  Port the Tamlinux version widget next. See WHATNOW and P02.

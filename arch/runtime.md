@@ -5,6 +5,12 @@ surface with keyboard interactivity off and a default 34-logical-pixel
 reservation. Layout refresh reconciles output selection and visibility
 and keeps the last valid layout after an invalid edit.
 
+Workspace controls use one bounded asynchronous tag snapshot for all
+outputs. A click names its output in the tag dispatch. Indicators share
+helper state across outputs, while each bar owns its hover and reveal
+state. Probes run only for widgets in use, and a popup holds the bar
+layout stable while it owns the pointer.
+
 A blank bar press opens a grabbing xdg popup anchored to that output.
 The preview control socket accepts route toggles from the same user
 and is scoped to the Wayland display. Shortcut clients use tam-pane IPC

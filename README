@@ -3,8 +3,8 @@ TAM-DOCK - THE TAMLINUX DESKTOP DOCK
 Follows the tam-idol 1.5.0 standard.
 
 tam-dock is a native Wayland dock built with tam-atom. It provides a
-live three-group layout on top or bottom layer surfaces, a clock,
-desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
+live three-group layout on top or bottom layer surfaces, per-output
+workspaces, desktop indicators, a clock, desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
 See ROADMAP.md for the work toward replacing the Tamlinux bar.
 
 BUILD AND USE
@@ -14,9 +14,9 @@ BUILD AND USE
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Use libtam 0.18.1 or later
   for asynchronous menu helpers. Build tam-pane
-  build/tests/test_input_headless with the dock prompt seat proof
+  build/tests/test_input_headless with the dock widget seat proof
   to exercise real pointer and shortcut input.
-  Build with tam-atom 0.4.4 and use tam-pane 0.4.8 or later for popup
+  Build with tam-atom 0.4.5 and use tam-pane 0.4.8 or later for popup
   keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
 
@@ -26,6 +26,15 @@ BUILD AND USE
   overrides the file. Select all, first, or a named TAMLINUX_OUTPUT.
   TAMLINUX_BAR_EXCLUSIVE=0 disables reservation. The existing
   ~/.local/state/tamlinux/toggles/bar-off flag hides the bar.
+
+  Use fred.workspaces for the nine native tags on each output. Brackets
+  mark the active tag and a dot marks occupied tags. Click a tag to show
+  it on that output. The dock reads tam-pane's tag IPC through tam-pane msg.
+  Use tamlinux.indicators for the recording, reminder, Night Light,
+  Do Not Disturb, and Stay Awake controls. Active indicators stay visible.
+  Hover over the bar to reveal the others. Set alwaysShow to true in the
+  tamlinux.indicators entry in shell/settings.json to keep them visible.
+  The items or indicators setting selects their order and membership.
 
   To pin a program, include an entry such as
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use

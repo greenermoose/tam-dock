@@ -1,23 +1,25 @@
 WHATNOW
 
-Updated: 2026-11-29, with W15
+Updated: 2026-11-29, with W16
 
 STATE
 
-  Version 0.2.0 on dev passed the native menu parity trial. Both-edge
-  automated checks passed and Fred verified Go with the pointer in
-  the nested desktop. See W15.
+  Version 0.2.1 on dev adds native workspaces and indicators. The
+  automated two-edge trial passed, including fractional scale, hover
+  and Overflow. See W16.
 
 NEXT
 
-  1. Start PH02 with native workspaces and indicators, using tam-pane
-     tag state for active and occupied workspaces per output.
+  1. Port fred.tamversion from the Tamlinux 0.7.8 bar. Verify its
+     displayed version, action and Overflow behavior.
+  2. Continue P02 with weather, tides, keyboard layout and agents.
 
 WAITING FOR FRED
 
-  Nothing.
+  No decision blocks the next slice. Desktop verification of the
+  widgets against live helpers is pending.
 
 WATCH OUT
 
-  Build with libtam 0.18.1 or later and tam-atom 0.4.4. Use tam-pane
-  0.4.8 or newer for popup focus and the W59 seat fixture for prompts.
+  Build with tam-atom 0.4.5 and libtam 0.18.1 or later. Use tam-pane
+  0.4.8 or newer with the W60 seat fixture for dock tests.

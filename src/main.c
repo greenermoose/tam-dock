@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
+#include "bar-widgets.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -25,6 +26,8 @@ enum { GROUP_LIMIT = 32, CLOCK_LIMIT = 3 * GROUP_LIMIT };
 
 struct dock {
 	struct menu_prompt *prompt;
+	bool revealed, frozen, centered;
+	int hover_timer;
 	struct atom_output_info output, menu_output;
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
@@ -39,12 +42,12 @@ struct dock {
 	GPtrArray *menu_history;
 };
 static struct dock docks[MAX_OUTPUTS];
-static json_object *layout, *menu_data;
+static json_object *layout, *settings, *menu_data;
 static struct menu_model *catalog;
 static bool bottom, exclusive = true, hidden;
 static const char *edge_override, *output_selection;
-static char *layout_path, *hidden_path;
-static struct stat layout_stamp;
+static char *layout_path, *settings_path, *hidden_path;
+static struct stat layout_stamp, settings_stamp;
 static struct dock *open_menu;
 static GPtrArray *menu_callback_data;
 static char clock_text[64];
@@ -137,6 +140,12 @@ out:
 	return obj;
 }
 
+static void update_bar_widgets(void *unused)
+{
+	(void)unused;
+	bar_widgets_update();
+}
+
 static void menu_destroyed(atom_widget *widget, void *data)
 {
 	(void)widget;
@@ -149,6 +158,8 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
 	open_menu = NULL;
+	dock->frozen = false;
+	atom_loop_defer(atom_main_loop(), update_bar_widgets, NULL);
 	g_clear_pointer(&menu_callback_data, g_ptr_array_unref);
 }
 
@@ -499,6 +510,7 @@ static bool register_menu(struct dock *dock)
 			break;
 		}
 	open_menu = dock;
+	dock->frozen = true;
 	dock->menu_parent = dock->menu;
 	dock->menu_history = g_ptr_array_new_with_free_func(g_free);
 	menu_runtime_evaluate();
@@ -626,6 +638,16 @@ static void show_go(atom_widget *widget, void *data)
 
 static GDesktopAppInfo *pin_info(const char *id);
 
+static const char recording_route[] = "trigger.capture.screenrecord";
+
+static void show_recording(atom_widget *widget, void *data)
+{
+	(void)widget;
+	struct dock *dock = data;
+	if (open_menu == dock && member(menu_data, recording_route))
+		set_menu_route(dock, recording_route);
+}
+
 static void show_overflow(struct dock *dock)
 {
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
@@ -651,6 +673,8 @@ static void show_overflow(struct dock *dock)
 			atom_widget *clock = atom_label_add(rows, label);
 			if (clock)
 				dock->overflow_clocks[dock->overflow_clock_count++] = clock;
+		} else if (bar_widgets_supported(id)) {
+			bar_widgets_add(rows, id, dock->output.name, NULL, NULL, show_recording, dock);
 		} else {
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
@@ -669,6 +693,11 @@ static bool bar_press(atom_widget *hit, int x, int y, void *data)
 	if (hit == dock->compact_button || hit == dock->only_button) {
 		if (open_popup(dock, hit, &anchor))
 			show_overflow(dock);
+		return true;
+	}
+	if (bar_widgets_recording_idle(hit)) {
+		if (member(menu_data, recording_route) && open_popup(dock, hit, &anchor))
+			set_menu_route(dock, recording_route);
 		return true;
 	}
 	if (hit != dock->window && hit != dock->shown &&
@@ -701,6 +730,13 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		if (clock)
 			dock->clocks[dock->clock_count++] = clock;
 		return clock;
+	}
+	if (bar_widgets_supported(id)) {
+		atom_widget *group = bar_widgets_add(row, id, dock->output.name,
+			&dock->revealed, &dock->frozen, show_recording, dock);
+		if (group)
+			atom_data_set(group, dock);
+		return group;
 	}
 	GDesktopAppInfo *app = pin_info(id);
 	if (!app)
@@ -737,7 +773,7 @@ static atom_widget *add_group(struct dock *dock, atom_widget *row, size_t group)
 			continue;
 		size_t index = dock->control_count;
 		dock->controls[dock->control_count++] = id;
-		if (!configured && strcmp(id, wanted) == 0) {
+		if (!configured && strcmp(id, wanted) == 0 && strcmp(id, "tamlinux.indicators") != 0) {
 			configured = control;
 			configured_index = index;
 		}
@@ -778,6 +814,10 @@ static void dock_closed(atom_widget *widget, void *data)
 	struct dock *dock = data;
 	if (open_menu == dock)
 		close_menu();
+	if (dock->hover_timer)
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_timer);
+	dock->hover_timer = 0;
+	dock->revealed = false;
 	dock->clock_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
@@ -806,6 +846,8 @@ static bool has_center_anchor(void)
 		if (strcmp(id, "fred.clock") == 0)
 			return true;
 		if (strcmp(id, wanted) == 0) {
+			if (!strcmp(id, "fred.workspaces"))
+				return true;
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
 				g_object_unref(app);
@@ -821,7 +863,7 @@ static void prepare_bar(atom_widget *window, int width, void *data)
 	(void)window;
 	struct dock *dock = data;
 	atom_widget *row = dock->row;
-	if (dock->control_count && !atom_box_fits(row, width, true)) {
+	if (dock->control_count && !atom_box_fits(row, width, dock->centered)) {
 		row = dock->overflow_only;
 		if (dock->compact && atom_box_fits(dock->compact, width, false))
 			row = dock->compact;
@@ -865,6 +907,33 @@ failed:
 	return NULL;
 }
 
+static bool hide_indicators(void *data)
+{
+	struct dock *dock = data;
+	dock->hover_timer = 0;
+	dock->revealed = false;
+	bar_widgets_update();
+	return false;
+}
+
+static void bar_hover(atom_widget *window, bool inside, void *data)
+{
+	(void)window;
+	struct dock *dock = data;
+	if (dock->hover_timer)
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_timer);
+	dock->hover_timer = 0;
+	if (inside) {
+		dock->revealed = true;
+		bar_widgets_update();
+		bar_widgets_refresh(true);
+	} else {
+		dock->hover_timer = atom_loop_timer(atom_main_loop(), 120, hide_indicators, dock);
+		if (!dock->hover_timer)
+			hide_indicators(dock);
+	}
+}
+
 static bool add_dock(struct dock *dock)
 {
 	unsigned edge = bottom ? ATOM_ANCHOR_BOTTOM : ATOM_ANCHOR_TOP;
@@ -875,6 +944,7 @@ static bool add_dock(struct dock *dock)
 	atom_layer_exclusive_zone_set(dock->window, exclusive ? BAR_HEIGHT : 0);
 	atom_on(dock->window, ATOM_CLOSE, dock_closed, dock);
 	atom_win_press_set(dock->window, bar_press, dock);
+	atom_win_hover_set(dock->window, bar_hover, dock);
 	dock->anchor_index = SIZE_MAX;
 	dock->compact = dock->compact_button = dock->only_button = NULL;
 	dock->row = atom_box_add(dock->window, ATOM_HORIZONTAL);
@@ -893,12 +963,14 @@ static bool add_dock(struct dock *dock)
 		dock->center = atom_box_add(dock->row, ATOM_HORIZONTAL);
 		atom_box_padding_set(dock->center, 0);
 		atom_box_spacing_set(dock->center, 8);
+		size_t before_center = dock->control_count;
 		if (dock->center)
 			add_group(dock, dock->center, 1);
-		anchor = dock->center;
+		anchor = dock->control_count != before_center ? dock->center : NULL;
 	}
 	dock->gap_right = gap_add(dock->row);
 	add_group(dock, dock->row, 2);
+	dock->centered = anchor != NULL;
 	atom_box_center_on(dock->row, anchor, dock->gap_left, dock->gap_right);
 	dock->shown = dock->row;
 	if (!dock->control_count)
@@ -932,6 +1004,28 @@ static bool valid_layout(json_object *doc)
 			return false;
 	}
 	return true;
+}
+
+static void refresh_settings(void)
+{
+	json_object *next = settings_path ? load_object(settings_path, &settings_stamp) : NULL;
+	json_object *version = member(next, "version");
+	json_object *entries = member(next, "entries");
+	if (json_object_is_type(version, json_type_int) && json_object_get_int(version) == 1 &&
+	    json_object_is_type(entries, json_type_object) && !json_object_equal(settings, next)) {
+		json_object *indicator = member(entries, "tamlinux.indicators");
+		json_object *previous = member(member(settings, "entries"), "tamlinux.indicators");
+		if (!json_object_equal(indicator, previous)) {
+			for (size_t i = 0; i < MAX_OUTPUTS; i++)
+				if (docks[i].window)
+					dock_closed(docks[i].window, &docks[i]);
+			bar_widgets_settings(indicator);
+		}
+		json_object_put(settings);
+		settings = next;
+	} else {
+		json_object_put(next);
+	}
 }
 
 static void refresh_layout(void)
@@ -970,6 +1064,7 @@ static bool refresh_outputs(void *unused)
 {
 	(void)unused;
 	refresh_layout();
+	refresh_settings();
 	refresh_catalog();
 	update_clock();
 	struct atom_output_info outputs[MAX_OUTPUTS];
@@ -1011,6 +1106,8 @@ static bool refresh_outputs(void *unused)
 			add_dock(slot);
 		}
 	}
+	bar_widgets_update();
+	bar_widgets_refresh(false);
 	return true;
 }
 
@@ -1059,6 +1156,7 @@ int main(int argc, char **argv)
 	const char *bar_layout = getenv("TAMLINUX_BAR_LAYOUT");
 	layout_path = bar_layout && *bar_layout ? strdup(bar_layout) :
 		tam_xdg_path(TAM_XDG_CONFIG, "shell", "layout.json", false);
+	settings_path = tam_xdg_path(TAM_XDG_CONFIG, "shell", "settings.json", false);
 	const char *home = getenv("HOME");
 	if (home && *home)
 		hidden_path = tam_path_join(home, ".local/state/tamlinux/toggles/bar-off");
@@ -1069,6 +1167,9 @@ int main(int argc, char **argv)
 	g_autofree char *default_extension = tam_xdg_path(TAM_XDG_CONFIG, "menu", "extension.jsonc", false);
 	catalog = menu_model_new(menu_path, extension && *extension ? extension : default_extension);
 	int status = 1;
+	const char *display = g_getenv("WAYLAND_DISPLAY");
+	if (!display || !*display)
+		g_setenv("WAYLAND_DISPLAY", "wayland-0", true);
 	if (atom_init() == 0) {
 		atom_outputs(NULL, 0);
 		if (!*atom_error() && (!control || dock_menu_listen(open_shortcut_menu, open_prompt_menu, close_menu))) {
@@ -1081,6 +1182,7 @@ int main(int argc, char **argv)
 				atom_theme_set(&theme);
 			}
 			menu_runtime_start(menu_results_changed);
+			bar_widgets_start();
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1095,10 +1197,13 @@ int main(int argc, char **argv)
 		close_menu();
 		menu_runtime_stop();
 		atom_shutdown();
+		bar_widgets_stop();
 	}
 	menu_model_free(catalog);
 	json_object_put(layout);
 	free(hidden_path);
 	free(layout_path);
+	free(settings_path);
+	json_object_put(settings);
 	return status;
 }

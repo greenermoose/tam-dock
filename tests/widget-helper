@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+if [ "${0##*/}" = tam-pane ]; then
+	if [ "${1:-}" = msg ] && [ "${2:-}" = tags ] && [ -f "$XDG_RUNTIME_DIR/dock-tags-invalid" ]; then
+		printf 'tag\tmonitor=HEADLESS-1\tview=2\toccupied=512\n'
+		exit 0
+	fi
+	exec "$TAM_DOCK_TEST_PANE" "$@"
+fi
+test "$1" = notifications
+state="$XDG_RUNTIME_DIR/dock-dnd"
+case "$2" in
+	dndState)
+		test ! -f "$XDG_RUNTIME_DIR/dock-dnd-unavailable" || exit 1
+		if [ -f "$state" ]; then echo on; else echo off; fi
+		;;
+	toggleDnd)
+		if [ -f "$state" ]; then rm "$state"; else touch "$state"; fi
+		;;
+	*) exit 2 ;;
+esac

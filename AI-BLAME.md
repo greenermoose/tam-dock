@@ -36,3 +36,4 @@ describes:
 | 0.1.5 native menu catalog parity | Codex 0.172.0 | gpt-6.2-sol | [W13](work/W13-menu-catalog) |
 | 0.1.6 native select and input prompts | Codex 0.172.0 | gpt-6.2-sol | [W14](work/W14-menu-prompts) |
 | 0.2.0 native menu parity trial | Codex 0.172.0 | gpt-6.2-sol | [W15](work/W15-menu-parity-trial) |
+| 0.2.1 Native workspaces and indicators | Codex 0.172.0 | gpt-6.2-sol | [W16](work/W16-native-widgets) |
