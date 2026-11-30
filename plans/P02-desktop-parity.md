@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev.
+**Status:** In progress on dev at 0.2.2.
 
 ## Goal
 
@@ -15,6 +15,10 @@ as the behavior baseline.
   the clicked output. Active indicators stay visible, and hovering over
   the bar reveals the rest. The existing indicator settings and helper
   commands carry over.
+
+- **0.2.2** ports the Tamlinux version widget with the existing settings
+  and notes paths. Hover and bar-click popups leave keyboard focus in
+  the application. Overflow opens the same notes in its keyboard menu.
 
 - **0.3.0** ports workspace, indicators, clock, version, weather, tides,
   keyboard layout, agents, network, Bluetooth, audio, display, system

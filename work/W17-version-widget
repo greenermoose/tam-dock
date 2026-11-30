@@ -1,0 +1,32 @@
+W17 NATIVE TAMLINUX VERSION WIDGET
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W16
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Implement the plan."
+
+DONE
+
+  - 0.2.2 uses the running version and milestone setting, shows system
+    identity on hover, and reads matching packaged notes on click.
+  - Overflow opens the same notes with keyboard scrolling and a Back
+    button. Atom 0.4.6 provides the passive bar tooltip.
+  - The version unit test covers suffixes, overrides, stale notes,
+    missing metadata and wrapped notes.
+  - make test passed on both edges, including the 1.25x output.
+  - Dock executable SHA-256:
+    0d312e9bad91a6a7c27f75f71c611ed4f5033c88a273750a14196ba89e5c8aab
+
+FAILED
+
+  - The first fractional-scale run caught tooltip placement drift
+    on the bottom bar. Atom anchors the tooltip at the inner edge.
+
+HANDOFF
+
+  The desktop trial is pending. Bring the clock to stock parity next.

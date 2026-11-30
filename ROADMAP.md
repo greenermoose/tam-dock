@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.1 on dev. Native workspaces and indicators are available.
-- **Next** — Port the Tamlinux version widget in 0.2.2. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.2.2 on dev. The native Tamlinux version widget is available.
+- **Next** — Bring the native clock to stock parity in 0.2.3. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -48,7 +48,7 @@ Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and outp
 | --- | --- | --- |
 | **0.2.0** | Close PH01 with native menu parity. Verified narrow layouts, Go, Start, Quick Launch, Apps, existing shortcuts, catalog and extension behavior against Tamlinux 0.7.8, prompt results and cancellation, and focus return. Automated checks passed on both edges, and Fred verified right-click and outside dismissal in the nested desktop. [Trial record](work/W15-menu-parity-trial) | Done (2026-11-29) |
 | **0.2.1** | Add per-output native workspaces and hover-revealed indicators with existing settings and helper actions. [Work record](work/W16-native-widgets) | Done (2026-11-29) |
-| **0.2.2** | Port `fred.tamversion`. Verify the displayed Tamlinux version, widget action, and Overflow behavior. | Planned |
+| **0.2.2** | Port `fred.tamversion` with milestone labels, identity hover, version notes, and keyboard access in Overflow. [Work record](work/W17-version-widget) | Headless checks passed, desktop trial pending |
 | **0.2.3** | Bring the existing native clock to stock widget parity. Verify its settings, display, action, and Overflow behavior. | Planned |
 | **0.2.4** | Port weather. Preserve its widget ID, settings, and helper contract. | Planned |
 | **0.2.5** | Port tides. Preserve its widget ID, settings, and helper contract. | Planned |

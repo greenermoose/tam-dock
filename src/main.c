@@ -5,6 +5,7 @@
 #include "menu-model.h"
 #include "menu-prompt.h"
 #include "menu-runtime.h"
+#include "version-widget.h"
 
 #include <atom/atom.h>
 #include <gio/gdesktopappinfo.h>
@@ -36,6 +37,7 @@ struct dock {
 	size_t control_count, anchor_index;
 	atom_widget *clocks[CLOCK_LIMIT + 1], *overflow_clocks[CLOCK_LIMIT];
 	size_t clock_count, overflow_clock_count;
+	size_t notes_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
 	atom_widget *menu_search, *menu_back;
@@ -648,7 +650,48 @@ static void show_recording(atom_widget *widget, void *data)
 		set_menu_route(dock, recording_route);
 }
 
-static void show_overflow(struct dock *dock)
+static void show_overflow(struct dock *dock, size_t focus_index);
+
+static void back_from_notes(atom_widget *widget, void *data)
+{
+	(void)widget;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->notes_index);
+}
+
+static void show_overflow_notes(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->notes_index = GPOINTER_TO_UINT(atom_data_get(button));
+	dock->overflow_clock_count = 0;
+	atom_del(dock->menu_body);
+	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
+	dock->menu_body = col;
+	atom_box_padding_set(col, 8);
+	atom_box_spacing_set(col, 4);
+	atom_widget *back = col ? atom_button_add(col, "Back to Overflow") : NULL;
+	atom_widget *scroll = col ? atom_scroller_add(col) : NULL;
+	g_autofree char *notes = version_widget_notes();
+	atom_widget *label = scroll ? atom_label_add(scroll, notes) : NULL;
+	if (!back || !label || atom_on(back, ATOM_CLICKED, back_from_notes, dock) != 0) {
+		close_menu();
+		return;
+	}
+	atom_expand(scroll, 1, 1);
+	atom_scroller_keyboard_set(scroll, true);
+	atom_label_wrap_set(label, true);
+	atom_focus(back);
+}
+
+static void show_bar_notes(atom_widget *button, void *data)
+{
+	(void)data;
+	g_autofree char *notes = version_widget_notes();
+	atom_tooltip_show(button, notes);
+}
+
+static void show_overflow(struct dock *dock, size_t focus_index)
 {
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
 	dock->menu_body = col;
@@ -673,6 +716,13 @@ static void show_overflow(struct dock *dock)
 			atom_widget *clock = atom_label_add(rows, label);
 			if (clock)
 				dock->overflow_clocks[dock->overflow_clock_count++] = clock;
+		} else if (!strcmp(id, "fred.tamversion")) {
+			atom_widget *button = version_widget_add(rows, show_overflow_notes, dock, false);
+			if (button) {
+				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
+				if (i == focus_index)
+					atom_focus(button);
+			}
 		} else if (bar_widgets_supported(id)) {
 			bar_widgets_add(rows, id, dock->output.name, NULL, NULL, show_recording, dock);
 		} else {
@@ -692,7 +742,7 @@ static bool bar_press(atom_widget *hit, int x, int y, void *data)
 	struct atom_rect anchor = {x, 0, 1, BAR_HEIGHT};
 	if (hit == dock->compact_button || hit == dock->only_button) {
 		if (open_popup(dock, hit, &anchor))
-			show_overflow(dock);
+			show_overflow(dock, SIZE_MAX);
 		return true;
 	}
 	if (bar_widgets_recording_idle(hit)) {
@@ -725,6 +775,8 @@ static GDesktopAppInfo *pin_info(const char *id)
 
 static atom_widget *add_control(struct dock *dock, atom_widget *row, const char *id)
 {
+	if (!strcmp(id, "fred.tamversion"))
+		return version_widget_add(row, show_bar_notes, NULL, true);
 	if (strcmp(id, "fred.clock") == 0) {
 		atom_widget *clock = atom_label_add(row, clock_text);
 		if (clock)
@@ -846,7 +898,7 @@ static bool has_center_anchor(void)
 		if (strcmp(id, "fred.clock") == 0)
 			return true;
 		if (strcmp(id, wanted) == 0) {
-			if (!strcmp(id, "fred.workspaces"))
+			if (!strcmp(id, "fred.workspaces") || !strcmp(id, "fred.tamversion"))
 				return true;
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
@@ -1014,12 +1066,20 @@ static void refresh_settings(void)
 	if (json_object_is_type(version, json_type_int) && json_object_get_int(version) == 1 &&
 	    json_object_is_type(entries, json_type_object) && !json_object_equal(settings, next)) {
 		json_object *indicator = member(entries, "tamlinux.indicators");
-		json_object *previous = member(member(settings, "entries"), "tamlinux.indicators");
-		if (!json_object_equal(indicator, previous)) {
+		json_object *version_widget = member(entries, "fred.tamversion");
+		json_object *previous = member(settings, "entries");
+		bool indicators_changed = !json_object_equal(indicator,
+			member(previous, "tamlinux.indicators"));
+		bool version_changed = !json_object_equal(version_widget,
+			member(previous, "fred.tamversion"));
+		if (indicators_changed || version_changed) {
 			for (size_t i = 0; i < MAX_OUTPUTS; i++)
 				if (docks[i].window)
 					dock_closed(docks[i].window, &docks[i]);
-			bar_widgets_settings(indicator);
+			if (indicators_changed)
+				bar_widgets_settings(indicator);
+			if (version_changed)
+				version_widget_settings(version_widget);
 		}
 		json_object_put(settings);
 		settings = next;
@@ -1108,6 +1168,7 @@ static bool refresh_outputs(void *unused)
 	}
 	bar_widgets_update();
 	bar_widgets_refresh(false);
+	version_widget_refresh();
 	return true;
 }
 
@@ -1183,6 +1244,7 @@ int main(int argc, char **argv)
 			}
 			menu_runtime_start(menu_results_changed);
 			bar_widgets_start();
+			version_widget_start();
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1198,6 +1260,7 @@ int main(int argc, char **argv)
 		menu_runtime_stop();
 		atom_shutdown();
 		bar_widgets_stop();
+		version_widget_stop();
 	}
 	menu_model_free(catalog);
 	json_object_put(layout);

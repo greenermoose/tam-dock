@@ -16,7 +16,7 @@ BUILD AND USE
   for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless with the dock widget seat proof
   to exercise real pointer and shortcut input.
-  Build with tam-atom 0.4.5 and use tam-pane 0.4.8 or later for popup
+  Build with tam-atom 0.4.6 and use tam-pane 0.4.8 or later for popup
   keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
 
@@ -35,6 +35,12 @@ BUILD AND USE
   Hover over the bar to reveal the others. Set alwaysShow to true in the
   tamlinux.indicators entry in shell/settings.json to keep them visible.
   The items or indicators setting selects their order and membership.
+
+  Use fred.tamversion to show the session's TAMLINUX_VERSION. Hover
+  for system identity and left-click for matching version notes.
+  The same notes are available from the version row in Overflow.
+  The fred.tamversion entry in shell/settings.json accepts
+  milestoneVersion, a three-part version for the running series.
 
   To pin a program, include an entry such as
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use

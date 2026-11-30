@@ -32,7 +32,7 @@ if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
 	ln -s "$(realpath tests/widget-helper)" "$runtime/helpers/tam-shell"
 	ln -s "$(realpath tests/widget-helper)" "$runtime/helpers/tam-pane"
 	if ! PATH="$runtime/helpers:$PATH" TAM_DOCK_TEST_PANE="$(realpath "$pane")" \
-	    TAM_DOCK_PROMPT_PROOF=1 TAM_DOCK_WIDGET_PROOF=1 sh "$input_runner" "$input_test" --dock "$binary" \
+	    TAM_DOCK_PROMPT_PROOF=1 TAM_DOCK_WIDGET_PROOF=1 TAM_DOCK_VERSION_PROOF=1 sh "$input_runner" "$input_test" --dock "$binary" \
 	    "$(realpath tests/menu.jsonc)" "$(realpath preview/tam-pane.lua)" \
 	    > "$runtime/input.log" 2>&1; then
 		cat "$runtime/input.log"
@@ -42,6 +42,7 @@ if [ -x "$input_test" ] && [ -f "$input_runner" ]; then
 	grep -Fq 'headless: dock select and input return results and cancel on both edges' \
 		"$runtime/input.log"
 	grep -Fq 'headless: workspaces and indicator hover on both edges' "$runtime/input.log"
+	grep -Fq 'headless: dock version hover, notes and Overflow on both edges' "$runtime/input.log"
 else
 	echo 'headless: Go input proof skipped (tam-pane input test unavailable)'
 fi
