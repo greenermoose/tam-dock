@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.8 on dev. The calendar panel is complete: local events, journal, meeting links, agenda copy and the life bar.
-- **Next** — Try the weather curve and keyboard controls, then port the 0.3.1 widgets. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.3.1 on dev. Native `fred.agents` widget and panel added, audited bugs fixed, and shared helpers factored into `dock-util`.
+- **Next** — Port system info in 0.3.2, and run desktop trials for weather curve, keyboard controls, and agents. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -63,7 +63,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | Version | Milestone | Status |
 | --- | --- | --- |
 | **0.3.0** | Restore the weather curve, split the calendar source, and port the keyboard layout switcher and native tam-keys launcher. [Work record](work/W23-weather-calendar-keyboard) | Development, desktop trial pending |
-| **0.3.1** | Port the agents widget and its actions. | Planned |
+| **0.3.1** | Port the agents widget and its actions, fix audited bugs, and factor shared dock utilities. [Work record](work/W24-native-agents) | Development, desktop trial pending |
 | **0.3.2** | Port system info and its existing actions. | Planned |
 | **0.3.3** | Port the network widget, panel, and actions. Verify the disconnected state. | Planned |
 | **0.3.4** | Port the Bluetooth widget, panel, and actions. Verify unavailable and disconnected devices. | Planned |

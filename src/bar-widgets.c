@@ -263,15 +263,18 @@ void bar_widgets_start(void)
 
 void bar_widgets_stop(void)
 {
-	if (timer)
+	if (timer) {
 		atom_loop_timer_cancel(atom_main_loop(), timer);
-	tam_exec_finish(tags_job);
-	tam_exec_finish(dispatch_job);
-	for (size_t i = 0; i < INDICATOR_COUNT; i++) {
-		tam_exec_finish(indicators[i].job);
-		tam_exec_finish(indicators[i].action);
+		timer = 0;
 	}
-	tam_loop_free(loop);
+	g_clear_pointer(&tags_job, tam_exec_finish);
+	g_clear_pointer(&dispatch_job, tam_exec_finish);
+	for (size_t i = 0; i < INDICATOR_COUNT; i++) {
+		g_clear_pointer(&indicators[i].job, tam_exec_finish);
+		g_clear_pointer(&indicators[i].action, tam_exec_finish);
+		indicators[i].refresh = false;
+	}
+	g_clear_pointer(&loop, tam_loop_free);
 	g_clear_pointer(&tags, g_hash_table_unref);
 	g_clear_pointer(&views, g_ptr_array_unref);
 }
@@ -307,6 +310,8 @@ void bar_widgets_settings(json_object *settings)
 
 void bar_widgets_refresh(bool indicators_now)
 {
+	if (!views)
+		return;
 	bool workspaces = false, have_indicators = false;
 	for (guint i = 0; i < views->len; i++) {
 		struct view *view = g_ptr_array_index(views, i);

@@ -226,8 +226,9 @@ static bool advance_jobs(void *data)
 		if (!provider->wanted)
 			continue;
 		provider->wanted = false;
-		provider->loaded = true;
 		launch(provider->script, provider_done, provider);
+		if (job)
+			provider->loaded = true;
 	}
 	if (job)
 		return true;

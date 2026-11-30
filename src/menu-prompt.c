@@ -288,8 +288,9 @@ static bool prompt_key(atom_widget *win, uint32_t code, unsigned mods,
 	case ATOM_KEY_END:
 		if (!atom_focused(prompt->list))
 			return false;
-		select_index(prompt, code == ATOM_KEY_HOME ? 0 :
-			prompt->matches->len - 1u);
+		if (prompt->matches->len)
+			select_index(prompt, code == ATOM_KEY_HOME ? 0 :
+				prompt->matches->len - 1u);
 		return true;
 	default:
 		return false;

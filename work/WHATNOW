@@ -1,25 +1,27 @@
 WHATNOW
 
-Updated: 2026-11-30, with W23
+Updated: 2026-11-30, with W24
 
 STATE
 
-  0.3.0 on dev adds the 48-hour weather chart and the native layout
-  switcher, launches tam-keys from the keyboard icon, and moves the
-  calendar to its own source file. make test passed. Nested previews
-  confirmed keyboard layout cycling over tam-pane IPC on both edges.
+  0.3.1 on dev ports fred.agents (bar icon, hover summary, alarming state,
+  right-click tam-agent --pick, middle-click cycle, native panel with
+  balance/limits meters, daily and model charts, multi-device sync, and
+  Overflow access), fixes audited bugs across clock/calendar/weather/tides/
+  menu/version/bar-widgets, and factors shared helpers into dock-util.
+  playpen/widgets now includes fred.agents with sample data.
 
 NEXT
 
-  1. Port the agents widget in 0.3.1. See ROADMAP.md.
+  1. Port system info (fred.sysinfo) in 0.3.2. See ROADMAP.md.
   2. Follow the native physical keyboard board in tam-keys.
 
 WAITING FOR FRED
 
   Desktop trials for the weather curve and forecast, the keyboard
-  controls, and the version widget. playpen/widgets opens them
-  together with sample data. The calendar's bracket
-  and letter keys were not tried by hand in W22.
+  controls, the agents widget and panel, and the version widget.
+  playpen/widgets opens them together with sample data. The calendar's
+  bracket and letter keys were not tried by hand in W22.
 
 WATCH OUT
 

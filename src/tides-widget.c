@@ -330,14 +330,20 @@ static size_t upcoming(gint64 now, const struct tide **out, size_t max)
 	return n;
 }
 
+static int local_day_offset(gint64 t, int days)
+{
+	g_autoptr(GDateTime) local = g_date_time_new_from_unix_local(t);
+	if (!local) return 0;
+	g_autoptr(GDateTime) shifted = days ? g_date_time_add_days(local, days) : g_date_time_ref(local);
+	if (!shifted) return 0;
+	int y, m, d;
+	g_date_time_get_ymd(shifted, &y, &m, &d);
+	return y * 10000 + m * 100 + d;
+}
+
 static int local_day(gint64 t)
 {
-	GDateTime *local = g_date_time_new_from_unix_local(t);
-	if (!local) return 0;
-	int y, m, d;
-	g_date_time_get_ymd(local, &y, &m, &d);
-	g_date_time_unref(local);
-	return y * 10000 + m * 100 + d;
+	return local_day_offset(t, 0);
 }
 
 static double today_range(gint64 now)
@@ -356,7 +362,7 @@ static double today_range(gint64 now)
  * has passed, topped up with the ones that follow. */
 static size_t four_tides(gint64 now, const struct tide *out[4], bool *tomorrow)
 {
-	int today = local_day(now), next_day = local_day(now + 24 * HOUR);
+	int today = local_day(now), next_day = local_day_offset(now, 1);
 	bool remaining = false, any_tomorrow = false;
 	for (size_t i = 0; i < event_count; i++) {
 		int day = local_day(events[i].t);
@@ -1018,8 +1024,10 @@ static gint64 time_at(atom_widget *canvas, int x)
 {
 	struct atom_rect g = atom_geometry(canvas);
 	struct plot p = plot_area(canvas, g, atom_widget_font(canvas, ATOM_FONT_SANS, 12));
+	gint64 now = g_get_real_time() / G_USEC_PER_SEC;
+	if (p.x1 <= p.x0) return now;
 	double frac = CLAMP((x - p.x0) / (p.x1 - p.x0), 0, 1);
-	gint64 t = p.from + (gint64)lround(frac * SPAN), now = g_get_real_time() / G_USEC_PER_SEC;
+	gint64 t = p.from + (gint64)lround(frac * SPAN);
 	gint64 best = now;
 	for (size_t i = 0; i < event_count; i++)
 		if (llabs(events[i].t - t) < llabs(best - t)) best = events[i].t;
@@ -1239,7 +1247,6 @@ static void show_editor(atom_widget *widget, void *arg)
 	if (!page->editing) {
 		page->editing = true;
 		atom_visible_set(page->editor, true);
-		atom_scope_key(page->editor, 0, ATOM_KEY_ESC, hide_editor, NULL);
 		atom_entry_text_set(page->entry, place.name ? place.name : "");
 	}
 	atom_label_text_set(page->editor_status, own_place ?
@@ -1323,6 +1330,7 @@ bool tides_panel(atom_widget *parent)
 	atom_on(page->entry, ATOM_CHANGED, search_changed, NULL);
 	atom_on(page->entry, ATOM_ACTIVATED, search, NULL);
 	atom_visible_set(page->editor, false);
+	atom_scope_key(page->editor, 0, ATOM_KEY_ESC, hide_editor, NULL);
 	page->readout = atom_label_add(root, "");
 	atom_label_wrap_set(page->readout, true);
 	page->canvas = atom_canvas_add(root, draw_curve, NULL);

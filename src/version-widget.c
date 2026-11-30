@@ -214,10 +214,11 @@ void version_widget_start(void)
 void version_widget_stop(void)
 {
 	g_clear_pointer(&hover_buttons, g_ptr_array_unref);
-	g_free(cultivar_path);
-	g_free(tooltip);
-	g_free(label);
-	g_free(display);
+	g_clear_pointer(&cultivar_path, g_free);
+	g_clear_pointer(&tooltip, g_free);
+	g_clear_pointer(&label, g_free);
+	g_clear_pointer(&display, g_free);
+	cultivar_stamp = (struct stat){0};
 }
 
 void version_widget_refresh(void)
@@ -241,7 +242,8 @@ void version_widget_refresh(void)
 static void hover_destroyed(atom_widget *button, void *data)
 {
 	(void)data;
-	g_ptr_array_remove_fast(hover_buttons, button);
+	if (hover_buttons)
+		g_ptr_array_remove_fast(hover_buttons, button);
 }
 
 atom_widget *version_widget_add(atom_widget *parent, atom_cb action, void *data, bool hover)

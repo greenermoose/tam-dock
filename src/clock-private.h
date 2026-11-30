@@ -3,6 +3,7 @@
 #define DOCK_CLOCK_PRIVATE_H
 
 #include "calendar-widget.h"
+#include "dock-util.h"
 #include <tam.h>
 
 static const char *const weekdays[] = {
@@ -49,10 +50,7 @@ static inline size_t event_count(json_object *events)
 
 static inline atom_widget *button_add(atom_widget *parent, const char *text, atom_cb action, void *data)
 {
-	atom_widget *button = atom_button_add(parent, text);
-	if (!button || atom_on(button, ATOM_CLICKED, action, data) != 0)
-		return NULL;
-	return button;
+	return dock_button_add(parent, text, action, data);
 }
 
 #endif

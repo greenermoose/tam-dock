@@ -31,7 +31,7 @@ static void (*close_menu)(void);
 
 bool dock_menu_route_valid(const char *name)
 {
-	return *name && strlen(name) <= 256 && g_utf8_validate(name, -1, NULL) &&
+	return name && *name && strlen(name) <= 256 && g_utf8_validate(name, -1, NULL) &&
 		!strpbrk(name, "\t\r\n");
 }
 
@@ -318,7 +318,8 @@ bool dock_menu_listen(bool (*toggle)(const char *, const char *, const char *),
 	socket_path = control_path();
 	if (socket_path)
 		listener = tam_sock_listen(socket_path, 0600, PEER_LIMIT);
-	if (listener >= 0 && fcntl(listener, F_SETFL, O_NONBLOCK) == 0 &&
+	int flags = listener >= 0 ? fcntl(listener, F_GETFL) : -1;
+	if (flags >= 0 && fcntl(listener, F_SETFL, flags | O_NONBLOCK) == 0 &&
 	    atom_loop_watch(atom_main_loop(), listener, ATOM_FD_READ, accept_peers, NULL) == 0)
 		return true;
 	dock_menu_stop();

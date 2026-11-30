@@ -1,0 +1,121 @@
+#!/bin/sh
+# Seed sample agent usage JSON records under <root>/tamlinux/agents/usage
+# for playpen/widgets and offline previews.
+set -eu
+root=$1
+dir="$root/tamlinux/agents/usage"
+mkdir -p "$dir"
+today=$(date +%Y-%m-%d)
+d1=$(date -d '1 day ago' +%Y-%m-%d)
+d2=$(date -d '2 days ago' +%Y-%m-%d)
+d3=$(date -d '3 days ago' +%Y-%m-%d)
+d4=$(date -d '4 days ago' +%Y-%m-%d)
+d5=$(date -d '5 days ago' +%Y-%m-%d)
+d6=$(date -d '6 days ago' +%Y-%m-%d)
+reset_5h=$(date -u -d '+3 hours 20 minutes' +%Y-%m-%dT%H:%M:%SZ)
+reset_7d=$(date -u -d '+4 days 6 hours' +%Y-%m-%dT%H:%M:%SZ)
+
+cat > "$dir/claude.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "claude",
+  "name": "Claude",
+  "ready": true,
+  "tierLabel": "max",
+  "usageStatusText": "",
+  "authHelpText": "",
+  "hasLocalStats": true,
+  "hasPromptStats": true,
+  "tokensAvailable": true,
+  "todayPrompts": 18,
+  "todaySessions": 4,
+  "todayTotalTokens": 24500000,
+  "totalPrompts": 412,
+  "totalSessions": 85,
+  "activeDays": 21,
+  "limits": [
+    {"label": "Session (5-hour)", "percent": 0.42, "resetsAt": "$reset_5h"},
+    {"label": "Weekly (7-day)", "percent": 0.68, "resetsAt": "$reset_7d"}
+  ],
+  "recentDays": [
+    {"date": "$d6", "messageCount": 12000000},
+    {"date": "$d5", "messageCount": 19500000},
+    {"date": "$d4", "messageCount": 8200000},
+    {"date": "$d3", "messageCount": 31000000},
+    {"date": "$d2", "messageCount": 14400000},
+    {"date": "$d1", "messageCount": 27800000},
+    {"date": "$today", "messageCount": 24500000}
+  ],
+  "modelUsage": {
+    "claude-opus-4-8": {"inputTokens": 450000, "outputTokens": 1200000, "cacheReadInputTokens": 84000000, "cacheCreationInputTokens": 6200000},
+    "claude-sonnet-4-6": {"inputTokens": 220000, "outputTokens": 850000, "cacheReadInputTokens": 42000000, "cacheCreationInputTokens": 3100000}
+  }
+}
+JSON
+
+cat > "$dir/codex.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "codex",
+  "name": "Codex",
+  "ready": true,
+  "tierLabel": "pro",
+  "usageStatusText": "",
+  "authHelpText": "",
+  "hasLocalStats": true,
+  "hasPromptStats": true,
+  "tokensAvailable": true,
+  "todayPrompts": 11,
+  "todaySessions": 3,
+  "todayTotalTokens": 14200000,
+  "totalPrompts": 230,
+  "totalSessions": 51,
+  "activeDays": 15,
+  "limits": [
+    {"label": "5h window", "percent": 0.25, "resetsAt": "$reset_5h"}
+  ],
+  "recentDays": [
+    {"date": "$d6", "messageCount": 5000000},
+    {"date": "$d5", "messageCount": 9000000},
+    {"date": "$d4", "messageCount": 16000000},
+    {"date": "$d3", "messageCount": 7500000},
+    {"date": "$d2", "messageCount": 12000000},
+    {"date": "$d1", "messageCount": 19000000},
+    {"date": "$today", "messageCount": 14200000}
+  ],
+  "modelUsage": {
+    "gpt-6.1-sol": {"inputTokens": 1200000, "outputTokens": 900000, "cacheReadInputTokens": 52000000, "cacheCreationInputTokens": 0}
+  }
+}
+JSON
+
+cat > "$dir/cursor.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "cursor",
+  "name": "Cursor",
+  "ready": true,
+  "tierLabel": "pro",
+  "scope": "device",
+  "tokensAvailable": false,
+  "hasLocalStats": true,
+  "hasPromptStats": true,
+  "todayPrompts": 14,
+  "todaySessions": 3,
+  "totalPrompts": 184,
+  "totalSessions": 40,
+  "activeDays": 12,
+  "limits": [
+    {"label": "Monthly (billing cycle)", "percent": 0.56, "resetsAt": "$reset_7d"}
+  ],
+  "recentDays": [
+    {"date": "$d6", "messageCount": 6},
+    {"date": "$d5", "messageCount": 12},
+    {"date": "$d4", "messageCount": 9},
+    {"date": "$d3", "messageCount": 18},
+    {"date": "$d2", "messageCount": 7},
+    {"date": "$d1", "messageCount": 21},
+    {"date": "$today", "messageCount": 14}
+  ]
+}
+JSON

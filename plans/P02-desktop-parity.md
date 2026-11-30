@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.0.
+**Status:** In progress on dev at 0.3.1.
 
 ## Goal
 
@@ -59,8 +59,15 @@ as the behavior baseline.
   moves calendar code into its own file, and adds the keyboard layout
   switcher and native tam-keys launcher. The physical board remains a
   tam-keys follow-up. See [W23](../work/W23-weather-calendar-keyboard).
-- The rest of **0.3.x** covers agents, network, Bluetooth, audio,
-  display, system info, tray, power, and their panels. Preserve widget
+- **0.3.1** ports `fred.agents` with usage JSON discovery, closed-env
+  `tam-agent-usage-update` refreshes, multi-device snapshot sync,
+  hover summary, right-click `tam-agent --pick`, middle-click cycling,
+  native panel (hero, provider switch, balance/limits meters, daily
+  bars, model breakdown, keyboard shortcuts), and Overflow access. Also
+  fixes audited bugs across existing widgets and factors shared helpers
+  into `dock-util`. See [W24](../work/W24-native-agents).
+- The rest of **0.3.x** covers system info, network, Bluetooth, audio,
+  display, tray, power, and their panels. Preserve widget
   IDs, settings and helper contracts. Keep per-output workspace state,
   tray pins and menus, and panels opening inward from either edge.
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source

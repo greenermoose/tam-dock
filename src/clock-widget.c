@@ -240,7 +240,7 @@ bool clock_save_settings(const char *path, json_object *doc, json_object *values
 	    (doc ? json_object_deep_copy(doc, &next, NULL) != 0 : !(next = json_object_new_object())))
 		return false;
 	json_object *entries = member(next, "entries");
-	if (!entries) {
+	if (!json_object_is_type(entries, json_type_object)) {
 		json_object_object_add(next, "version", json_object_new_int(1));
 		entries = json_object_new_object();
 		json_object_object_add(next, "entries", entries);
@@ -425,21 +425,30 @@ void clock_start(void)
 	fetch_pending = true;
 }
 
+struct timezone_picker;
+static struct timezone_picker *open_timezone;
+
+static void stop_timezone_picker(void);
+
 void clock_stop(void)
 {
-	if (process_timer > 0)
+	if (process_timer > 0) {
 		atom_loop_timer_cancel(atom_main_loop(), process_timer);
+		process_timer = 0;
+	}
+	stop_timezone_picker();
 	clock_finish_job(&fetch);
 	calendar_stop();
-	if (loop)
-		tam_loop_free(loop);
-	json_object_put(cache);
-	free(cache_dir);
-	g_free(cache_path);
-	free(feeds);
-	free(local_ics);
-	g_free(label);
-	g_free(tooltip);
+	g_clear_pointer(&loop, tam_loop_free);
+	jobs = 0;
+	fetch_pending = false;
+	g_clear_pointer(&cache, json_object_put);
+	g_clear_pointer(&cache_dir, free);
+	g_clear_pointer(&cache_path, g_free);
+	g_clear_pointer(&feeds, free);
+	g_clear_pointer(&local_ics, free);
+	g_clear_pointer(&label, g_free);
+	g_clear_pointer(&tooltip, g_free);
 }
 
 json_object *clock_cached_events(void)
@@ -514,10 +523,18 @@ struct timezone_picker {
 	tam_exec_proc_t *job;
 };
 
+static void stop_timezone_picker(void)
+{
+	if (open_timezone)
+		clock_finish_job(&open_timezone->job);
+}
+
 static void destroy_timezone(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct timezone_picker *picker = data;
+	if (open_timezone == picker)
+		open_timezone = NULL;
 	clock_finish_job(&picker->job);
 	g_ptr_array_unref(picker->zones);
 	g_ptr_array_unref(picker->filtered);
@@ -627,6 +644,7 @@ bool clock_timezone(atom_widget *parent)
 		destroy_timezone(NULL, picker);
 		return false;
 	}
+	open_timezone = picker;
 	picker->search = atom_entry_add(parent);
 	picker->list = atom_list_add(parent, 28, build_zone, fill_zone, picker);
 	picker->status = atom_label_add(parent, "Loading timezones…");

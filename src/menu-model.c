@@ -285,6 +285,8 @@ struct menu_model *menu_model_new(const char *defaults, const char *extension)
 
 void menu_model_free(struct menu_model *model)
 {
+	if (!model)
+		return;
 	json_object_put(model->rows);
 	json_object_put(model->defaults.rows);
 	json_object_put(model->extension.rows);

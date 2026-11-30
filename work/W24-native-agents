@@ -1,0 +1,65 @@
+W24 NATIVE AGENTS WIDGET AND CODE AUDIT FIXES
+
+Date: 2026-11-30
+AI harness: Antigravity
+AI model: Gemini 4 Neon (Medium)
+Continues: W23
+
+GUIDANCE
+
+  Fred: "/plan Do the next work slice of tam-dock. While you're doing
+  that, check the existing code for bugs. Make sure the code is concise,
+  correct, and well factored."
+
+  Fred reviewed the implementation plan in tam-view and approved it.
+
+DONE
+
+  - Added src/dock-util.{h,c} for shared strict JSON parsing/accessors,
+    stat comparison, closed-environment argv construction, plugin/binary
+    helper resolution, and button creation.
+  - Fixed audited bugs across existing modules:
+    - clock-widget.c / clock-private.h: cancel open timezone_picker job
+      before freeing tam_loop_t in clock_stop(), clear all static
+      pointers in clock_stop(), validate entries is a JSON object in
+      clock_save_settings(), and delete buttons on atom_on failure.
+    - calendar-widget.c: delete canvas on ATOM_DESTROY registration
+      failure in progress_row(), guard NULL in uid_ok() and delete
+      Join/Delete buttons on handler failure, and guard open_agenda
+      clear in agenda_destroy().
+    - weather-widget.c: register editor Escape binding once in
+      weather_panel() instead of leaking a slot on every open, free
+      choices[].name and clear static pointers in weather_stop(), and
+      report search status from actually added valid choices.
+    - tides-widget.c: register editor Escape binding once in
+      tides_panel(), guard p.x1 <= p.x0 in time_at() to avoid NAN/UB,
+      and compute next_day via g_date_time_add_days() for DST safety.
+    - menu-prompt.c, menu-runtime.c, menu-control.c, menu-model.c,
+      version-widget.c, bar-widgets.c: guard empty matches on End key,
+      set provider->loaded only when launch succeeds, guard NULL route
+      and preserve fcntl flags, guard NULL in menu_model_free(),
+      hover_destroyed(), and bar_widgets_refresh(), and clear static
+      handles on stop.
+  - Ported fred.agents (0.3.1) in src/agents-widget.{h,c} and wired it
+    into src/main.c:
+    - Usage JSON discovery and stat watching under XDG_STATE_HOME,
+      closed-env tam-agent-usage-update refresh (--force, --limits-only,
+      --except, 30s retryAdvised retry), and C-native multi-device
+      snapshot sync.
+    - Bar button (Nerd Font glyph, flat/danger alarming style, exact
+      fred.agents v2.0.6 hover summary, hidden when empty, dynamic
+      center-anchor fallback), left-click panel, right-click
+      tam-agent --pick, middle-click provider cycle, and Overflow entry.
+    - Native scrollable panel with hero, Refresh/Launch buttons,
+      provider switch tabs, status card, prepaid balance meter, limit
+      meters and countdowns, 7-day token/prompt bars, top-4 model share
+      bars, sync/version footers, and h/l/Left/Right/r shortcuts.
+  - Added tests/agents-widget.c, tests/agents-fixture, clock non-object
+    entries regression test, and wired fred.agents into playpen/widgets.
+  - Bumped VERSION to 0.3.1; make test passed with zero warnings across
+    all 7 unit tests and both-edge headless smoke proofs.
+
+HANDOFF
+
+  Try fred.agents alongside the other widgets in ./playpen/widgets.
+  Continue with 0.3.2 (fred.sysinfo).

@@ -180,6 +180,19 @@ int main(void)
 	assert(!clock_read_cache(dir));
 	assert(clock_save_format(file, doc, clock_next_format(entry)));
 	json_object_put(doc);
+	/* Non-object entries must be replaced safely rather than crashing json-c. */
+	json_object *bad = json_tokener_parse("{\"version\":1,\"entries\":[]}");
+	assert(clock_save_format(file, bad, "12h"));
+	json_object_put(bad);
+	g_autofree char *saved_bad = tam_fs_read(file, 4096, NULL);
+	assert(saved_bad && strstr(saved_bad, "\"fred.clock\""));
+	/* Restore the normal save check. */
+	doc = json_tokener_parse("{\"version\":1,\"entries\":{\"preview.other\":{\"kept\":true},"
+		"\"fred.clock\":{\"format\":\"24h\",\"customFormat\":\"'Custom' HH:mm\","
+		"\"weekStartDay\":\"Sun\"}}}");
+	entry = json_object_object_get(json_object_object_get(doc, "entries"), "fred.clock");
+	assert(clock_save_format(file, doc, clock_next_format(entry)));
+	json_object_put(doc);
 	g_autofree char *saved = tam_fs_read(file, 4096, NULL);
 	assert(saved && strstr(saved, "'Custom' HH:mm") && strstr(saved, "\"kept\":true") &&
 		strstr(saved, "\"weekStartDay\":\"Sun\""));

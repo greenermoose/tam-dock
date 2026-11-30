@@ -281,7 +281,8 @@ static void agenda_destroy(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct agenda *agenda = data;
-	open_agenda = NULL;
+	if (open_agenda == agenda)
+		open_agenda = NULL;
 	g_date_time_unref(agenda->today);
 	g_date_time_unref(agenda->day);
 	g_date_time_unref(agenda->month);
@@ -706,6 +707,7 @@ static void progress_row(atom_widget *parent, struct agenda *agenda, bool life)
 	bar->life = life;
 	atom_widget *canvas = atom_canvas_add(row, draw_progress, bar);
 	if (!canvas || atom_on(canvas, ATOM_DESTROY, free_bar, bar) != 0) {
+		atom_del(canvas);
 		g_free(bar);
 		return;
 	}
@@ -868,6 +870,8 @@ static void delete_answer(atom_widget *owner, bool accepted, void *data)
 
 static bool uid_ok(const char *uid)
 {
+	if (!uid)
+		return false;
 	size_t n = strlen(uid);
 	if (!n || n > 255)
 		return false;
@@ -1057,6 +1061,8 @@ static void event_row(atom_widget *parent, struct agenda *agenda, json_object *e
 		if (open && atom_on(open, ATOM_DESTROY, free_text, NULL) == 0) {
 			atom_data_set(open, g_strdup(url));
 			atom_tooltip_set(open, url);
+		} else {
+			atom_del(open);
 		}
 	}
 	if (removable) {
@@ -1064,6 +1070,8 @@ static void event_row(atom_widget *parent, struct agenda *agenda, json_object *e
 		if (remove && atom_on(remove, ATOM_DESTROY, free_text, NULL) == 0) {
 			atom_data_set(remove, g_strdup(uid));
 			atom_tooltip_set(remove, "Delete local event");
+		} else {
+			atom_del(remove);
 		}
 	}
 }

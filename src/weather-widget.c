@@ -924,7 +924,7 @@ static void search_results(json_object *response)
 	g_autofree char *text = g_strdup(input);
 	bool zip = zip_code(g_strstrip(text));
 	json_object *items = key(response, zip ? "places" : "results");
-	size_t n = count(items, G_N_ELEMENTS(choices));
+	size_t n = count(items, G_N_ELEMENTS(choices)), shown = 0;
 	for (size_t i = 0; i < n; i++) {
 		json_object *item = at(items, i);
 		const char *name = str(key(item, zip ? "place name" : "name"));
@@ -932,9 +932,11 @@ static void search_results(json_object *response)
 		const char *region = str(key(item, zip ? "state abbreviation" : "admin1"));
 		g_autofree char *title = *region ? g_strdup_printf("%.*s, %.*s", 100, name, 100, region) :
 			g_strdup(name);
-		result_choice(i, title, number(key(item, "latitude")), number(key(item, "longitude")));
+		double lat = number(key(item, "latitude")), lon = number(key(item, "longitude"));
+		if (!coordinates(lat, lon)) continue;
+		result_choice(shown++, title, lat, lon);
 	}
-	atom_label_text_set(page->editor_status, n ? "Choose a location" :
+	atom_label_text_set(page->editor_status, shown ? "Choose a location" :
 		response ? "No locations found" : "Location search failed");
 }
 
@@ -1004,7 +1006,6 @@ static void show_editor(atom_widget *widget, void *arg)
 	if (!page->editing) {
 		page->editing = true;
 		atom_visible_set(page->editor, true);
-		atom_scope_key(page->editor, 0, ATOM_KEY_ESC, hide_editor, NULL);
 	}
 	atom_focus(page->entry);
 }
@@ -1103,6 +1104,7 @@ bool weather_panel(atom_widget *parent)
 	atom_on(page->entry, ATOM_CHANGED, search_changed, NULL);
 	atom_on(page->entry, ATOM_ACTIVATED, search, NULL);
 	atom_visible_set(page->editor, false);
+	atom_scope_key(page->editor, 0, ATOM_KEY_ESC, hide_editor, NULL);
 	atom_widget *period = atom_box_add(root, ATOM_HORIZONTAL);
 	atom_box_padding_set(period, 0);
 	button(period, "Hourly", forecast_period, NULL);
@@ -1175,17 +1177,22 @@ void weather_start(void (*changed)(void))
 void weather_stop(void)
 {
 	for (int i = 0; i < REQUEST_COUNT; i++) cancel(i);
-	if (pump_timer) atom_loop_timer_cancel(atom_main_loop(), pump_timer);
-	if (loop) tam_loop_free(loop);
+	if (pump_timer) {
+		atom_loop_timer_cancel(atom_main_loop(), pump_timer);
+		pump_timer = 0;
+	}
+	g_clear_pointer(&loop, tam_loop_free);
 	for (int i = REPORT; i <= FORECAST; i++)
 		g_clear_pointer(&data[i], json_object_put);
-	g_free(query);
-	g_free(place.name);
-	g_free(location_path);
-	g_free(native_cache);
-	g_free(stock_cache);
-	g_free(label);
-	g_free(summary);
-	g_free(tooltip);
-	g_free(notice);
+	for (size_t i = 0; i < G_N_ELEMENTS(choices); i++)
+		g_clear_pointer(&choices[i].name, g_free);
+	g_clear_pointer(&query, g_free);
+	g_clear_pointer(&place.name, g_free);
+	g_clear_pointer(&location_path, g_free);
+	g_clear_pointer(&native_cache, g_free);
+	g_clear_pointer(&stock_cache, g_free);
+	g_clear_pointer(&label, g_free);
+	g_clear_pointer(&summary, g_free);
+	g_clear_pointer(&tooltip, g_free);
+	g_clear_pointer(&notice, g_free);
 }
