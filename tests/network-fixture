@@ -1,0 +1,75 @@
+#!/bin/sh
+# Seed offline network sample data for the nested widget preview.
+set -eu
+root=${1:?usage: network-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/network-fixture.json" <<'JSON'
+{
+  "kind": "wifi",
+  "label": "PlaypenNet",
+  "signal": 78,
+  "frequency": "5745",
+  "iface": "wlan0",
+  "type": "wifi",
+  "ip": "192.168.8.42",
+  "gateway": "192.168.8.1",
+  "ssid": "PlaypenNet",
+  "rx_bytes": 48234400,
+  "tx_bytes": 8123400,
+  "router_ping_ms": 1.8,
+  "internet_ping_ms": 16.4,
+  "band": {
+    "current": "5",
+    "selected": "auto",
+    "available": ["2.4", "5"]
+  },
+  "dns": "DHCP",
+  "wifi_station": true,
+  "wifi_enabled": true,
+  "nm_available": true,
+  "networks": [
+    {
+      "ssid": "PlaypenNet",
+      "signal": 78,
+      "security": "WPA2",
+      "connected": true,
+      "known": true
+    },
+    {
+      "ssid": "GuestLab",
+      "signal": 44,
+      "security": "WPA2",
+      "connected": false,
+      "known": true
+    },
+    {
+      "ssid": "Cafe Open",
+      "signal": 31,
+      "security": "open",
+      "connected": false,
+      "known": false
+    }
+  ]
+}
+JSON
+# Also leave a disconnected sample beside it for manual swaps.
+cat > "$root/network-disconnected.json" <<'JSON'
+{
+  "kind": "disconnected",
+  "label": "",
+  "signal": -1,
+  "wifi_station": true,
+  "wifi_enabled": true,
+  "nm_available": true,
+  "dns": "DHCP",
+  "networks": [
+    {
+      "ssid": "PlaypenNet",
+      "signal": 60,
+      "security": "WPA2",
+      "connected": false,
+      "known": true
+    }
+  ]
+}
+JSON

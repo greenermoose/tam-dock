@@ -70,7 +70,12 @@ as the behavior baseline.
   Python helper), secure private cache, hover summary, power-profile
   controls, click-to-copy, btop launch, and Overflow access. See
   [W25](../work/W25-native-sysinfo).
-- The rest of **0.3.x** covers network, Bluetooth, audio,
+- **0.3.3** ports `tamlinux.network` with closed-env `tam-network-*` /
+  `tam-dns` helpers and `nmcli` Wi-Fi actions, bar glyph and hover,
+  scrollable panel (hero, details, band, DNS, Wi-Fi list, QR canvas,
+  speed test), Overflow access, and offline fixtures that cover the
+  disconnected state. See [W26](../work/W26-native-network).
+- The rest of **0.3.x** covers Bluetooth, audio,
   display, tray, power, and their panels. Preserve widget
   IDs, settings and helper contracts. Keep per-output workspace state,
   tray pins and menus, and panels opening inward from either edge.

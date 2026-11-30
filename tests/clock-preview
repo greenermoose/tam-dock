@@ -52,18 +52,20 @@ if [ "${2:-}" = --widgets ]; then
 	tests/tides-fixture "$root"
 	tests/agents-fixture "$root"
 	tests/sysinfo-fixture "$root"
+	tests/network-fixture "$root"
 	ln -s "$PWD/tests/weather-location" "$root/bin/tam-weather-location"
 	ln -s "$PWD/tests/clock-recorder" "$root/bin/tam-agent"
 	printf '%s\n' 'tp.config{ kb_layout = "us,de" }' > "$root/init.lua"
 	cat "$config" >> "$root/init.lua"
 	config="$root/init.lua"
-	printf '{"position":"%s","centerAnchor":"fred.clock","layout":{"left":["fred.workspaces"],"center":["fred.tamversion","fred.clock","tamlinux.keyboard-layout","fred.weather","fred.tides"],"right":["fred.sysinfo","fred.agents","fred.keyboard"]}}\n' \
+	printf '{"position":"%s","centerAnchor":"fred.clock","layout":{"left":["fred.workspaces"],"center":["fred.tamversion","fred.clock","tamlinux.keyboard-layout","fred.weather","fred.tides"],"right":["fred.sysinfo","tamlinux.network","fred.agents","fred.keyboard"]}}\n' \
 		"$position" > "$root/layout.json"
 	printf '%s\n' 'Tamlinux Playpen' 'Sample version notes for the nested session.' > "$root/version-notes"
 	export TAMLINUX_VERSION=0.7.8 TAMLINUX_VERSION_NOTES="$root/version-notes"
 	export TAMLINUX_MENU_DEFAULT="$PWD/tests/menu.jsonc" TAMLINUX_MENU_EXTENSION="$root/no-extension"
 	export TAMLINUX_WEATHER_OFFLINE=1 TAMLINUX_TIDES_OFFLINE=1 TAMLINUX_AGENTS_OFFLINE=1
 	export TAMLINUX_SYSINFO_OFFLINE=1 TAMLINUX_SYSINFO_FIXTURE="$root/sysinfo-fixture.json"
+	export TAMLINUX_NETWORK_OFFLINE=1 TAMLINUX_NETWORK_FIXTURE="$root/network-fixture.json"
 	export PATH="$PWD/../tam-keys/build/atom:$PATH"
 fi
 # Use the same fixture for the standalone and combined calendar previews.

@@ -45,3 +45,4 @@ describes:
 | 0.2.8 Calendar panel | Claude Code 2.1.332 | claude-opus-5-5 | [W22](work/W22-calendar-panel) |
 | 0.3.0 Weather curve, calendar split and keyboard controls | Codex 0.172.0 | gpt-6.2-sol | [W23](work/W23-weather-calendar-keyboard) |
 | 0.3.2 Native sysinfo with C-native probe | Cursor 3.32.4 | composer | [W25](work/W25-native-sysinfo) |
+| 0.3.3 Native network widget | Cursor | composer | [W26](work/W26-native-network) |

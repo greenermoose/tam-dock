@@ -1,0 +1,35 @@
+W26 NATIVE NETWORK WIDGET
+
+Date: 2026-11-30
+AI harness: Cursor
+AI model: composer
+Continues: W25
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock" then approved the 0.3.3
+  plan: keep tam-network-* helper contracts, Wi-Fi actions via nmcli,
+  QR via canvas, speed test in-panel, offline fixtures for disconnected.
+
+DONE
+
+  - Added src/network-widget.{h,c} for tamlinux.network 0.3.3:
+    - Status/details/band parsers and formatters matching Model.js.
+    - Closed-env polls of tam-network-status, tam-network-band, tam-dns,
+      and nmcli for radio, scan, connect, disconnect, and forget.
+    - Passphrases on stdin only; plain atom_entry (no mask API).
+    - Bar glyph and hover tooltip; scrollable panel with hero, details,
+      band, DNS, Wi-Fi list, QR canvas, and speed-test gauges.
+    - Offline fixture mode via TAMLINUX_NETWORK_OFFLINE and
+      TAMLINUX_NETWORK_FIXTURE, including a disconnected sample.
+  - Wired into src/main.c and the Makefile (build/test-network).
+  - Added tests/network-widget.c, tests/network-fixture, and playpen
+    --widgets layout entry.
+  - Bumped VERSION to 0.3.3.
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample network panel. Swap
+  TAMLINUX_NETWORK_FIXTURE to network-disconnected.json to preview the
+  disconnected state. Desktop trial still pending. Continue with 0.3.4
+  (Bluetooth widget) after Fred's trials.

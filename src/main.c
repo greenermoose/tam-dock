@@ -8,6 +8,7 @@
 #include "weather-widget.h"
 #include "tides-widget.h"
 #include "sysinfo-widget.h"
+#include "network-widget.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -60,6 +61,8 @@ struct dock {
 	size_t agents_count, agents_index;
 	atom_widget *sysinfo[CONTROL_LIMIT + 1];
 	size_t sysinfo_count, sysinfo_index;
+	atom_widget *network[CONTROL_LIMIT + 1];
+	size_t network_count, network_index;
 	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
@@ -179,7 +182,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->overflow_clock_count = 0;
 	dock->clock_index = dock->weather_index = dock->tides_index = dock->agents_index =
-		dock->sysinfo_index = SIZE_MAX;
+		dock->sysinfo_index = dock->network_index = SIZE_MAX;
 	dock->menu_search = dock->menu_back = NULL;
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
@@ -530,7 +533,7 @@ static bool register_menu(struct dock *dock)
 	struct atom_output_info outputs[MAX_OUTPUTS];
 	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
 	dock->clock_index = dock->weather_index = dock->tides_index = dock->agents_index =
-		dock->sysinfo_index = SIZE_MAX;
+		dock->sysinfo_index = dock->network_index = SIZE_MAX;
 	dock->menu_output = dock->output;
 	for (size_t i = 0; i < count; i++)
 		if (outputs[i].id == dock->output.id) {
@@ -957,6 +960,34 @@ static void overflow_sysinfo(atom_widget *button, void *data)
 	show_sysinfo(dock);
 }
 
+static void back_from_network(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->network_index);
+}
+
+static void show_network(struct dock *dock)
+{
+	atom_widget *col = replace_popup_body(dock);
+	if (col)
+		atom_expand(col, 1, 1);
+	if (col && dock->network_index != SIZE_MAX) {
+		atom_widget *back = atom_button_add(col, "Back to Overflow");
+		atom_on(back, ATOM_CLICKED, back_from_network, dock);
+	}
+	if (!col || !network_panel(col, close_menu))
+		close_menu();
+}
+
+static void overflow_network(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->network_index = GPOINTER_TO_UINT(atom_data_get(button));
+	show_network(dock);
+}
+
 static void launch_keyboard_explorer(atom_widget *button, void *unused)
 {
 	(void)unused;
@@ -1035,6 +1066,13 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 		} else if (!strcmp(id, SYSINFO_ID)) {
 			atom_widget *button = atom_button_add(rows, "System info");
 			if (button && atom_on(button, ATOM_CLICKED, overflow_sysinfo, dock) == 0) {
+				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
+				if (i == focus_index)
+					atom_focus(button);
+			}
+		} else if (!strcmp(id, NETWORK_ID)) {
+			atom_widget *button = atom_button_add(rows, "Network");
+			if (button && atom_on(button, ATOM_CLICKED, overflow_network, dock) == 0) {
 				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
 				if (i == focus_index)
 					atom_focus(button);
@@ -1137,6 +1175,15 @@ static bool bar_press(atom_widget *hit, int x, int y,
 			show_sysinfo(dock);
 		return true;
 	}
+	for (size_t i = 0; i < dock->network_count; i++) {
+		if (hit != dock->network[i])
+			continue;
+		if (button == ATOM_POINTER_MIDDLE)
+			network_refresh();
+		else if (open_popup(dock, dock->window, &anchor))
+			show_network(dock);
+		return true;
+	}
 	if (button == ATOM_POINTER_MIDDLE)
 		return false;
 	if (hit == dock->compact_button || hit == dock->only_button) {
@@ -1225,6 +1272,15 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 			dock->sysinfo[dock->sysinfo_count++] = sysinfo;
 		}
 		return sysinfo;
+	}
+	if (!strcmp(id, NETWORK_ID)) {
+		atom_widget *network = atom_button_add(row, network_label());
+		if (network) {
+			atom_style(network, "flat");
+			atom_tooltip_set(network, network_tooltip());
+			dock->network[dock->network_count++] = network;
+		}
+		return network;
 	}
 	if (bar_widgets_supported(id)) {
 		atom_widget *group = bar_widgets_add(row, id, dock->output.name,
@@ -1371,6 +1427,19 @@ static void sysinfo_changed(void)
 	}
 }
 
+static void network_changed(void)
+{
+	const char *label = network_label();
+	const char *tip = network_tooltip();
+	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+		struct dock *dock = &docks[i];
+		for (size_t j = 0; j < dock->network_count; j++) {
+			atom_button_text_set(dock->network[j], label);
+			atom_tooltip_set(dock->network[j], tip);
+		}
+	}
+}
+
 static void dock_closed(atom_widget *widget, void *data)
 {
 	struct dock *dock = data;
@@ -1381,7 +1450,7 @@ static void dock_closed(atom_widget *widget, void *data)
 	dock->hover_timer = 0;
 	dock->revealed = false;
 	dock->clock_count = dock->weather_count = dock->tides_count = dock->agents_count =
-		dock->sysinfo_count = dock->control_count = 0;
+		dock->sysinfo_count = dock->network_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -1480,7 +1549,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 	atom_visible_set(row, false);
 	size_t clock_count = dock->clock_count, weather_count = dock->weather_count;
 	size_t tides_count = dock->tides_count, agents_count = dock->agents_count;
-	size_t sysinfo_count = dock->sysinfo_count;
+	size_t sysinfo_count = dock->sysinfo_count, network_count = dock->network_count;
 	atom_widget *left = edge_add(dock, row) ? gap_add(row) : NULL;
 	atom_data_set(left, dock);
 	if (!left)
@@ -1502,6 +1571,7 @@ failed:
 	dock->tides_count = tides_count;
 	dock->agents_count = agents_count;
 	dock->sysinfo_count = sysinfo_count;
+	dock->network_count = network_count;
 	atom_del(row);
 	return NULL;
 }
@@ -1738,6 +1808,10 @@ static bool refresh_outputs(void *unused)
 	for (size_t i = 0; i < MAX_OUTPUTS; i++)
 		has_sysinfo |= docks[i].window && docks[i].sysinfo_count > 0;
 	sysinfo_update(member(member(settings, "entries"), SYSINFO_ID), has_sysinfo);
+	bool has_network = false;
+	for (size_t i = 0; i < MAX_OUTPUTS; i++)
+		has_network |= docks[i].window && docks[i].network_count > 0;
+	network_update(member(member(settings, "entries"), NETWORK_ID), has_network);
 	return true;
 }
 
@@ -1820,6 +1894,7 @@ int main(int argc, char **argv)
 			tides_start(tides_changed);
 			agents_start(agents_changed);
 			sysinfo_start(sysinfo_changed);
+			network_start(network_changed);
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1838,6 +1913,7 @@ int main(int argc, char **argv)
 		tides_stop();
 		agents_stop();
 		sysinfo_stop();
+		network_stop();
 		keyboard_layout_stop();
 		atom_shutdown();
 		bar_widgets_stop();
