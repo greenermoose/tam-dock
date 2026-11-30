@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.1.6 on dev. The native preview supports selection and text-input prompts. Fred accepted the 0.1.0 prototype on 2026-11-29.
-- **Next** — Walk through native menu parity on both edges for 0.2.0.
+- **Current version:** 0.2.0 on dev for the nested menu parity trial. Automated checks pass on both edges.
+- **Next** — Record Fred's 0.2.0 walkthrough verdict. [Trial record](work/W15-menu-parity-trial)
 - **Versioning** — Bump the patch version with each code change in a development series. Only the next two slices have tentative patch numbers. Assign later patches as work lands. The named minor milestones below mark capability and acceptance targets. Tamlinux releases have their own version sequence.
 
 ## Phase summary

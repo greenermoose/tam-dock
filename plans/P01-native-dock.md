@@ -1,6 +1,6 @@
 # P01 Native dock and menu
 
-**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout landed in 0.1.1 and the anchored Go popup in 0.1.2. Overflow landed in 0.1.3. Menu parity leads to 0.2.0.
+**Status:** Fred accepted the 0.1.0 prototype on 2026-11-29. Live layout landed in 0.1.1 and the anchored Go popup in 0.1.2. Overflow landed in 0.1.3. The 0.2.0 build passed automated checks. Fred's desktop walkthrough is pending. See [W15](../work/W15-menu-parity-trial).
 
 ## Goal
 

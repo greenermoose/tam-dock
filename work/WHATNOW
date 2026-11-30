@@ -1,20 +1,20 @@
 WHATNOW
 
-Updated: 2026-11-29, with W14
+Updated: 2026-11-29, with W15
 
 STATE
 
-  Version 0.1.6 on dev. The native preview accepts select and input
-  payloads and publishes results and cancellation through the existing
-  result files. Fred passed the nested desktop trial. See W14.
+  Version 0.2.0 on dev for the native menu parity trial. The model,
+  legacy select helper, and both-edge seat checks passed. See W15.
 
 NEXT
 
-  1. Walk through menu parity on both edges for the 0.2.0 trial.
+  1. Record the outcome of the 0.2.0 nested preview on both edges.
+  2. After acceptance, start PH02 with native workspaces and indicators.
 
 WAITING FOR FRED
 
-  Nothing.
+  Acceptance of the 0.2.0 nested menu parity walkthrough.
 
 WATCH OUT
 

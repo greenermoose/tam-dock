@@ -35,3 +35,4 @@ describes:
 | 0.1.4 native menu routes and preview | Codex 0.172.0 | gpt-6.2-sol | [W12](work/W12-menu-routes) |
 | 0.1.5 native menu catalog parity | Codex 0.172.0 | gpt-6.2-sol | [W13](work/W13-menu-catalog) |
 | 0.1.6 native select and input prompts | Codex 0.172.0 | gpt-6.2-sol | [W14](work/W14-menu-prompts) |
+| 0.2.0 native menu parity trial | Codex 0.172.0 | gpt-6.2-sol | [W15](work/W15-menu-parity-trial) |

@@ -1,0 +1,33 @@
+W15 NATIVE MENU PARITY TRIAL
+
+Date: 2026-11-29
+AI harness: codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W14
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred: "Plan approved. Proceed."
+
+DONE
+
+  - Built dock 0.2.0 from 30f6713 with the version change, tam-atom
+    0.4.4 (b061b6c), and libtam 0.20.2. Ran tam-pane 0.4.8 with the
+    ddbe73b seat fixture.
+  - make test passed Go, Overflow, all four menu routes, prompts,
+    focus, output removal and return, and layout reload. The original
+    0.7.8 tam-menu-select passed through a temporary preview adapter.
+  - The model test passed against the Tamlinux 0.7.8 catalog at bb2b6c3.
+  - Opened the nested 1.25x preview with a 34-logical-pixel reservation,
+    harmless catalog actions, and deterministic provider rows.
+  - Dock executable SHA-256:
+    98b9c8cf523c1b64a34e901d18611f81a1146d6b7d0ba23e725df27f83dbab7d
+
+FAILED
+
+  - Nothing in the 0.2.0 automated suite.
+
+HANDOFF
+
+  Record Fred's desktop walkthrough verdict for both edges.
