@@ -49,7 +49,7 @@ Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and outp
 | **0.2.0** | Close PH01 with native menu parity. Verified narrow layouts, Go, Start, Quick Launch, Apps, existing shortcuts, catalog and extension behavior against Tamlinux 0.7.8, prompt results and cancellation, and focus return. Automated checks passed on both edges, and Fred verified right-click and outside dismissal in the nested desktop. [Trial record](work/W15-menu-parity-trial) | Done (2026-11-29) |
 | **0.2.1** | Add per-output native workspaces and hover-revealed indicators with existing settings and helper actions. [Work record](work/W16-native-widgets) | Done (2026-11-29) |
 | **0.2.2** | Port `fred.tamversion` with milestone labels, identity hover, version notes, and keyboard access in Overflow. [Work record](work/W17-version-widget) | Headless checks passed, desktop trial pending |
-| **0.2.3** | Port the clock label, countdown, format cycling, timezone picker, and read-only calendar with keyboard access in Overflow. [Work record](work/W18-native-clock) | Desktop trial pending |
+| **0.2.3** | Port the clock label, countdown, format cycling, timezone picker, and read-only calendar with keyboard access in Overflow. [Trial record](work/W18-native-clock) | Done (2026-11-29) |
 | **0.2.4** | Port weather. Preserve its widget ID, settings, and helper contract. | Planned |
 | **0.2.5** | Port tides. Preserve its widget ID, settings, and helper contract. | Planned |
 | **0.2.6** | Complete the calendar panel with local event editing, journal actions, meeting links, agenda copy, and life-progress controls. | Planned |

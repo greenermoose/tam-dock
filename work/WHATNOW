@@ -5,7 +5,7 @@ Updated: 2026-11-29, with W18
 STATE
 
   Version 0.2.3 on dev adds the clock countdown, format cycling, timezone
-  picker and read-only agenda. See W18 for the both-edge seat proof.
+  picker and read-only agenda. See W18 for the seat and desktop trials.
 
 NEXT
 
@@ -14,7 +14,7 @@ NEXT
 
 WAITING FOR FRED
 
-  Desktop verification of the native widgets is pending.
+  The 0.2.3 clock trial passed. Earlier native widget trials are pending.
 
 WATCH OUT
 

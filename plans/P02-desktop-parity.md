@@ -22,8 +22,10 @@ as the behavior baseline.
 
 - **0.2.3** ports the clock label, countdown and format settings. The
   native calendar reads the stock agenda cache. The timezone picker and
-  all clock actions are available from Overflow. Verify both bar edges
-  against 0.7.8 with an isolated calendar and timezone fixture.
+  all clock actions are available from Overflow. Both edges passed the
+  seat checks against the 0.7.8 baseline. Fred passed the nested desktop
+  trial with sample events and the timezone picker in Overflow.
+  See [W18](../work/W18-native-clock).
 
 - **0.2.6** completes the calendar panel after weather and tides,
   including local event editing, journals, meeting links, agenda copy,
