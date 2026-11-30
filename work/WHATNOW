@@ -4,18 +4,18 @@ Updated: 2026-11-29, with W15
 
 STATE
 
-  Version 0.2.0 on dev for the native menu parity trial. The model,
-  legacy select helper, and both-edge seat and nested IPC checks
-  passed. See W15.
+  Version 0.2.0 on dev passed the native menu parity trial. Both-edge
+  automated checks passed and Fred verified Go with the pointer in
+  the nested desktop. See W15.
 
 NEXT
 
-  1. Record the physical pointer check in the 0.2.0 nested preview.
-  2. After acceptance, start PH02 with native workspaces and indicators.
+  1. Start PH02 with native workspaces and indicators, using tam-pane
+     tag state for active and occupied workspaces per output.
 
 WAITING FOR FRED
 
-  Physical pointer check in the 0.2.0 nested preview.
+  Nothing.
 
 WATCH OUT
 

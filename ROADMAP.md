@@ -2,15 +2,15 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.0 on dev for the nested menu parity trial. Automated checks pass on both edges.
-- **Next** — Record Fred's 0.2.0 walkthrough verdict. [Trial record](work/W15-menu-parity-trial)
+- **Current version:** 0.2.0 on dev. The native menu parity trial passed.
+- **Next** — Begin native workspaces and indicators. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Only the next two slices have tentative patch numbers. Assign later patches as work lands. The named minor milestones below mark capability and acceptance targets. Tamlinux releases have their own version sequence.
 
 ## Phase summary
 
 | Phase | Series | Goal | Plan | Status |
 | --- | --- | --- | --- | --- |
-| PH01 | 0.1.x–0.2.x | Native layout and menu parity | [P01](plans/P01-native-dock.md) | In progress |
+| PH01 | 0.1.x–0.2.x | Native layout and menu parity | [P01](plans/P01-native-dock.md) | Complete |
 | PH02 | 0.3.x–0.4.x | Widget and panel parity and session integration | [P02](plans/P02-desktop-parity.md) | Planned |
 | PH03 | 0.5.x | Optional grouped app switching | [P03](plans/P03-grouped-app-switching.md) | Planned |
 | PH04 | 0.6.x | Go search, actions, and window switching | [P04](plans/P04-go-search.md) | Planned |
@@ -44,7 +44,7 @@ Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and outp
 2. Load the shipped catalog and user extensions. Match the Tamlinux 0.7.8 behavior for browse routes, labels and aliases, guarded and checked rows, and shipped providers. Keep routes browsable with an empty query.
 3. Preserve the existing selection and text-input results and cancellation behavior. Keep one transient menu on the initiating output with visible focus. Close it on Escape, selection, or outside click and return focus where possible.
 
-**0.2.0 milestone.** Walk through top and bottom layouts and all four menu routes with keyboard and pointer. Exercise extension reload, providers, guarded and checked rows, select and input success and cancellation, and output removal with a menu open.
+**0.2.0 milestone, accepted.** Automated checks passed on both edges. Fred confirmed that a right-click opened Go and an outside click dismissed it in the nested desktop. [Trial record](work/W15-menu-parity-trial)
 
 ### Phase PH02: Desktop parity — [P02](plans/P02-desktop-parity.md)
 
