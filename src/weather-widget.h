@@ -14,5 +14,9 @@ void weather_notify(void);
 const char *weather_label(void);
 const char *weather_tooltip(void);
 bool weather_panel(atom_widget *parent);
+/* The reported area: name and region point into the current report and
+ * stay valid until the next weather change; copy them. Coordinates may be
+ * NAN. False when there is no report. */
+bool weather_area(const char **name, const char **region, double *lat, double *lon);
 
 #endif

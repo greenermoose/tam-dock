@@ -1,22 +1,28 @@
 WHATNOW
 
-Updated: 2026-11-30, with W19
+Updated: 2026-11-30, with W20
 
 STATE
 
-  Version 0.2.5 on dev adds native weather and location controls. See
-  W19 for the verification and isolated preview.
+  Version 0.2.6 on dev adds native tides with a drawn, scrubbable
+  24-hour curve, built on tam-atom 0.4.11's canvas. See W20 for the
+  verification and differences from the stock widget.
 
 NEXT
 
-  1. Port tides in 0.2.6 using the shared location file. See P02.
-  2. Complete the clock calendar panel in 0.2.7.
+  1. Complete the clock calendar panel in 0.2.7. See P02.
+  2. Restore the weather temperature curve with the canvas tides use,
+     before the native replacement (P02 acceptance).
 
 WAITING FOR FRED
 
-  Weather 0.2.5 and the earlier version widget await a desktop trial.
+  Desktop trials for tides 0.2.6, weather 0.2.5 and the version widget
+  0.2.2. For tides, run tests/tides-preview top and bottom: hover,
+  scrub with the pointer and with Tab, Left, Right and Home, edit the
+  location, and switch units.
 
 WATCH OUT
 
-  Build with tam-atom 0.4.7 or later and libtam 0.20.7 or later.
-  Use tam-pane with the W64 seat fixture for the weather proof.
+  Build with tam-atom 0.4.11 or later and libtam 0.20.7 or later.
+  Use tam-pane with the W64 and W65 seat fixtures for the weather and
+  tides proofs.

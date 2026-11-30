@@ -1,0 +1,18 @@
+#!/bin/sh
+# Seed a tide location and a fresh private forecast cache under $1, used as
+# XDG_STATE_HOME and XDG_CACHE_HOME. The tide is a 12 h 25 min cosine.
+set -eu
+root=$1
+umask 077
+mkdir -p "$root/tamlinux/settings" "$root/fred.tides"
+jq -n '{name: "Fixture Bay", latitude: 43.9, longitude: -69.9, unit: "m", region: "Maine"}' \
+	> "$root/tamlinux/settings/tides.json"
+jq -n '
+  now * 1000 | floor as $stamp |
+  (now / 3600 | floor) * 3600 - 12 * 3600 as $start |
+  {version: 1, location: "43.9,-69.9", updatedAt: $stamp,
+   data: {utc_offset_seconds: 0, hourly: {
+     time: [range(0; 72) | $start + . * 3600 | strftime("%Y-%m-%dT%H:%M")],
+     sea_level_height_msl: [range(0; 72) |
+       (. * 2 * 3.14159265358979 / 12.4167 | cos) * 1.5 * 1000 | round / 1000]}}}
+' > "$root/fred.tides/tides-cache.json"

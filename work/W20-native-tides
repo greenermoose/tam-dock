@@ -1,0 +1,91 @@
+W20 NATIVE TIDES
+
+Date: 2026-11-30
+AI harness: Claude Code 2.1.332
+AI model: claude-opus-5-5
+Continues: W19
+
+GUIDANCE
+
+  Fred: "Do the next work slice for tam-dock"
+  Asked how to show the 24 hours, Fred chose "Add curve drawing now"
+  over an hourly list. He chose "Yes, add tam-pane proof
+  (Recommended)" for the seat checks, then approved the plan.
+
+DONE
+
+  - 0.2.6 ports fred.tides. It keeps the widget ID, the stock
+    tides.json location file with its unit and region, and the
+    tam-notification-send call with a "Tides" title.
+  - The model ports Model.js:
+    - extrema refined by a parabola;
+    - a Catmull-Rom curve;
+    - the next tides and trend;
+    - today's range;
+    - four tide cards that roll over to tomorrow;
+    - chart extremes;
+    - signed heights in meters or feet.
+  - The panel draws the 24-hour curve with tam-atom 0.4.11's new canvas
+    (tam-atom W23):
+    - area fill in fading bands;
+    - six-hourly local grid and time labels;
+    - the NOW or scrub cursor with its readout;
+    - a range bar with high, low and the marked level.
+    The pointer scrubs with a 15-minute snap to now and to turning
+    points. On the focused curve, Left and Right step 15 minutes and
+    Home returns to now.
+  - Forecasts come from Open-Meteo Marine through the closed curl
+    wrapper weather uses. They refresh every three hours from the cache
+    age, with 5, 10 and 20 second retries. The private cache is
+    fred.tides/tides-cache.json, keyed by coordinates. A private stock
+    cache for the same place is also read.
+  - Bar left, middle and right clicks open the panel, refresh and
+    notify. Overflow has a Tides row and a way back.
+  - make test passed:
+    - the tides model, cache and location checks, which are also clean
+      under ASan and UBSan;
+    - the tam-pane seat proof on both edges (tam-pane W65): hover,
+      middle and right click, the panel inward and focused, the location
+      editor and Escape, Tab to the curve with Right and Home, outside
+      dismissal, and Overflow.
+  - tests/tides-preview runs a nested preview with sample tides and
+    weather. An offscreen render was checked by eye at scales 1 and 1.25.
+  - Dock executable SHA-256:
+    86d8fc5991396adf39bb6321fb621edff80979059e5e8c07701531def2a44abc
+
+CHANGED FROM THE STOCK WIDGET
+
+  - Sample times use utc_offset_seconds. Stock read them as system time,
+    which misplaced now for a place in another time zone.
+  - The NOW readout uses the same spline as the curve. Stock used linear
+    interpolation for the readout, so the two could differ by 0.1 m.
+  - With no location, the title is "Tides" and the panel asks for one.
+    Stock defaulted to "Brunswick, Maine".
+  - When weather has no saved coordinates, tides use the place weather
+    detected.
+  - Opening the panel does not fetch. Stock refetched on every open.
+    Middle click and Refresh still fetch at once.
+  - An inland place says it has no sea-level forecast. Stock kept
+    saying it was fetching.
+  - The location files are checked by stat each second and reread only
+    when they change.
+
+ALSO CHANGED
+
+  - The Makefile puts the tam-atom include path before libtam's. Older
+    tam-atom headers installed in ~/.local/include had hidden the
+    sibling checkout's headers.
+  - weather_area() exposes the reported area for the tides fallback.
+  - tests/weather-notice also records the two-argument tides notice.
+
+FAILED
+
+  Nothing failed in the test runs. The first offscreen render showed the
+  readout and the curve disagreeing (+1.4m against +1.5m); both now use
+  the spline.
+
+HANDOFF
+
+  Fred's desktop trial of 0.2.6 is pending: tests/tides-preview top and
+  bottom, then live. Use the canvas to restore the weather temperature
+  curve before the native replacement.

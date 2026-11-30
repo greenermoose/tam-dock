@@ -986,6 +986,17 @@ bool weather_panel(atom_widget *parent)
 	return true;
 }
 
+bool weather_area(const char **name, const char **region, double *lat, double *lon)
+{
+	json_object *nearest = area();
+	if (!nearest) return false;
+	*name = area_text("areaName");
+	*region = area_text("region");
+	*lat = number(key(nearest, "latitude"));
+	*lon = number(key(nearest, "longitude"));
+	return true;
+}
+
 const char *weather_label(void) { return label ? label : "☀"; }
 const char *weather_tooltip(void) { return tooltip ? tooltip : "Weather"; }
 

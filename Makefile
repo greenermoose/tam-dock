@@ -9,7 +9,7 @@ LIBTAM_INCLUDE ?= $(if $(wildcard $(LIBTAM_PREFIX)/include/tam.h),$(LIBTAM_PREFI
 ATOM_INCLUDE ?= $(if $(filter $(ATOM_DIR)/build/libatom.a,$(ATOM_LIB)),$(ATOM_DIR)/include,$(ATOM_PREFIX)/include)
 PKG_CONFIG ?= pkg-config
 PKGS = json-c gio-unix-2.0
-CPPFLAGS += -I$(LIBTAM_INCLUDE) -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -Isrc \
+CPPFLAGS += -I$(ATOM_INCLUDE) -I$(ATOM_DIR)/build/include -I$(LIBTAM_INCLUDE) -Isrc \
   $(shell $(PKG_CONFIG) --cflags $(PKGS)) -DDOCK_VERSION='"$(shell cat VERSION)"'
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c17 -Wall -Wextra -Wpedantic
@@ -18,9 +18,9 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-SOURCES = src/main.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/weather-widget.c
+SOURCES = src/main.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/weather-widget.c src/tides-widget.c
 
-build/tam-dock: $(SOURCES) src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/weather-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+build/tam-dock: $(SOURCES) src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/weather-widget.h src/tides-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
@@ -40,11 +40,16 @@ build/test-weather: tests/weather-widget.c src/weather-widget.c src/weather-widg
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
 
-test: all build/test-menu build/test-version build/test-clock build/test-weather
+build/test-tides: tests/tides-widget.c src/tides-widget.c src/tides-widget.h src/weather-widget.h $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(LDLIBS)
+
+test: all build/test-menu build/test-version build/test-clock build/test-weather build/test-tides
 	build/test-menu
 	build/test-version
 	build/test-clock
 	build/test-weather
+	build/test-tides
 	tests/smoke.sh build/tam-dock
 
 install: all

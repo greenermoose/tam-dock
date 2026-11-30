@@ -4,7 +4,7 @@ Follows the tam-idol 1.5.0 standard.
 
 tam-dock is a native Wayland dock built with tam-atom. It provides a
 live three-group layout on top or bottom layer surfaces, per-output
-workspaces, desktop indicators, a clock, desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
+workspaces, desktop indicators, a clock, weather, tides, desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
 See ROADMAP.md for the work toward replacing the Tamlinux bar.
 
 BUILD AND USE
@@ -16,8 +16,8 @@ BUILD AND USE
   for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless with the dock widget seat proof
   to exercise real pointer and shortcut input, including clock and weather.
-  Build with tam-atom 0.4.7 and use tam-pane 0.4.8 or later for popup
-  keyboard focus. make install and make uninstall honor PREFIX
+  Build with tam-atom 0.4.11 or later, which draws the tide curve, and
+  use tam-pane 0.4.8 or later for popup keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
 
   In a development session, run build/tam-dock --position bottom.
@@ -63,6 +63,25 @@ BUILD AND USE
   TAMLINUX_WEATHER_OFFLINE=1 disables provider requests. Run
   tests/weather-preview top (or bottom) for an isolated nested preview
   with sample data, fixture helpers, and no provider requests.
+
+  Use fred.tides for sea level and the next high and low tides. Hover
+  for a briefing. Left click opens the tide panel, middle click
+  refreshes, and right click sends a tide notification. The Tides row
+  in Overflow opens the same panel. The panel draws the 24 hours from
+  six hours ago, with the current level, today's range, a range bar,
+  and today's four tides. Move the pointer over the curve, or Tab to it
+  and use Left and Right, to read the level at other times; Home
+  returns to now. The cursor snaps to now and to turning points within
+  15 minutes. Tides follow the weather location, including a detected
+  one. Location sets a beach or harbor for tides alone in
+  XDG_STATE_HOME/tamlinux/settings/tides.json, and Follow weather
+  removes it. Units switches between meters and feet. Forecasts come
+  from Open-Meteo Marine every three hours and are cached in
+  XDG_CACHE_HOME/fred.tides/tides-cache.json. A matching, private stock
+  cache under XDG_CACHE_HOME/tamlinux/tides is also read.
+  TAMLINUX_TIDES_OFFLINE=1 disables provider requests. Run
+  tests/tides-preview top (or bottom) for a nested preview with sample
+  tides and weather and no provider requests.
 
   To pin a program, include an entry such as
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use

@@ -3,6 +3,7 @@
 #include "bar-widgets.h"
 #include "clock-widget.h"
 #include "weather-widget.h"
+#include "tides-widget.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -47,6 +48,8 @@ struct dock {
 	size_t clock_count, overflow_clock_count;
 	atom_widget *weather[CONTROL_LIMIT + 1];
 	size_t weather_count, weather_index;
+	atom_widget *tides[CONTROL_LIMIT + 1];
+	size_t tides_count, tides_index;
 	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
@@ -165,7 +168,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->overflow_clock_count = 0;
-	dock->clock_index = dock->weather_index = SIZE_MAX;
+	dock->clock_index = dock->weather_index = dock->tides_index = SIZE_MAX;
 	dock->menu_search = dock->menu_back = NULL;
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
@@ -515,7 +518,7 @@ static bool register_menu(struct dock *dock)
 	 * refresh. Snapshot the current mode for the popup opened next. */
 	struct atom_output_info outputs[MAX_OUTPUTS];
 	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
-	dock->clock_index = dock->weather_index = SIZE_MAX;
+	dock->clock_index = dock->weather_index = dock->tides_index = SIZE_MAX;
 	dock->menu_output = dock->output;
 	for (size_t i = 0; i < count; i++)
 		if (outputs[i].id == dock->output.id) {
@@ -849,6 +852,32 @@ static void overflow_weather(atom_widget *button, void *data)
 	show_weather(dock);
 }
 
+static void back_from_tides(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->tides_index);
+}
+
+static void show_tides(struct dock *dock)
+{
+	atom_widget *col = replace_popup_body(dock);
+	if (col && dock->tides_index != SIZE_MAX) {
+		atom_widget *back = atom_button_add(col, "Back to Overflow");
+		atom_on(back, ATOM_CLICKED, back_from_tides, dock);
+	}
+	if (!col || !tides_panel(col))
+		close_menu();
+}
+
+static void overflow_tides(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->tides_index = GPOINTER_TO_UINT(atom_data_get(button));
+	show_tides(dock);
+}
+
 static void show_overflow(struct dock *dock, size_t focus_index)
 {
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
@@ -880,6 +909,13 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 		} else if (!strcmp(id, WEATHER_ID)) {
 			atom_widget *button = atom_button_add(rows, "Weather");
 			if (button && atom_on(button, ATOM_CLICKED, overflow_weather, dock) == 0) {
+				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
+				if (i == focus_index)
+					atom_focus(button);
+			}
+		} else if (!strcmp(id, TIDES_ID)) {
+			atom_widget *button = atom_button_add(rows, "Tides");
+			if (button && atom_on(button, ATOM_CLICKED, overflow_tides, dock) == 0) {
 				atom_data_set(button, GUINT_TO_POINTER((unsigned)i));
 				if (i == focus_index)
 					atom_focus(button);
@@ -929,6 +965,17 @@ static bool bar_press(atom_widget *hit, int x, int y,
 			weather_notify();
 		else if (open_popup(dock, dock->window, &anchor))
 			show_weather(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->tides_count; i++) {
+		if (hit != dock->tides[i])
+			continue;
+		if (button == ATOM_POINTER_MIDDLE)
+			tides_refresh();
+		else if (button == ATOM_POINTER_RIGHT)
+			tides_notify();
+		else if (open_popup(dock, dock->window, &anchor))
+			show_tides(dock);
 		return true;
 	}
 	if (button == ATOM_POINTER_MIDDLE)
@@ -987,6 +1034,15 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 			dock->weather[dock->weather_count++] = weather;
 		}
 		return weather;
+	}
+	if (!strcmp(id, TIDES_ID)) {
+		atom_widget *tides = atom_button_add(row, tides_label());
+		if (tides) {
+			atom_style(tides, "flat");
+			atom_tooltip_set(tides, tides_tooltip());
+			dock->tides[dock->tides_count++] = tides;
+		}
+		return tides;
 	}
 	if (bar_widgets_supported(id)) {
 		atom_widget *group = bar_widgets_add(row, id, dock->output.name,
@@ -1095,6 +1151,17 @@ static void weather_changed(void)
 	}
 }
 
+static void tides_changed(void)
+{
+	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+		struct dock *dock = &docks[i];
+		for (size_t j = 0; j < dock->tides_count; j++) {
+			atom_button_text_set(dock->tides[j], tides_label());
+			atom_tooltip_set(dock->tides[j], tides_tooltip());
+		}
+	}
+}
+
 static void dock_closed(atom_widget *widget, void *data)
 {
 	struct dock *dock = data;
@@ -1104,7 +1171,7 @@ static void dock_closed(atom_widget *widget, void *data)
 		atom_loop_timer_cancel(atom_main_loop(), dock->hover_timer);
 	dock->hover_timer = 0;
 	dock->revealed = false;
-	dock->clock_count = dock->weather_count = dock->control_count = 0;
+	dock->clock_count = dock->weather_count = dock->tides_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -1133,7 +1200,7 @@ static bool has_center_anchor(void)
 			return true;
 		if (strcmp(id, wanted) == 0) {
 			if (!strcmp(id, "fred.workspaces") || !strcmp(id, "fred.tamversion") ||
-			    !strcmp(id, WEATHER_ID))
+			    !strcmp(id, WEATHER_ID) || !strcmp(id, TIDES_ID))
 				return true;
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
@@ -1173,6 +1240,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 	atom_box_spacing_set(row, 8);
 	atom_visible_set(row, false);
 	size_t clock_count = dock->clock_count, weather_count = dock->weather_count;
+	size_t tides_count = dock->tides_count;
 	atom_widget *left = gap_add(row);
 	atom_data_set(left, dock);
 	if (!left)
@@ -1191,6 +1259,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 failed:
 	dock->clock_count = clock_count;
 	dock->weather_count = weather_count;
+	dock->tides_count = tides_count;
 	atom_del(row);
 	return NULL;
 }
@@ -1409,6 +1478,10 @@ static bool refresh_outputs(void *unused)
 	for (size_t i = 0; i < MAX_OUTPUTS; i++)
 		has_weather |= docks[i].window && docks[i].weather_count > 0;
 	weather_update(member(member(settings, "entries"), WEATHER_ID), has_weather);
+	bool has_tides = false;
+	for (size_t i = 0; i < MAX_OUTPUTS; i++)
+		has_tides |= docks[i].window && docks[i].tides_count > 0;
+	tides_update(member(member(settings, "entries"), TIDES_ID), has_tides);
 	return true;
 }
 
@@ -1488,6 +1561,7 @@ int main(int argc, char **argv)
 			setlocale(LC_TIME, "");
 			clock_start();
 			weather_start(weather_changed);
+			tides_start(tides_changed);
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -1503,6 +1577,7 @@ int main(int argc, char **argv)
 		menu_runtime_stop();
 		clock_stop();
 		weather_stop();
+		tides_stop();
 		atom_shutdown();
 		bar_widgets_stop();
 		version_widget_stop();
