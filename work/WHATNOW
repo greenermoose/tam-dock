@@ -17,8 +17,8 @@ NEXT
 WAITING FOR FRED
 
   Desktop trials for the weather curve and forecast, the keyboard
-  controls, and the version widget. tests/weather-preview and
-  tests/keyboard-preview run isolated trials. The calendar's bracket
+  controls, and the version widget. playpen/widgets opens them
+  together with sample data. The calendar's bracket
   and letter keys were not tried by hand in W22.
 
 WATCH OUT

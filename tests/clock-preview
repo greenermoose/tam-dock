@@ -11,7 +11,9 @@ pane=${TAM_PANE:-../tam-pane/build/tam-pane}
 plugins=${TAMLINUX_PLUGINS_DIR:-$(realpath ../tamlinux/src/desktop/plugins)}
 test -x build/tam-dock && test -x "$pane" && test -f "$plugins/fred.clock/manage-event.py"
 root=$(mktemp -d "${TMPDIR:-/tmp}/tam-dock-clock.XXXXXX")
-trap 'rm -rf "$root"' EXIT HUP INT TERM
+trap 'rm -rf "$root"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 umask 077
 clock="$root/tamlinux/clock"
 mkdir -p "$root/bin" "$root/home" "$clock" "$root/tamlinux/shell"
@@ -44,10 +46,37 @@ cat > "$clock/calendars.json" <<JSON
 JSON
 printf '%s\n' '{"version":1,"entries":{"preview.other":{"kept":true}}}' > "$root/tamlinux/shell/settings.json"
 printf '{"position":"%s","layout":{"center":["fred.clock"]}}\n' "$position" > "$root/layout.json"
+config=preview/tam-pane.lua
+if [ "${2:-}" = --widgets ]; then
+	tests/weather-fixture "$root"
+	tests/tides-fixture "$root"
+	ln -s "$PWD/tests/weather-location" "$root/bin/tam-weather-location"
+	printf '%s\n' 'tp.config{ kb_layout = "us,de" }' > "$root/init.lua"
+	cat "$config" >> "$root/init.lua"
+	config="$root/init.lua"
+	printf '{"position":"%s","centerAnchor":"fred.clock","layout":{"left":["fred.workspaces"],"center":["fred.tamversion","fred.clock","tamlinux.keyboard-layout","fred.weather","fred.tides"],"right":["fred.keyboard"]}}\n' \
+		"$position" > "$root/layout.json"
+	printf '%s\n' 'Tamlinux Playpen' 'Sample version notes for the nested session.' > "$root/version-notes"
+	export TAMLINUX_VERSION=0.7.8 TAMLINUX_VERSION_NOTES="$root/version-notes"
+	export TAMLINUX_MENU_DEFAULT="$PWD/tests/menu.jsonc" TAMLINUX_MENU_EXTENSION="$root/no-extension"
+	export TAMLINUX_WEATHER_OFFLINE=1 TAMLINUX_TIDES_OFFLINE=1
+	export PATH="$PWD/../tam-keys/build/atom:$PATH"
+fi
+# Use the same fixture for the standalone and combined calendar previews.
+cat > "$root/timezone" <<'SH'
+#!/bin/sh
+case "$1" in
+	list-timezones) printf '%s\n' America/New_York Etc/UTC ;;
+	set-timezone) printf 'Timezone [%s]\n' "$2" >> "$HOME/clock-actions.log" ;;
+	*) exit 2 ;;
+esac
+SH
+chmod +x "$root/timezone"
+export TAM_DOCK_TEST_TIMEZONE="$root/timezone"
 export HOME="$root/home" XDG_CACHE_HOME="$root" XDG_STATE_HOME="$root"
 export XDG_CONFIG_HOME="$root" XDG_DATA_HOME="$root" TAMLINUX_BIN="$root/bin"
 export TAMLINUX_PLUGINS_DIR="$plugins" TAM_DOCK_TEST_OPEN="$root/bin/open"
 export TAMLINUX_BAR_LAYOUT="$root/layout.json" PATH="$PWD/build:$PATH"
 unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAM_PANE_SOCKET TAMLINUX_CLOCK_OFFLINE
 echo "clock-preview: state in $root" >&2
-WLR_BACKENDS=wayland "$pane" -c preview/tam-pane.lua
+WLR_BACKENDS=wayland "$pane" -c "$config"

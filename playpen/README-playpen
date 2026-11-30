@@ -23,5 +23,8 @@ WHAT GOES HERE
 
 IN THIS REPOSITORY
 
-  No demos yet. Add runnable scripts or sample configs here for
-  trying tam-dock by hand.
+  widgets [top|bottom] opens the current native dock in a nested
+  tam-pane window. It uses sample calendar, weather and tide data.
+  Click the Tamlinux version, the clock, the weather or tide icon,
+  the language label, or the keyboard icon. Resize the window to
+  try Overflow. Meta+Space opens Go. Close the window to end the demo.

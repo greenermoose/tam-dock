@@ -1,0 +1,5 @@
+#!/bin/sh
+# Open all the native widget panels in one nested preview.
+set -eu
+cd "$(dirname "$0")/.."
+exec tests/clock-preview "${1:-top}" --widgets

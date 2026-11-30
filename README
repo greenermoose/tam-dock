@@ -129,6 +129,9 @@ BUILD AND USE
 
 SHORTCUT PREVIEW
 
+  Use playpen/widgets top or bottom to try the native widgets together
+  with sample data in a nested compositor.
+
   From this checkout, start a nested compositor with the bundled preview.
 
     TAMLINUX_CLOCK_OFFLINE=1 PATH="$PWD/build:$PATH" WLR_BACKENDS=wayland ../tam-pane/build/tam-pane -c preview/tam-pane.lua

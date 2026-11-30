@@ -38,3 +38,16 @@ HANDOFF
 
   Try the chart and new keyboard controls in the nested preview.
   Continue with the agents widget. The keyboard board stays in tam-keys.
+
+PLAYPEN FOLLOW-UP
+
+  Fred: "What can I in the playpen for tam-dock? Can I see all the latest
+  and greatest?"
+
+  - playpen/widgets opens the native version, calendar, weather, tides
+    and keyboard widgets together with sample data and US/German
+    layouts. The preview uses a timezone fixture so the picker can be
+    tried alongside local calendar edits.
+  - Opened a top-edge nested preview and verified the private event
+    cache and both forecast fixtures were present.
+  - make test passed after adding the preview timezone fixture.

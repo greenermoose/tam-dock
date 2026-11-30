@@ -565,12 +565,12 @@ static bool zone_valid(const char *name)
 
 static const char *timezone_command(void)
 {
-	/* Offline proofs may supply a fixture. Never invoke host mutation in
-	 * the offline preview, even when a timezone gets selected. */
-	if (!g_strcmp0(g_getenv("TAMLINUX_CLOCK_OFFLINE"), "1")) {
-		const char *fixture = g_getenv("TAM_DOCK_TEST_TIMEZONE");
-		return fixture && g_path_is_absolute(fixture) ? fixture : NULL;
-	}
+	/* Previews can exercise the picker without changing the host zone. */
+	const char *fixture = g_getenv("TAM_DOCK_TEST_TIMEZONE");
+	if (fixture && g_path_is_absolute(fixture))
+		return fixture;
+	if (clock_offline())
+		return NULL;
 	return "/usr/bin/timedatectl";
 }
 
