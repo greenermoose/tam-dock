@@ -1,0 +1,75 @@
+W22 CALENDAR PANEL
+
+Date: 2026-11-30
+AI harness: Claude Code 2.1.332
+AI model: claude-opus-5-5
+Continues: W21
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock"
+  Fred approved the plan for 0.2.8 and then tried the nested preview.
+  Fred: "The calendar should open centered under the date. See the old
+  dock for reference."
+  Fred: "I think November 2026 should be centered between the back and
+  forward arrow buttons."
+  Fred: "It opens scrolled down a bit. Why?" He chose "Fix tam-atom".
+  Fred: "The left arrow button is getting clipped."
+  Fred: "The scroll bar should leave the month alone and just scroll the
+  day portion of the window."
+  Fred: "I don't understand what to do with the life bar."
+  Fred: "But make it a modal near the Year bar. It's too far down and
+  not obvious."
+  Fred: "Typing numbers in the keypad doesn't work for the Life bar
+  modal."
+
+TRIAL
+
+  - Fred passed the nested preview (tests/clock-preview top) with
+    tam-dock 0.2.8, SHA-256
+    c26ccfb836c1138e6c063fef8e28b7fa69e72723b400e9f9267d17e00f82664d,
+    on tam-atom 0.4.12 (7aecff1). He checked placement, scrolling, the
+    week-start toggle, adding and deleting events, the life bar and
+    keypad entry. The recorder logged Join with the meeting URL, Note
+    as "add --date 2026-11-30", Journal as "--date 2026-11-30", and two
+    Agenda Copied notifications. Settings kept the other entry.
+  - Copy did not reach Fred's desktop clipboard: the nested compositor
+    has its own. wl-paste on the preview display read the Markdown.
+  - The bracket and letter keys were not tried by hand.
+
+DONE
+
+  - The calendar ports the rest of the stock Panel.qml: add and delete
+    local events through manage-event.py, Note and Journal through
+    tam-launch-journal, Join, Markdown agenda copy, the W week-start
+    toggle, the year bar and the life bar (birthYear, lifeExpectancy),
+    and the stock keys. Offline hides editing and the journal.
+  - Pure helpers (life rules, journal args, URL check, add argv,
+    Markdown, settings merge) have unit tests in tests/clock-widget.c.
+  - Differences from stock, on purpose: Copy uses the dock's own
+    clipboard, because tam_exec_finish kills the process group and
+    would kill wl-copy. Join is detached, so a deadline cannot end the
+    browser. Delete asks first and shows only for events from local.ics,
+    the file the helper edits. Option values use --name=value, so a
+    title starting with a dash is not read as an option.
+  - From the trial: the calendar opens centered under the clock (bar
+    click only); the month title is centered; only the day scrolls; the
+    content keeps 3 pixels for focus rings; the life editor is a modal
+    card under the bars; the YEAR tooltip says to click it.
+  - tam-atom 0.4.12 (its W24) fixed the opening scroll and keypad digits.
+  - make test passed, including the seat proofs on both edges.
+
+FAILED
+
+  - Scrolling the panel to the top on render did not fix the opening
+    offset; tam-atom revealed the focus after it. The cause was a layout
+    before configure, shown by temporary logging in the headless proof.
+  - The preview's recorder first wrote to XDG_STATE_HOME, which the
+    helpers' closed environment drops; it now writes under HOME.
+  - Stopping a preview deletes its folder, which lost one log before it
+    was read. Read the log before stopping.
+
+HANDOFF
+
+  Restore the weather temperature curve, then the 0.3.x widget ports.
+  clock-widget.c is 1,868 lines; split the calendar into its own file.

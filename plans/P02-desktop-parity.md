@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.2.7.
+**Status:** In progress on dev at 0.2.8.
 
 ## Goal
 
@@ -47,9 +47,13 @@ as the behavior baseline.
   window's theme padding pushed the controls below center; the bar now
   has none, and end pieces keep the 10-pixel side inset.
 
-- **0.2.8** completes the calendar panel after weather and tides,
-  including local event editing, journals, meeting links, agenda copy,
-  and life-progress controls. Check these before the P02 desktop trial.
+- **0.2.8** completes the calendar panel: local event editing through
+  the stock manage-event.py, Note and Journal for the selected day,
+  meeting links, Markdown agenda copy, the week-start toggle, and the
+  year and life bars with the stock settings keys. The month stays in
+  place and only the day scrolls. The calendar opens centered under the
+  clock. Fred passed the nested preview; tam-atom 0.4.12 fixed two
+  faults it found. See [W22](../work/W22-calendar-panel).
 
 - **0.3.0** starts the remaining widget ports for keyboard layout, agents, network, Bluetooth, audio, display, system
   info, tray, power, and the associated panels. Use native tam-keys for

@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.7 on dev. Weather uses the stock bar icons and the bar centers its controls vertically.
-- **Next** — Complete the calendar panel in 0.2.8. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.2.8 on dev. The calendar panel is complete: local events, journal, meeting links, agenda copy and the life bar.
+- **Next** — Restore the weather temperature curve, then start the 0.3.x widget ports. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -54,7 +54,7 @@ Exercise both edges, asymmetric groups, narrow and mixed-scale outputs, and outp
 | **0.2.5** | Port weather, with current conditions, hourly and daily forecasts, location controls, and keyboard access in Overflow. [Work record](work/W19-native-weather) | Desktop trial pending |
 | **0.2.6** | Port tides with the 24-hour curve, pointer and keyboard scrubbing, range bar, four tides, location and units, with keyboard access in Overflow. Preserve its widget ID, settings, and location file. Needs tam-atom 0.4.11. [Work record](work/W20-native-tides) | Done (2026-11-30). Fred passed the nested preview. [Trial record](work/W21-bar-fixes) |
 | **0.2.7** | Use the stock weather bar icons and center the bar controls vertically, from Fred's tides trial. [Work record](work/W21-bar-fixes) | Done (2026-11-30) |
-| **0.2.8** | Complete the calendar panel with local event editing, journal actions, meeting links, agenda copy, and life-progress controls. | Planned |
+| **0.2.8** | Complete the calendar panel with local event editing, journal actions, meeting links, agenda copy, and life-progress controls. Needs tam-atom 0.4.12. [Work record](work/W22-calendar-panel) | Done (2026-11-30). Fred passed the nested preview. |
 
 #### 0.3.x — Remaining widgets and panels
 

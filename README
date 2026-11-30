@@ -16,7 +16,8 @@ BUILD AND USE
   for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless with the dock widget seat proof
   to exercise real pointer and shortcut input, including clock and weather.
-  Build with tam-atom 0.4.11 or later, which draws the tide curve, and
+  Build with tam-atom 0.4.12 or later, which draws the tide curve and
+  opens popup scrollers at the top, and
   use tam-pane 0.4.8 or later for popup keyboard focus. make install and make uninstall honor PREFIX
   (default ~/.local) and DESTDIR.
 
@@ -43,14 +44,31 @@ BUILD AND USE
   milestoneVersion, a three-part version for the running series.
 
   Use fred.clock to show the clock and upcoming event countdown. Left
-  click opens the read-only calendar, right click saves the next time
-  format, and middle click opens the timezone picker. The Clock row in
-  Overflow offers all three actions. The clock reads format, formatAlt,
-  badgeMinutes, and weekStartDay in shell/settings.json. It uses the
-  stock Tamlinux calendar files and packaged fetch-events.py. Set
-  TAMLINUX_PLUGINS_DIR when the plugin payload is outside the standard
-  installation. TAMLINUX_CLOCK_OFFLINE=1 uses the available cache
-  without fetching or offering a live timezone change.
+  click opens the calendar, centered under the clock, right click saves
+  the next time format, and middle click opens the timezone picker. The
+  Clock row in Overflow offers all three actions. The clock reads
+  format, formatAlt, badgeMinutes, weekStartDay, birthYear and
+  lifeExpectancy in shell/settings.json, and the calendar writes the
+  last three back, keeping other entries.
+
+  The calendar keeps the year bar, month and day actions in place and
+  scrolls the day's events below them. Click YEAR, or double-click the
+  bar, to set a birth year for the LIFE bar; double-click LIFE to hide
+  it. W in the grid switches the week start. Add event saves a local
+  event for the selected day; Delete removes events from local.ics after
+  asking. Join opens a meeting link, Copy puts the day's agenda on the
+  clipboard as Markdown, and Note and Journal open the journal for the
+  day. Keys: [ and ] change the month, { and } the year, t goes to
+  today, w switches the week start, y copies, and n or a adds an event.
+  The calendar uses the stock Tamlinux calendar files and the packaged
+  fetch-events.py and manage-event.py. Set TAMLINUX_PLUGINS_DIR when the
+  plugin payload is outside the standard installation. Journal and
+  notification helpers come from TAMLINUX_BIN, else ~/.local/bin.
+  TAMLINUX_CLOCK_OFFLINE=1 uses the available cache without fetching
+  and hides event editing, the journal and a live timezone change. Run
+  tests/clock-preview top (or bottom) for a nested preview with a
+  private sample calendar; journal, notification and meeting-link calls
+  go to a log in its state folder, and its clipboard is the preview's.
 
   Use fred.weather for current conditions and an inward-opening forecast.
   Hover for a briefing. Left click opens hourly and daily forecasts,

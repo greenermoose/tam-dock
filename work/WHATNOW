@@ -1,30 +1,41 @@
 WHATNOW
 
-Updated: 2026-11-30, with W21
+Updated: 2026-11-30, with W22
 
 STATE
 
-  Version 0.2.7 on dev. Tides (0.2.6) draw a scrubbable 24-hour curve
-  on tam-atom 0.4.11's canvas, and Fred passed them in the nested
-  preview (W20, W21). 0.2.7 restores the stock weather bar icons and
-  centers the bar controls vertically (W21).
+  Version 0.2.8 on dev, built on tam-atom 0.4.12. The calendar panel is
+  complete: local events, Note and Journal, Join, agenda copy, week
+  start, and the year and life bars. Fred passed it in the nested
+  preview (W22). Tides (0.2.6) and the bar fixes (0.2.7) passed too
+  (W20, W21).
 
 NEXT
 
-  1. Complete the clock calendar panel in 0.2.8. See P02.
-  2. Restore the weather temperature curve with the canvas tides use,
+  1. Restore the weather temperature curve with the canvas tides use,
      before the native replacement (P02 acceptance).
+  2. Split the calendar out of src/clock-widget.c (1,868 lines) into
+     its own file, sharing the process and cache helpers through a
+     small header. No behavior change; make test must still pass.
+  3. Start 0.3.0, the keyboard layout widget. See ROADMAP.md.
 
 WAITING FOR FRED
 
   Desktop trials for the weather forecast popup (0.2.5) and the version
-  widget (0.2.2). Tides passed on the top edge; the bottom edge and a
-  live session remain optional.
+  widget (0.2.2). The calendar's bracket and letter keys were not tried
+  by hand. Weather and tides popups still open at the pointer; Fred
+  asked for centering only on the calendar so far.
 
 WATCH OUT
 
-  Build with tam-atom 0.4.11 or later and libtam 0.20.7 or later.
+  Build with tam-atom 0.4.12 or later and libtam 0.20.7 or later.
   Use tam-pane with the W64 and W65 seat fixtures for the weather and
   tides proofs. They check input, not glyphs; look at new bar icons.
   To close a preview, stop its own process. Never kill by the name
   tam-pane: Fred's session compositor has that name too.
+  The previews delete their state folder on exit. Read
+  home/clock-actions.log in tests/clock-preview's folder first.
+  A nested preview has its own clipboard; check copies with
+  WAYLAND_DISPLAY=<preview display> wl-paste.
+  Helpers run with a closed environment (closed_environment); a test
+  fixture can rely only on the variables each call passes.

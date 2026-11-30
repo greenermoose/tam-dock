@@ -1,0 +1,53 @@
+#!/bin/sh
+# Run the dock in a nested compositor with a private calendar. The real
+# fred.clock helpers edit and read private files; local feeds only, so no
+# network. Journal, notifications and meeting links go to a recorder log,
+# home/clock-actions.log under the printed state folder.
+set -eu
+cd "$(dirname "$0")/.."
+position=${1:-top}
+case "$position" in top|bottom) ;; *) exit 2 ;; esac
+pane=${TAM_PANE:-../tam-pane/build/tam-pane}
+plugins=${TAMLINUX_PLUGINS_DIR:-$(realpath ../tamlinux/src/desktop/plugins)}
+test -x build/tam-dock && test -x "$pane" && test -f "$plugins/fred.clock/manage-event.py"
+root=$(mktemp -d "${TMPDIR:-/tmp}/tam-dock-clock.XXXXXX")
+trap 'rm -rf "$root"' EXIT HUP INT TERM
+umask 077
+clock="$root/tamlinux/clock"
+mkdir -p "$root/bin" "$root/home" "$clock" "$root/tamlinux/shell"
+for name in tam-launch-journal tam-notification-send open; do
+	ln -s "$PWD/tests/clock-recorder" "$root/bin/$name"
+done
+today=$(date +%Y%m%d)
+tomorrow=$(date -d tomorrow +%Y%m%d)
+event() { # uid day start end summary location
+	printf 'BEGIN:VEVENT\r\nUID:%s\r\nDTSTAMP:%sT000000Z\r\n' "$1" "$today"
+	printf 'DTSTART:%sT%s00\r\nDTEND:%sT%s00\r\n' "$2" "$3" "$2" "$4"
+	printf 'SUMMARY:%s\r\nLOCATION:%s\r\nEND:VEVENT\r\n' "$5" "$6"
+}
+{
+	printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//tam-dock//preview//EN\r\n'
+	event local-1@preview "$today" 1500 1530 'Dentist' 'Main Street'
+	event local-2@preview "$tomorrow" 0900 1000 'Library volunteering' ''
+	printf 'END:VCALENDAR\r\n'
+} > "$clock/local.ics"
+{
+	printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//tam-dock//preview//EN\r\n'
+	event work-1@preview "$today" 1000 1030 'Team standup' 'https://meet.example.com/abc-defg-hij'
+	printf 'END:VCALENDAR\r\n'
+} > "$clock/work.ics"
+cat > "$clock/calendars.json" <<JSON
+[
+  {"account": "Local", "name": "Local Events", "path": "$clock/local.ics", "color": "#fbbc05", "enabled": true},
+  {"account": "Work", "name": "Work", "path": "$clock/work.ics", "color": "#34a853", "enabled": true}
+]
+JSON
+printf '%s\n' '{"version":1,"entries":{"preview.other":{"kept":true}}}' > "$root/tamlinux/shell/settings.json"
+printf '{"position":"%s","layout":{"center":["fred.clock"]}}\n' "$position" > "$root/layout.json"
+export HOME="$root/home" XDG_CACHE_HOME="$root" XDG_STATE_HOME="$root"
+export XDG_CONFIG_HOME="$root" XDG_DATA_HOME="$root" TAMLINUX_BIN="$root/bin"
+export TAMLINUX_PLUGINS_DIR="$plugins" TAM_DOCK_TEST_OPEN="$root/bin/open"
+export TAMLINUX_BAR_LAYOUT="$root/layout.json" PATH="$PWD/build:$PATH"
+unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAM_PANE_SOCKET TAMLINUX_CLOCK_OFFLINE
+echo "clock-preview: state in $root" >&2
+WLR_BACKENDS=wayland "$pane" -c preview/tam-pane.lua

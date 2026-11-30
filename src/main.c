@@ -709,7 +709,8 @@ static json_object *clock_entry(void);
 static void update_clock(void);
 static void refresh_settings(void);
 
-static bool cycle_clock(void)
+/* Write fred.clock settings. values is borrowed; NULL cycles the format. */
+static bool save_clock_settings(json_object *values)
 {
 	if (!settings_path)
 		return false;
@@ -730,8 +731,9 @@ static bool cycle_clock(void)
 			absent = tam_fs_mkdir_p(dir, 0700);
 		}
 		if (absent || unchanged)
-			saved = clock_save_format(settings_path, latest,
-				clock_next_format(member(entries, "fred.clock")));
+			saved = values ? clock_save_settings(settings_path, latest, values) :
+				clock_save_format(settings_path, latest,
+					clock_next_format(member(entries, "fred.clock")));
 	}
 	json_object_put(latest);
 	if (saved) {
@@ -739,6 +741,11 @@ static bool cycle_clock(void)
 		update_clock();
 	}
 	return saved;
+}
+
+static bool cycle_clock(void)
+{
+	return save_clock_settings(NULL);
 }
 
 static atom_widget *replace_popup_body(struct dock *dock)
@@ -770,12 +777,16 @@ static atom_widget *clock_action(atom_widget *col, const char *text, atom_cb cb,
 static void show_clock_page(struct dock *dock, bool timezone)
 {
 	atom_widget *col = replace_popup_body(dock);
+	/* Fill the popup, so the calendar's scroller reaches its bottom. */
+	if (col)
+		atom_expand(col, 1, 1);
 	if (col && dock->clock_index != SIZE_MAX)
 		clock_action(col, "Back to Clock", back_to_clock_actions, dock);
 	atom_widget *page = col ? atom_box_add(col, ATOM_VERTICAL) : NULL;
 	if (page)
 		atom_expand(page, 1, 1);
-	if (!page || !(timezone ? clock_timezone(page) : clock_agenda(page, clock_entry())))
+	if (!page || !(timezone ? clock_timezone(page) :
+	    clock_agenda(page, clock_entry(), save_clock_settings, close_menu)))
 		close_menu();
 }
 
@@ -939,6 +950,20 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 	}
 }
 
+/* Popups grow rightward from the anchor's left edge, so start the anchor
+ * half a popup left of the widget's center. The compositor slides it back
+ * on screen near an output edge. Coordinates are logical pixels. */
+static const struct atom_rect *centered_under(atom_widget *widget, int fallback_x)
+{
+	static struct atom_rect rect;
+	struct atom_rect area = atom_geometry(widget);
+	int per_thousand = atom_widget_px(widget, 1000);
+	int center = per_thousand > 0 && area.w > 0 ?
+		(int)(((long)area.x + area.w / 2) * 1000 / per_thousand) : fallback_x;
+	rect = (struct atom_rect){ MAX(center - MENU_WIDTH / 2, 0), 0, 1, BAR_HEIGHT };
+	return &rect;
+}
+
 static bool bar_press(atom_widget *hit, int x, int y,
 	enum atom_pointer_button button, void *data)
 {
@@ -951,7 +976,7 @@ static bool bar_press(atom_widget *hit, int x, int y,
 		if (button == ATOM_POINTER_RIGHT) {
 			if (!cycle_clock() && dock->window)
 				atom_tooltip_show(hit, "Could not save clock format");
-		} else if (open_popup(dock, dock->window, &anchor)) {
+		} else if (open_popup(dock, dock->window, centered_under(hit, x))) {
 			show_clock_page(dock, button == ATOM_POINTER_MIDDLE);
 		}
 		return true;

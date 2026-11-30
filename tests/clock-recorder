@@ -1,0 +1,8 @@
+#!/bin/sh
+# Record a calendar helper call in the preview instead of acting on it.
+# Helpers get a closed environment; HOME is the one path every one keeps.
+set -eu
+log="$HOME/clock-actions.log"
+printf '%s' "${0##*/}" >> "$log"
+for arg in "$@"; do printf ' [%s]' "$arg" >> "$log"; done
+printf '\n' >> "$log"
