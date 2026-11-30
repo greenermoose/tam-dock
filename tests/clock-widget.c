@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
 #include "clock-widget.h"
+#include "calendar-widget.h"
 
 #include <assert.h>
 #include <fcntl.h>

@@ -3,7 +3,7 @@
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
 - **Current version:** 0.2.8 on dev. The calendar panel is complete: local events, journal, meeting links, agenda copy and the life bar.
-- **Next** — Restore the weather temperature curve, then start the 0.3.x widget ports. [P02](plans/P02-desktop-parity.md)
+- **Next** — Try the weather curve and keyboard controls, then port the 0.3.1 widgets. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -62,7 +62,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.3.0** | Port the keyboard layout widget and open the keyboard board through native tam-keys. | Planned |
+| **0.3.0** | Restore the weather curve, split the calendar source, and port the keyboard layout switcher and native tam-keys launcher. [Work record](work/W23-weather-calendar-keyboard) | Development, desktop trial pending |
 | **0.3.1** | Port the agents widget and its actions. | Planned |
 | **0.3.2** | Port system info and its existing actions. | Planned |
 | **0.3.3** | Port the network widget, panel, and actions. Verify the disconnected state. | Planned |

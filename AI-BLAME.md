@@ -43,3 +43,4 @@ describes:
 | 0.2.6 Native tides with a drawn curve | Claude Code 2.1.332 | claude-opus-5-5 | [W20](work/W20-native-tides) |
 | 0.2.7 Weather icons and bar centering | Claude Code 2.1.332 | claude-opus-5-5 | [W21](work/W21-bar-fixes) |
 | 0.2.8 Calendar panel | Claude Code 2.1.332 | claude-opus-5-5 | [W22](work/W22-calendar-panel) |
+| 0.3.0 Weather curve, calendar split and keyboard controls | Codex 0.172.0 | gpt-6.2-sol | [W23](work/W23-weather-calendar-keyboard) |

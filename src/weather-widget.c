@@ -23,7 +23,14 @@ struct location {
 	bool pinned;
 };
 
+enum { FORECAST_HOURS = 48 };
+struct temperature_curve {
+	double values[FORECAST_HOURS];
+	double low, high;
+};
+
 struct panel {
+	struct temperature_curve curve;
 	bool daily, editing;
 	atom_widget *facts, *rows, *status, *map;
 	atom_widget *editor, *entry, *choices, *editor_status, *edit;
@@ -475,7 +482,7 @@ static void wrapped(atom_widget *parent, const char *text)
 static size_t hourly_rows(struct forecast_row rows[260], gint64 now)
 {
 	g_autofree char *start = local_iso(now);
-	g_autofree char *end = local_iso(now + 48 * 3600);
+	g_autofree char *end = local_iso(now + FORECAST_HOURS * 3600);
 	json_object *hourly = key(data[FORECAST], "hourly");
 	json_object *times = key(hourly, "time");
 	size_t used = 0;
@@ -499,13 +506,99 @@ static size_t hourly_rows(struct forecast_row rows[260], gint64 now)
 	return used;
 }
 
+/* Provider times are local wall-clock values. Parse them against a common
+ * UTC origin so their spacing agrees with the hourly list across midnight. */
+static gint64 forecast_hour(const char *time)
+{
+	char iso[21];
+	g_snprintf(iso, sizeof(iso), "%.16s:00Z", time);
+	g_autoptr(GDateTime) hour = g_date_time_new_from_iso8601(iso, NULL);
+	return hour ? g_date_time_to_unix(hour) : G_MININT64;
+}
+
+static struct temperature_curve hourly_curve(const struct forecast_row *rows, size_t used,
+	json_object *temperatures, gint64 now)
+{
+	struct temperature_curve curve = {.low = INFINITY, .high = -INFINITY};
+	for (size_t i = 0; i < G_N_ELEMENTS(curve.values); i++)
+		curve.values[i] = NAN;
+	g_autofree char *start = local_iso(now);
+	g_autofree char *start_time = g_strconcat(start, ":00", NULL);
+	gint64 origin = forecast_hour(start_time);
+	for (size_t i = 0; i < used; i++) {
+		if (rows[i].solar)
+			continue;
+		double value = number(at(temperatures, rows[i].index));
+		gint64 time = forecast_hour(rows[i].time);
+		if (time == G_MININT64 || origin == G_MININT64 || time < origin ||
+		    (time - origin) % 3600 || fabs(value) >= 100000 || !isfinite(value))
+			continue;
+		gint64 slot = (time - origin) / 3600;
+		if (slot < FORECAST_HOURS && !isfinite(curve.values[slot])) {
+			curve.values[slot] = value;
+			curve.low = MIN(curve.low, value);
+			curve.high = MAX(curve.high, value);
+		}
+	}
+	return curve;
+}
+
+static void draw_temperature_curve(atom_widget *canvas, struct atom_surface *surface,
+	struct atom_rect area, void *data)
+{
+	const struct temperature_curve *curve = data;
+	int inset = atom_widget_px(canvas, 6);
+	int width = area.w - 2 * inset, height = area.h - 2 * inset;
+	if (width <= 0 || height <= 0)
+		return;
+	atom_draw_rrect(surface, area, atom_widget_px(canvas, 4), atom_widget_color(canvas, "bg"));
+	atom_color color = atom_widget_color(canvas, "accent");
+	float points[FORECAST_HOURS * 2];
+	size_t run = 0;
+	for (size_t i = 0; i <= G_N_ELEMENTS(curve->values); i++) {
+		if (i == G_N_ELEMENTS(curve->values) || !isfinite(curve->values[i])) {
+			if (run > 1)
+				atom_draw_polyline(surface, points, run, atom_widget_px(canvas, 2), color);
+			for (size_t j = 0; j < run; j++)
+				atom_draw_disc(surface, points[2*j], points[2*j+1], atom_widget_px(canvas, 2), color);
+			run = 0;
+			continue;
+		}
+		double down = curve->low == curve->high ? 0.5 :
+			(curve->high - curve->values[i]) / (curve->high - curve->low);
+		points[2*run] = area.x + inset + width * (i + 0.5) / FORECAST_HOURS;
+		points[2*run+1] = area.y + inset + height * down;
+		run++;
+	}
+}
+
+static void show_hourly_curve(atom_widget *parent, const struct forecast_row *rows, size_t used,
+	json_object *temperatures, gint64 now)
+{
+	page->curve = hourly_curve(rows, used, temperatures, now);
+	if (!isfinite(page->curve.low))
+		return;
+	atom_widget *canvas = atom_canvas_add(parent, draw_temperature_curve, &page->curve);
+	if (!canvas)
+		return;
+	atom_min_size(canvas, 0, 80);
+	atom_expand(canvas, 1, 0);
+	g_autofree char *low = temperature(page->curve.low);
+	g_autofree char *high = temperature(page->curve.high);
+	g_autofree char *range = g_strdup_printf("Temperature · Low %s · High %s", low, high);
+	wrapped(parent, range);
+}
+
 static void hourly_forecast(atom_widget *parent, gint64 now)
 {
 	struct forecast_row rows[260];
 	size_t used = hourly_rows(rows, now);
 	json_object *hourly = key(data[FORECAST], "hourly");
 	atom_style(atom_label_add(parent, "Next 48 hours"), "heading");
-	if (!used) wrapped(parent, "Hourly forecast unavailable");
+	if (!used)
+		wrapped(parent, "Hourly forecast unavailable");
+	else
+		show_hourly_curve(parent, rows, used, key(hourly, "temperature_2m"), now);
 	for (size_t i = 0; i < used; i++) {
 		struct forecast_row *row = &rows[i];
 		if (row->solar) {

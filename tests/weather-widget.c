@@ -49,6 +49,19 @@ int main(void)
 	assert(hourly_rows(rows, 1767226800) == 3);
 	assert(rows[0].index == 2 && !rows[0].solar && rows[1].solar == 1 && rows[2].index == 1);
 
+	struct temperature_curve curve = hourly_curve(rows, 3,
+		key(key(data[FORECAST], "hourly"), "temperature_2m"), 1767226800);
+	assert(curve.low == 2 && curve.high == 3);
+	assert(curve.values[0] == 3 && curve.values[1] == 2 && isnan(curve.values[2]));
+	json_object *flat = json_tokener_parse("[null,null,5]");
+	assert(flat);
+	curve = hourly_curve(rows, 3, flat, 1767226800);
+	json_object_put(flat);
+	assert(curve.low == 5 && curve.high == 5);
+	assert(curve.values[0] == 5 && isnan(curve.values[1]));
+	curve = hourly_curve(rows, 3, NULL, 1767226800);
+	assert(!isfinite(curve.low));
+
 	data[REPORT] = fixture("{\"current_condition\":[{\"temp_C\":\"0\"}],"
 		"\"nearest_area\":[{\"country\":[{\"value\":\"United States\"}]}]}");
 	assert(imperial());

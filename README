@@ -4,7 +4,8 @@ Follows the tam-idol 1.5.1 standard.
 
 tam-dock is a native Wayland dock built with tam-atom. It provides a
 live three-group layout on top or bottom layer surfaces, per-output
-workspaces, desktop indicators, a clock, weather, tides, desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
+workspaces, desktop indicators, a clock, weather, tides, keyboard layouts and shortcuts,
+desktop-entry pins, and native Go, Start, Quick Launch, and Apps menus.
 See ROADMAP.md for the work toward replacing the Tamlinux bar.
 
 BUILD AND USE
@@ -70,11 +71,21 @@ BUILD AND USE
   private sample calendar; journal, notification and meeting-link calls
   go to a log in its state folder, and its clipboard is the preview's.
 
+  Use tamlinux.keyboard-layout to cycle the active tam-pane layout.
+  The control only appears with multiple layouts and shows the full name
+  on hover. xkbcli supplies the language codes when available. Use
+  fred.keyboard to open the native tam-keys shortcut explorer. Both
+  actions are available in Overflow. tests/keyboard-preview top or
+  bottom uses US and German layouts. Add us as the second argument to
+  try a single-layout seat.
+
   Use fred.weather for current conditions and an inward-opening forecast.
   Hover for a briefing. Left click opens hourly and daily forecasts,
   middle click refreshes, and right click sends a weather notification.
   The Weather row in Overflow gives keyboard access to every action.
   Settings are unit (auto, metric, or imperial) and refreshMinutes.
+  The Hourly view plots the next 48 hours of temperatures above the
+  detailed rows, with gaps where forecasts are missing.
   Location changes use tam-weather-location and its shared state file.
   Weather writes to XDG_CACHE_HOME/fred.weather/weather-cache.json. It
   can use a matching, private cache under XDG_CACHE_HOME/tamlinux/weather.

@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "bar-widgets.h"
 #include "clock-widget.h"
+#include "calendar-widget.h"
+#include "keyboard-widget.h"
 #include "weather-widget.h"
 #include "tides-widget.h"
 #include "menu-control.h"
@@ -42,6 +44,8 @@ struct dock {
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
 	atom_widget *compact_button, *only_button;
+	atom_widget *bar_anchor, *clock_anchor;
+	bool keyboard_anchor_visible;
 	const char *controls[CONTROL_LIMIT];
 	size_t control_count, anchor_index;
 	atom_widget *clocks[CONTROL_LIMIT + 1], *overflow_clocks[CONTROL_LIMIT];
@@ -889,6 +893,30 @@ static void overflow_tides(atom_widget *button, void *data)
 	show_tides(dock);
 }
 
+static void launch_keyboard_explorer(atom_widget *button, void *unused)
+{
+	(void)unused;
+	const char *argv[] = {"tam-keys", NULL};
+	if (tam_spawn_detached(argv) != 0)
+		atom_tooltip_show(button, "Could not open tam-keys");
+	else if (open_menu && atom_window(button) == open_menu->menu)
+		close_menu();
+}
+
+static atom_widget *keyboard_explorer_add(atom_widget *parent, bool overflow)
+{
+	atom_widget *button = atom_button_add(parent, overflow ? "Keyboard shortcuts" : "󰌌");
+	if (!button || atom_on(button, ATOM_CLICKED, launch_keyboard_explorer, NULL)) {
+		atom_del(button);
+		return NULL;
+	}
+	if (!overflow) {
+		atom_style(button, "flat");
+		atom_tooltip_set(button, "Keyboard shortcuts");
+	}
+	return button;
+}
+
 static void show_overflow(struct dock *dock, size_t focus_index)
 {
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
@@ -931,6 +959,14 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 				if (i == focus_index)
 					atom_focus(button);
 			}
+		} else if (!strcmp(id, KEYBOARD_LAYOUT_ID)) {
+			atom_widget *button = keyboard_layout_add(rows, true);
+			if (button && i == focus_index && keyboard_layout_visible())
+				atom_focus(button);
+		} else if (!strcmp(id, KEYBOARD_EXPLORER_ID)) {
+			atom_widget *button = keyboard_explorer_add(rows, true);
+			if (button && i == focus_index)
+				atom_focus(button);
 		} else if (!strcmp(id, "fred.tamversion")) {
 			atom_widget *button = version_widget_add(rows, show_overflow_notes, dock, false);
 			if (button) {
@@ -1040,6 +1076,10 @@ static GDesktopAppInfo *pin_info(const char *id)
 
 static atom_widget *add_control(struct dock *dock, atom_widget *row, const char *id)
 {
+	if (!strcmp(id, KEYBOARD_LAYOUT_ID))
+		return keyboard_layout_add(row, false);
+	if (!strcmp(id, KEYBOARD_EXPLORER_ID))
+		return keyboard_explorer_add(row, false);
 	if (!strcmp(id, "fred.tamversion"))
 		return version_widget_add(row, show_bar_notes, NULL, true);
 	if (strcmp(id, "fred.clock") == 0) {
@@ -1120,8 +1160,10 @@ static atom_widget *add_group(struct dock *dock, atom_widget *row, size_t group)
 			clock_index = index;
 		}
 	}
-	if (group == 1)
+	if (group == 1) {
+		dock->clock_anchor = clock;
 		dock->anchor_index = configured ? configured_index : clock_index;
+	}
 	return configured ? configured : clock;
 }
 
@@ -1239,7 +1281,8 @@ static bool has_center_anchor(void)
 			return true;
 		if (strcmp(id, wanted) == 0) {
 			if (!strcmp(id, "fred.workspaces") || !strcmp(id, "fred.tamversion") ||
-			    !strcmp(id, WEATHER_ID) || !strcmp(id, TIDES_ID))
+			    !strcmp(id, WEATHER_ID) || !strcmp(id, TIDES_ID) ||
+			    !strcmp(id, KEYBOARD_LAYOUT_ID) || !strcmp(id, KEYBOARD_EXPLORER_ID))
 				return true;
 			GDesktopAppInfo *app = pin_info(id);
 			if (app) {
@@ -1255,10 +1298,19 @@ static void prepare_bar(atom_widget *window, int width, void *data)
 {
 	(void)window;
 	struct dock *dock = data;
+	bool keyboard_anchor = dock->anchor_index != SIZE_MAX &&
+		!strcmp(dock->controls[dock->anchor_index], KEYBOARD_LAYOUT_ID);
+	bool anchor_hidden = keyboard_anchor && !keyboard_layout_visible();
+	if (keyboard_anchor && dock->keyboard_anchor_visible == anchor_hidden) {
+		dock->keyboard_anchor_visible = !anchor_hidden;
+		atom_widget *anchor = anchor_hidden ? dock->clock_anchor : dock->bar_anchor;
+		dock->centered = anchor != NULL;
+		atom_box_center_on(dock->row, anchor, dock->gap_left, dock->gap_right);
+	}
 	atom_widget *row = dock->row;
 	if (dock->control_count && !atom_box_fits(row, width, dock->centered)) {
 		row = dock->overflow_only;
-		if (dock->compact && atom_box_fits(dock->compact, width, false))
+		if (!anchor_hidden && dock->compact && atom_box_fits(dock->compact, width, false))
 			row = dock->compact;
 	}
 	if (row == dock->shown)
@@ -1353,7 +1405,7 @@ static bool add_dock(struct dock *dock)
 	edge_add(dock, dock->row);
 	add_group(dock, dock->row, 0);
 	dock->gap_left = gap_add(dock->row);
-	dock->center = NULL;
+	dock->center = dock->clock_anchor = NULL;
 	atom_widget *anchor;
 	if (has_center_anchor()) {
 		anchor = add_group(dock, dock->row, 1);
@@ -1369,6 +1421,8 @@ static bool add_dock(struct dock *dock)
 	dock->gap_right = gap_add(dock->row);
 	add_group(dock, dock->row, 2);
 	edge_add(dock, dock->row);
+	dock->bar_anchor = anchor;
+	dock->keyboard_anchor_visible = true;
 	dock->centered = anchor != NULL;
 	atom_box_center_on(dock->row, anchor, dock->gap_left, dock->gap_right);
 	dock->shown = dock->row;
@@ -1515,6 +1569,7 @@ static bool refresh_outputs(void *unused)
 	}
 	bar_widgets_update();
 	bar_widgets_refresh(false);
+	keyboard_layout_update();
 	version_widget_refresh();
 	bool has_weather = false;
 	for (size_t i = 0; i < MAX_OUTPUTS; i++)
@@ -1620,6 +1675,7 @@ int main(int argc, char **argv)
 		clock_stop();
 		weather_stop();
 		tides_stop();
+		keyboard_layout_stop();
 		atom_shutdown();
 		bar_widgets_stop();
 		version_widget_stop();

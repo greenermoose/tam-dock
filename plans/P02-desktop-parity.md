@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.2.8.
+**Status:** In progress on dev at 0.3.0.
 
 ## Goal
 
@@ -55,13 +55,14 @@ as the behavior baseline.
   clock. Fred passed the nested preview; tam-atom 0.4.12 fixed two
   faults it found. See [W22](../work/W22-calendar-panel).
 
-- **0.3.0** starts the remaining widget ports for keyboard layout, agents, network, Bluetooth, audio, display, system
-  info, tray, power, and the associated panels. Use native tam-keys for
-  the keyboard board. Preserve widget IDs, settings and helper contracts.
-  Keep per-output active and occupied workspace state using the existing
-  tam-pane adapter semantics and tag IPC for occupancy. Preserve tray
-  pins, drawer and context menus, consistent icon slots, and panels
-  opening inward from either edge. See [Omarchy](../ideas/omarchy.md).
+- **0.3.0** restores the hourly weather curve using the tides canvas,
+  moves calendar code into its own file, and adds the keyboard layout
+  switcher and native tam-keys launcher. The physical board remains a
+  tam-keys follow-up. See [W23](../work/W23-weather-calendar-keyboard).
+- The rest of **0.3.x** covers agents, network, Bluetooth, audio,
+  display, system info, tray, power, and their panels. Preserve widget
+  IDs, settings and helper contracts. Keep per-output workspace state,
+  tray pins and menus, and panels opening inward from either edge.
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress
@@ -78,7 +79,7 @@ as the behavior baseline.
   tide panel can stay open on one output while another output has
   keyboard focus.
 
-- Check the 0.3.0 widget and panel actions against the 0.7.8 stock
+- Check the 0.3.x widget and panel actions against the 0.7.8 stock
   layout and a user override. Exercise disconnected devices, tray
   actions, workspace changes across outputs, and existing bar, menu
   and panel commands. Record the development trial.

@@ -1,0 +1,40 @@
+W23 WEATHER CURVE, CALENDAR SPLIT AND KEYBOARD CONTROLS
+
+Date: 2026-11-30
+AI harness: Codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W22
+
+GUIDANCE
+
+  Fred: "For tam-dock, do the following:
+
+  1. Bring back the weather temperature curve.
+  2. Move the calendar into its own source file, since the clock file is now 1,868 lines.
+  3. Start 0.3.0, the keyboard layout widget."
+
+  Fred chose "Curve above the list (Recommended)" and
+  "Launch tam-keys now (Recommended)". Fred: "Implement the plan."
+
+DONE
+
+  - Weather draws 48 hours above the existing detail list. Missing
+    hours break the line and the range uses the configured units.
+  - Calendar actions and UI moved out of the clock. The clock keeps
+    649 lines, including shared fetching, countdown, format and zone.
+  - The layout switcher follows tam-pane events and reconciles
+    hotplug every ten seconds. The keyboard icon launches tam-keys.
+  - make test passed with both-edge headless seat proofs. Nested
+    previews confirmed compositor IPC cycling and wraparound on both
+    edges and a single-layout seat. Pointer and Overflow trials for
+    the new controls and a visual trial of the chart are pending.
+
+FAILED
+
+  The first sandboxed seat run could not bind a Wayland socket.
+  The full suite passed outside the sandbox.
+
+HANDOFF
+
+  Try the chart and new keyboard controls in the nested preview.
+  Continue with the agents widget. The keyboard board stays in tam-keys.

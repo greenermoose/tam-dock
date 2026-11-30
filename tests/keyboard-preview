@@ -1,0 +1,25 @@
+#!/bin/sh
+# Start an isolated dock with a two-layout seat and the native explorer.
+set -eu
+cd "$(dirname "$0")/.."
+position=${1:-top}
+case "$position" in top|bottom) ;; *) exit 2 ;; esac
+layouts=${2:-us,de}
+case "$layouts" in us|us,de) ;; *) exit 2 ;; esac
+pane=${TAM_PANE:-../tam-pane/build/tam-pane}
+test -x build/tam-dock && test -x "$pane"
+root=$(mktemp -d "${TMPDIR:-/tmp}/tam-dock-keyboard.XXXXXX")
+trap 'rm -rf "$root"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+umask 077
+mkdir "$root/home"
+printf 'tp.config{ kb_layout = "%s" }\n' "$layouts" > "$root/init.lua"
+cat preview/tam-pane.lua >> "$root/init.lua"
+printf '{"position":"%s","layout":{"center":["fred.clock","tamlinux.keyboard-layout"],"right":["fred.keyboard"]}}\n' \
+	"$position" > "$root/layout.json"
+export HOME="$root/home" XDG_CONFIG_HOME="$root" XDG_STATE_HOME="$root"
+export XDG_CACHE_HOME="$root" XDG_DATA_HOME="$root" TAMLINUX_CLOCK_OFFLINE=1
+export TAMLINUX_BAR_LAYOUT="$root/layout.json" PATH="$PWD/build:$PWD/../tam-keys/build/atom:$PATH"
+unset TAMLINUX_OUTPUT TAMLINUX_BAR_EXCLUSIVE TAM_PANE_SOCKET
+WLR_BACKENDS=wayland "$pane" -c "$root/init.lua"
