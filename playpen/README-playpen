@@ -1,0 +1,27 @@
+PLAYPEN
+
+This folder holds fun ways to test out and play with this repository's
+project by hand. Anyone visiting playpen/ should find things to run and
+try that show off and test the repository's capabilities, separate from
+automated tests (tests/) and developer helpers (tools/).
+
+
+WHAT GOES HERE
+
+  Interactive demos, runnable scripts, sample input files, throwaway
+  configs, and small compiled programs that let someone exercise the
+  project and see what it can do.
+
+  Where a demo is compiled, build the runnable binary into playpen/ (for
+  example via make or make playpen) and remove it in make clean. Track
+  only the source code in Git; list compiled binaries and other build
+  artifacts in .gitignore.
+
+  Nothing here is installed by make install, and make test does not rely
+  on it.
+
+
+IN THIS REPOSITORY
+
+  No demos yet. Add runnable scripts or sample configs here for
+  trying tam-dock by hand.
