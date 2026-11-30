@@ -1,6 +1,6 @@
 TAM-DOCK - THE TAMLINUX DESKTOP DOCK
 
-Follows the tam-idol 1.5.0 standard.
+Follows the tam-idol 1.5.1 standard.
 
 tam-dock is a native Wayland dock built with tam-atom. It provides a
 live three-group layout on top or bottom layer surfaces, per-output
@@ -128,6 +128,7 @@ WHERE THINGS ARE
 
   src/       Dock and native menu
   tests/     CLI and headless compositor smoke test
+  playpen/   Interactive demos and sample configs for playing with tam-dock
   arch/      Architecture
   plans/     Phases toward the native replacement
   keys/      Keybindings
