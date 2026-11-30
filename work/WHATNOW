@@ -1,8 +1,11 @@
 WHATNOW
 
-Updated: 2026-11-29, with W18
+Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
+
+  0.2.4 on dev: built and tested against libtam 0.20.7, which is
+  now the floor (libtam work/W36).
 
   Version 0.2.3 on dev adds the clock countdown, format cycling, timezone
   picker and read-only agenda. See W18 for the seat and desktop trials.

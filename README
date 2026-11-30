@@ -12,7 +12,7 @@ BUILD AND USE
   Build with make and test with make test. The C17 build links libtam,
   tam-atom, json-c and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
   installed dependencies, or the sibling checkouts. The tests use a
-  built sibling tam-pane when available. Use libtam 0.18.1 or later
+  built sibling tam-pane when available. Use libtam 0.20.7 or later
   for asynchronous menu helpers. Build tam-pane
   build/tests/test_input_headless with the dock widget seat proof
   to exercise real pointer and shortcut input, including the clock.

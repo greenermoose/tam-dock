@@ -2,7 +2,7 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.2.3 on dev. The native clock includes a read-only agenda.
+- **Current version:** 0.2.4 on dev. The native clock includes a read-only agenda.
 - **Next** — Port weather in 0.2.4. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
