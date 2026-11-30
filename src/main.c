@@ -1176,6 +1176,20 @@ static void dock_closed(atom_widget *widget, void *data)
 	atom_del(widget);
 }
 
+/* The bar window has no padding, so its rows fill the bar's height and
+ * the controls center vertically. A small end piece keeps the old inset
+ * from the screen edges; with the row spacing it makes 10 pixels. */
+static atom_widget *edge_add(struct dock *dock, atom_widget *row)
+{
+	atom_widget *edge = atom_box_add(row, ATOM_HORIZONTAL);
+	if (edge) {
+		atom_box_padding_set(edge, 0);
+		atom_min_size(edge, 2, 0);
+		atom_data_set(edge, dock);
+	}
+	return edge;
+}
+
 static atom_widget *gap_add(atom_widget *row)
 {
 	atom_widget *gap = atom_box_add(row, ATOM_HORIZONTAL);
@@ -1241,7 +1255,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 	atom_visible_set(row, false);
 	size_t clock_count = dock->clock_count, weather_count = dock->weather_count;
 	size_t tides_count = dock->tides_count;
-	atom_widget *left = gap_add(row);
+	atom_widget *left = edge_add(dock, row) ? gap_add(row) : NULL;
 	atom_data_set(left, dock);
 	if (!left)
 		goto failed;
@@ -1254,7 +1268,7 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 		atom_box_center_on(row, anchor, left, right);
 	}
 	*button = atom_button_add(row, "Overflow");
-	if (*button)
+	if (*button && edge_add(dock, row))
 		return row;
 failed:
 	dock->clock_count = clock_count;
@@ -1299,6 +1313,7 @@ static bool add_dock(struct dock *dock)
 	if (!dock->window)
 		return false;
 	atom_layer_exclusive_zone_set(dock->window, exclusive ? BAR_HEIGHT : 0);
+	atom_style(dock->window, "dock-bar");
 	atom_on(dock->window, ATOM_CLOSE, dock_closed, dock);
 	atom_win_button_press_set(dock->window, bar_press, dock);
 	atom_win_hover_set(dock->window, bar_hover, dock);
@@ -1310,6 +1325,7 @@ static bool add_dock(struct dock *dock)
 		return false;
 	}
 	atom_box_spacing_set(dock->row, 8);
+	edge_add(dock, dock->row);
 	add_group(dock, dock->row, 0);
 	dock->gap_left = gap_add(dock->row);
 	dock->center = NULL;
@@ -1327,6 +1343,7 @@ static bool add_dock(struct dock *dock)
 	}
 	dock->gap_right = gap_add(dock->row);
 	add_group(dock, dock->row, 2);
+	edge_add(dock, dock->row);
 	dock->centered = anchor != NULL;
 	atom_box_center_on(dock->row, anchor, dock->gap_left, dock->gap_right);
 	dock->shown = dock->row;
@@ -1547,14 +1564,14 @@ int main(int argc, char **argv)
 	if (atom_init() == 0) {
 		atom_outputs(NULL, 0);
 		if (!*atom_error() && (!control || dock_menu_listen(open_shortcut_menu, open_prompt_menu, close_menu))) {
-			if (control) {
-				struct atom_theme theme = *atom_theme_get();
+			struct atom_theme theme = *atom_theme_get();
+			atom_theme_load_string(&theme, "[style]\nwindow.dock-bar.padding = 0\n");
+			if (control)
 				atom_theme_load_string(&theme, "[style]\n"
 					"window.dock-menu-overlay.bg = #00000000\n"
 					"window.dock-menu-overlay.padding = 34\n"
 					"box.dock-prompt-layout.bg = #00000000\n");
-				atom_theme_set(&theme);
-			}
+			atom_theme_set(&theme);
 			menu_runtime_start(menu_results_changed);
 			bar_widgets_start();
 			version_widget_start();

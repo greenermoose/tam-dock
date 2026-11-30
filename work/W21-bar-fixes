@@ -1,0 +1,58 @@
+W21 TIDES TRIAL, WEATHER ICONS AND BAR CENTERING
+
+Date: 2026-11-30
+AI harness: Claude Code 2.1.332
+AI model: claude-opus-5-5
+Continues: W20
+
+GUIDANCE
+
+  Fred: "Let me try it." The agent started tests/tides-preview top.
+  Fred: "I see a nice icon for tides, but not for weather."
+  Fred: "Tides works. Close the preview. Make the fix. Then show me
+  again."
+  Fred: "The icons and text look good, but the placement in the bar
+  seems a little off. They are not centered vertically, but have
+  padding or margin above and none below."
+  Fred: "Yes, bar looks centered now."
+
+TRIAL
+
+  - Fred passed tides in the nested preview on the top edge, with
+    tam-dock 0.2.6, SHA-256
+    86d8fc5991396adf39bb6321fb621edff80979059e5e8c07701531def2a44abc.
+  - Fred confirmed the weather icon and the vertical centering in the
+    nested preview on the top edge, with tam-dock 0.2.7, SHA-256
+    a37e43f3393bc2ba4c374c6525c470ecd9e122e5d38f97e2705024c0e1d76efd.
+  - The weather forecast popup was not part of this trial; weather 0.2.5
+    still awaits its own desktop trial.
+
+DONE
+
+  - Weather drew a missing-glyph box in the bar. 0.2.5 had replaced
+    the stock widget's Nerd Font weather glyphs with Unicode symbols
+    such as U+2601, which none of tam-atom's fonts (sans, TamlinuxIcons,
+    JetBrains Mono Nerd Font) contain. 0.2.7 ports the stock table
+    (iconForCode and iconForOpenMeteoCode in fred.weather Model.js) with
+    its day and night variants. The weather test checks the known
+    glyphs and that every code maps into the Private Use Area.
+  - The bar window inherited the theme's 10-pixel window padding, so the
+    controls, about 32 pixels tall, started 10 pixels down a 34-pixel bar
+    and were clipped below. The bar window now uses a dock-bar style with
+    no padding, and an end piece at each row end keeps the 10-pixel side
+    inset with the row spacing. Clicks on the end pieces still open the
+    menu, as the padding did.
+  - make test passed, including the seat proofs on both edges.
+
+FAILED
+
+  - The headless proofs check that weather is clickable, not what it
+    draws, so they missed the missing glyph.
+  - An attempt to close the preview with pkill matched the agent's own
+    shell. A later attempt to kill every process named tam-pane was
+    blocked; it would also have hit Fred's session compositor. The
+    preview is now stopped through its own background task.
+
+HANDOFF
+
+  Complete the calendar panel in 0.2.8.

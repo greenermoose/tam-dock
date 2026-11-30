@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.2.6.
+**Status:** In progress on dev at 0.2.7.
 
 ## Goal
 
@@ -37,10 +37,17 @@ as the behavior baseline.
 - **0.2.6** ports tides with the shared location settings and draws the
   24-hour curve with tam-atom 0.4.11's canvas. The pointer and the Left,
   Right and Home keys scrub it. Both bar edges and Overflow use the
-  native panel. The seat checks passed on both edges; the desktop trial
-  is pending. See [W20](../work/W20-native-tides).
+  native panel. The seat checks passed on both edges, and Fred passed
+  the nested preview. See [W20](../work/W20-native-tides) and
+  [W21](../work/W21-bar-fixes).
 
-- **0.2.7** completes the calendar panel after weather and tides,
+- **0.2.7** fixes two things Fred saw in that preview. Weather showed a
+  missing-glyph box because 0.2.5 used Unicode weather symbols that no
+  tam-atom font has; it now uses the stock Nerd Font icons. The bar
+  window's theme padding pushed the controls below center; the bar now
+  has none, and end pieces keep the 10-pixel side inset.
+
+- **0.2.8** completes the calendar panel after weather and tides,
   including local event editing, journals, meeting links, agenda copy,
   and life-progress controls. Check these before the P02 desktop trial.
 

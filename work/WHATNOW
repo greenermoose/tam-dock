@@ -1,28 +1,30 @@
 WHATNOW
 
-Updated: 2026-11-30, with W20
+Updated: 2026-11-30, with W21
 
 STATE
 
-  Version 0.2.6 on dev adds native tides with a drawn, scrubbable
-  24-hour curve, built on tam-atom 0.4.11's canvas. See W20 for the
-  verification and differences from the stock widget.
+  Version 0.2.7 on dev. Tides (0.2.6) draw a scrubbable 24-hour curve
+  on tam-atom 0.4.11's canvas, and Fred passed them in the nested
+  preview (W20, W21). 0.2.7 restores the stock weather bar icons and
+  centers the bar controls vertically (W21).
 
 NEXT
 
-  1. Complete the clock calendar panel in 0.2.7. See P02.
+  1. Complete the clock calendar panel in 0.2.8. See P02.
   2. Restore the weather temperature curve with the canvas tides use,
      before the native replacement (P02 acceptance).
 
 WAITING FOR FRED
 
-  Desktop trials for tides 0.2.6, weather 0.2.5 and the version widget
-  0.2.2. For tides, run tests/tides-preview top and bottom: hover,
-  scrub with the pointer and with Tab, Left, Right and Home, edit the
-  location, and switch units.
+  Desktop trials for the weather forecast popup (0.2.5) and the version
+  widget (0.2.2). Tides passed on the top edge; the bottom edge and a
+  live session remain optional.
 
 WATCH OUT
 
   Build with tam-atom 0.4.11 or later and libtam 0.20.7 or later.
   Use tam-pane with the W64 and W65 seat fixtures for the weather and
-  tides proofs.
+  tides proofs. They check input, not glyphs; look at new bar icons.
+  To close a preview, stop its own process. Never kill by the name
+  tam-pane: Fred's session compositor has that name too.

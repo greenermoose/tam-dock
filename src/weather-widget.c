@@ -279,22 +279,63 @@ static bool imperial(void)
 
 struct condition { const char *description, *day, *night; };
 
+/* The stock widget's bar glyphs, by wttr.in code (fred.weather Model.js
+ * iconForCode). They are Nerd Font weather and Font Awesome icons, which
+ * tam-atom's Nerd Font fallback covers; plain Unicode weather symbols such
+ * as U+2601 are in none of its fonts. */
+static const char *stock_icon(int code, bool night)
+{
+	switch (code) {
+	case 113: return night ? "" : "";
+	case 116: return night ? "" : "";
+	case 119: case 122: return "";
+	case 143: case 248: case 260: return night ? "" : "";
+	case 176: case 263: case 353: return night ? "" : "";
+	case 179: case 227: case 230: case 323: case 326: case 368: return night ? "" : "";
+	case 182: case 185: case 281: case 284: case 311: case 314:
+	case 317: case 320: case 350: case 362: case 365: case 374: case 377: return "";
+	case 200: case 386: case 389: case 392: case 395: return "";
+	case 266: case 293: case 296: case 299: case 302: case 305: case 308: case 356: case 359: return "";
+	case 329: case 332: case 335: case 338: case 371: return "";
+	default: return "";
+	}
+}
+
+/* Open-Meteo WMO codes as the stock widget maps them (iconForOpenMeteoCode). */
+static int wttr_code(int code)
+{
+	switch (code) {
+	case 0: return 113;
+	case 1: case 2: return 116;
+	case 3: return 119;
+	case 45: case 48: return 143;
+	case 51: case 53: case 55: case 56: case 57: case 61: return 266;
+	case 63: case 65: case 66: case 67: case 80: case 81: case 82: return 308;
+	case 71: case 73: case 75: case 77: case 85: case 86: return 338;
+	case 95: case 96: case 99: return 389;
+	default: return 119;
+	}
+}
+
 static struct condition condition(double code, bool meteo)
 {
+	int wttr = !isfinite(code) || code < 0 || code > 1000 ? 113 :
+		meteo ? wttr_code((int)code) : (int)code;
+	const char *day = stock_icon(wttr, false), *night = stock_icon(wttr, true);
 	if ((meteo && code == 0) || (!meteo && code == 113))
-		return (struct condition){"Clear", "☀", "☾"};
+		return (struct condition){"Clear", day, night};
 	if ((meteo && code > 0 && code <= 3) || (!meteo && code >= 116 && code <= 122))
-		return (struct condition){"Cloudy", "☁", "☁"};
+		return (struct condition){"Cloudy", day, night};
 	if ((meteo && (code == 45 || code == 48)) || (!meteo && (code == 143 || code == 248 || code == 260)))
-		return (struct condition){"Fog", "≋", "≋"};
+		return (struct condition){"Fog", day, night};
 	if ((meteo && code >= 95) || (!meteo && (code == 200 || code >= 386)))
-		return (struct condition){"Thunderstorms", "ϟ", "ϟ"};
+		return (struct condition){"Thunderstorms", day, night};
 	if ((meteo && ((code >= 71 && code <= 77) || code == 85 || code == 86)) ||
 	    (!meteo && ((code >= 320 && code <= 338) || code == 179 || code == 227 || code == 230)))
-		return (struct condition){"Snow", "❄", "❄"};
+		return (struct condition){"Snow", day, night};
 	if (isfinite(code) && code >= 0)
-		return (struct condition){"Rain", "☂", "☂"};
-	return (struct condition){"Weather", "☀", "☀"};
+		return (struct condition){"Rain", day, night};
+	return (struct condition){"Weather", day, night};
 }
 
 static char *measure(double value, const char *suffix)
@@ -997,7 +1038,7 @@ bool weather_area(const char **name, const char **region, double *lat, double *l
 	return true;
 }
 
-const char *weather_label(void) { return label ? label : "☀"; }
+const char *weather_label(void) { return label ? label : "\uf185"; }
 const char *weather_tooltip(void) { return tooltip ? tooltip : "Weather"; }
 
 void weather_update(json_object *settings, bool active)

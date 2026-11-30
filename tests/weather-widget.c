@@ -25,6 +25,20 @@ int main(void)
 	g_autofree char *coords = coordinate_text(0.0, -72.5);
 	assert(!strcmp(coords, "0,-72.5"));
 
+	/* Bar glyphs are the stock Nerd Font icons, never plain Unicode
+	 * symbols that tam-atom's fonts lack. */
+	assert(!strcmp(condition(3, true).day, "") && !strcmp(condition(119, false).day, ""));
+	assert(!strcmp(condition(0, true).day, "") && !strcmp(condition(0, true).night, ""));
+	assert(!strcmp(condition(2, true).night, "") && !strcmp(condition(95, true).day, ""));
+	assert(!strcmp(condition(317, false).day, "") && !strcmp(condition(NAN, true).day, ""));
+	for (int code = -1; code <= 400; code++)
+		for (int meteo = 0; meteo < 2; meteo++) {
+			struct condition c = condition(code, meteo);
+			gunichar glyphs[] = {g_utf8_get_char(c.day), g_utf8_get_char(c.night)};
+			for (size_t i = 0; i < G_N_ELEMENTS(glyphs); i++)
+				assert(glyphs[i] >= 0xe000 && glyphs[i] <= 0xf8ff);
+		}
+
 	data[FORECAST] = fixture("{\"utc_offset_seconds\":3600,"
 		"\"hourly\":{\"time\":[\"2026-01-01T00:00\",\"2026-01-01T02:00\","
 		"\"2026-01-01T01:00\",\"2026-01-03T01:00\"],"
