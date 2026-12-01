@@ -1987,6 +1987,9 @@ static bool render_agenda(struct agenda *agenda)
 	atom_box_padding_set(col, 3);
 	atom_widget *mid = section(fixed, agenda, true);
 
+	json_object *events = clock_cached_events();
+	atom_widget *grid_canvas = calendar_grid(mid, agenda, events);
+
 	atom_widget *nav = atom_box_add(mid, ATOM_HORIZONTAL);
 	atom_box_spacing_set(nav, 4);
 	atom_widget *previous = button_add(nav, "‹", move_month, agenda);
@@ -2009,17 +2012,14 @@ static bool render_agenda(struct agenda *agenda)
 	atom_expand(nav_r, 1, 0);
 	atom_widget *next = button_add(nav, "›", move_month, agenda);
 	atom_data_set(next, GINT_TO_POINTER(1));
+	if (!agenda->focus_day && !editing)
+		atom_focus(agenda->focus_nav < 0 ? previous : agenda->focus_nav > 0 ? next : grid_canvas);
+	agenda->focus_day = false;
 
 	if (agenda->picker == PICK_MONTH)
 		render_month_picker(mid, agenda);
 	else if (agenda->picker == PICK_YEAR)
 		render_year_picker(mid, agenda);
-
-	json_object *events = clock_cached_events();
-	atom_widget *grid_canvas = calendar_grid(mid, agenda, events);
-	if (!agenda->focus_day && !editing)
-		atom_focus(agenda->focus_nav < 0 ? previous : agenda->focus_nav > 0 ? next : grid_canvas);
-	agenda->focus_day = false;
 
 	atom_separator_add(mid);
 	g_autofree char *date_base = clock_format(agenda->day, "dddd, MMMM d");
