@@ -35,6 +35,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1239,7 +1240,10 @@ static void tray_ui_menu(void *data, size_t index)
 static void launch_keyboard_explorer(atom_widget *button, void *unused)
 {
 	(void)unused;
-	const char *argv[] = {"tam-keys", NULL};
+	const char *uwsm_argv[] = {"/usr/bin/uwsm-app", "--", "tam-keys", NULL};
+	const char *direct_argv[] = {"tam-keys", NULL};
+	const char *const *argv = access("/usr/bin/uwsm-app", X_OK) == 0 ?
+		uwsm_argv : direct_argv;
 	if (tam_spawn_detached(argv) != 0)
 		atom_tooltip_show(button, "Could not open tam-keys");
 	else if (open_menu && atom_window(button) == open_menu->menu)
@@ -2924,6 +2928,76 @@ static bool handle_shell_cmd(const char *focused, int argc,
 	return false;
 }
 
+static int exit_signal_pipe[2] = { -1, -1 };
+
+static void on_exit_signal_trap(int signo)
+{
+	(void)signo;
+	int saved = errno;
+	char byte = 1;
+	if (exit_signal_pipe[1] >= 0) {
+		ssize_t ignored = write(exit_signal_pipe[1], &byte, 1);
+		(void)ignored;
+	}
+	errno = saved;
+}
+
+static void on_exit_signal_fd(int fd, unsigned events, void *data)
+{
+	(void)events;
+	(void)data;
+	char buf[32];
+	while (read(fd, buf, sizeof(buf)) > 0)
+		;
+	atom_quit(0);
+}
+
+static void install_exit_signals(void)
+{
+	if (pipe(exit_signal_pipe) != 0) {
+		exit_signal_pipe[0] = exit_signal_pipe[1] = -1;
+		return;
+	}
+	for (int i = 0; i < 2; i++) {
+		int flags = fcntl(exit_signal_pipe[i], F_GETFL);
+		if (flags >= 0)
+			fcntl(exit_signal_pipe[i], F_SETFL, flags | O_NONBLOCK);
+		fcntl(exit_signal_pipe[i], F_SETFD, FD_CLOEXEC);
+	}
+	if (atom_loop_watch(atom_main_loop(), exit_signal_pipe[0], ATOM_FD_READ,
+	    on_exit_signal_fd, NULL) != 0) {
+		close(exit_signal_pipe[0]);
+		close(exit_signal_pipe[1]);
+		exit_signal_pipe[0] = exit_signal_pipe[1] = -1;
+		return;
+	}
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_exit_signal_trap;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGTERM, &sa, NULL);
+	sigaction(SIGINT, &sa, NULL);
+}
+
+static void cleanup_exit_signals(void)
+{
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = SIG_DFL;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGTERM, &sa, NULL);
+	sigaction(SIGINT, &sa, NULL);
+	if (exit_signal_pipe[0] >= 0) {
+		atom_loop_unwatch(atom_main_loop(), exit_signal_pipe[0]);
+		close(exit_signal_pipe[0]);
+		exit_signal_pipe[0] = -1;
+	}
+	if (exit_signal_pipe[1] >= 0) {
+		close(exit_signal_pipe[1]);
+		exit_signal_pipe[1] = -1;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1 && strcmp(argv[1], "menu") == 0) {
@@ -3023,9 +3097,11 @@ int main(int argc, char **argv)
 		power_start(power_changed);
 		disk_speedtest_start();
 			atom_keep_running_set(true);
+			install_exit_signals();
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
 			status = atom_run();
+			cleanup_exit_signals();
 		} else {
 			if (*atom_error())
 				fprintf(stderr, "tam-dock: cannot connect to Wayland: %s\n", atom_error());
