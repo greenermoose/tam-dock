@@ -1363,15 +1363,18 @@ static void populate_panel_data(gint64 now_sec)
 
 static const char *forecast_status(gint64 now)
 {
+	/* With pinned coordinates Open-Meteo supplies current, hourly and daily
+	 * weather; do not warn when wttr.in times out or rate-limits. */
+	int first = place.pinned ? FORECAST : REPORT;
 	bool stale = false;
-	for (int i = REPORT; i <= FORECAST; i++)
+	for (int i = first; i <= FORECAST; i++)
 		stale |= timestamps[i] && now / 1000 - timestamps[i] > refresh_minutes * 120000LL;
-	if (failed[REPORT] || failed[FORECAST])
+	if ((!place.pinned && failed[REPORT]) || failed[FORECAST])
 		return data[REPORT] || data[FORECAST] ? "Update failed · Showing available data" : "Weather update failed";
 	if (stale)
 		return offline ? "Offline · Forecast may be outdated" : "Forecast may be outdated";
 	if (offline) return "Offline forecast";
-	return jobs[REPORT] || jobs[FORECAST] ? "Updating weather…" : "";
+	return (!place.pinned && jobs[REPORT]) || jobs[FORECAST] ? "Updating weather…" : "";
 }
 
 static void render_panel(void)
