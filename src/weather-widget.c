@@ -920,6 +920,8 @@ static void draw_hourly_strip(atom_widget *canvas, struct atom_surface *s,
 	}
 }
 
+static void run_wx_pending(void *unused);
+
 static bool input_hourly_strip(atom_widget *canvas, const struct atom_canvas_input *in, void *data)
 {
 	(void)data;
@@ -972,6 +974,11 @@ static bool input_hourly_strip(atom_widget *canvas, const struct atom_canvas_inp
 		return false;
 	}
 	if (in->type == ATOM_CANVAS_KEY) {
+		if (in->key == ATOM_KEY_ENTER && page->pending == WX_PEND_NONE) {
+			page->pending = WX_PEND_LOC;
+			atom_loop_defer(atom_main_loop(), run_wx_pending, NULL);
+			return true;
+		}
 		double step = atom_widget_px(canvas, 74) * 3;
 		if (in->key == ATOM_KEY_LEFT || in->key == ATOM_KEY_RIGHT) {
 			double next = page->scroll_x + (in->key == ATOM_KEY_RIGHT ? step : -step);

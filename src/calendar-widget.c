@@ -1242,6 +1242,11 @@ static bool input_cal_grid(atom_widget *canvas, const struct atom_canvas_input *
 		return false;
 	}
 	if (in->type == ATOM_CANVAS_KEY && agenda->pending == PENDING_NONE) {
+		if (in->key == ATOM_KEY_ENTER) {
+			agenda->pending = PENDING_TODAY;
+			atom_loop_defer(atom_main_loop(), run_pending, NULL);
+			return true;
+		}
 		int delta = 0;
 		if (in->key == ATOM_KEY_LEFT)
 			delta = -1;
