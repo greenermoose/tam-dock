@@ -75,7 +75,7 @@ struct kb_panel_view {
 	atom_widget *canvas;
 	atom_widget *status_label;
 	atom_widget *search_entry;
-	atom_widget *capture_btn;
+	atom_widget *capture_toggle;
 	atom_widget *capture_hint;
 	atom_widget *results_host;
 	atom_widget *results_box;
@@ -88,6 +88,7 @@ struct kb_panel_view {
 	bool num_on;
 	bool capture_on;
 	bool orphans_open;
+	bool held[512];
 	int hover_idx;
 	int selected_idx;
 	int pressed_code;
@@ -766,9 +767,17 @@ static void draw_board(atom_widget *canvas, struct atom_surface *s,
 		bool led_lit = c->is_led &&
 			((!strcmp(c->led, "capslock") && open_panel->caps_on) ||
 			 (!strcmp(c->led, "numlock") && open_panel->num_on));
+		bool is_held = false;
+		if (!c->is_led && !c->is_dead) {
+			if (c->code >= 0 && c->code < 512 && open_panel->held[c->code])
+				is_held = true;
+			for (int k = 0; k < c->extra_count && !is_held; k++)
+				if (c->extra_codes[k] >= 0 && c->extra_codes[k] < 512 &&
+				    open_panel->held[c->extra_codes[k]])
+					is_held = true;
+		}
 		bool down = !c->is_led && !c->is_dead &&
-			((open_panel->pressed_code >= 0 && cell_has_code(c, open_panel->pressed_code)) ||
-			 (int)i == open_panel->selected_idx);
+			(is_held || (int)i == open_panel->selected_idx);
 		bool hovered = (int)i == open_panel->hover_idx && !c->is_led;
 		bool marked = cell_is_marked(c, open_panel->query);
 		bool bound = cell_is_bound(c);
@@ -793,14 +802,17 @@ static void draw_board(atom_widget *canvas, struct atom_surface *s,
 		atom_draw_rrect_border(s, r, cr, (marked || down) ? b2 : b1, border);
 
 		atom_color tc = (down || led_lit) ? bg : (c->is_dead ? with_alpha(fg, 100) : fg);
-		struct atom_font *f = (strlen(c->label) > 4 && f_small) ? f_small : f_main;
-		if (f && c->label[0]) {
+		if (f_main && c->label[0]) {
 			int pad = atom_widget_px(canvas, 3);
 			int avail = cw - 2 * pad;
-			int tw = atom_text_width(f, c->label, strlen(c->label));
+			size_t llen = strlen(c->label);
+			struct atom_font *f = f_main;
+			if (f_small && atom_text_width(f_main, c->label, llen) > avail)
+				f = f_small;
+			int tw = atom_text_width(f, c->label, llen);
 			int tx = cx + pad + (tw < avail ? (avail - tw) / 2 : 0);
 			int ty = cy + (ch - f->line_h) / 2 + f->ascent;
-			atom_text_draw_fit(s, f, tx, ty, c->label, strlen(c->label), avail, tc);
+			atom_text_draw_fit(s, f, tx, ty, c->label, llen, avail, tc);
 		}
 		if (c->is_dead && !c->is_led && f_small) {
 			const char *mark = "\xe2\x97\x8b"; /* ○ */
@@ -987,22 +999,95 @@ static void search_changed(atom_widget *entry, void *unused)
 		atom_canvas_redraw(open_panel->canvas);
 }
 
-static void toggle_capture(atom_widget *button, void *unused)
+static void set_capture_mode(bool on)
 {
-	(void)button;
-	(void)unused;
 	if (!open_panel)
 		return;
-	open_panel->capture_on = !open_panel->capture_on;
+	open_panel->capture_on = on;
 	if (open_panel->win)
 		atom_win_inhibit_shortcuts(open_panel->win, open_panel->capture_on);
-	atom_button_text_set(open_panel->capture_btn,
-		open_panel->capture_on ? "Capture mode: On" : "Capture mode: Off");
-	atom_style(open_panel->capture_btn, open_panel->capture_on ? "accent" : "flat");
+	if (open_panel->capture_toggle)
+		atom_canvas_redraw(open_panel->capture_toggle);
 	if (open_panel->capture_hint)
 		atom_label_text_set(open_panel->capture_hint, open_panel->capture_on
-			? "On. Bound combinations arrive at this panel instead of running."
-			: "Off. Bound combinations such as Meta+K still run their command. Switch on to inspect them.");
+			? "On. Bound combinations arrive at this panel instead of running. Switch off or press Esc to exit."
+			: "Off. Bound combinations such as Meta+K still run their command and never reach this panel. Switch on to inspect them.");
+}
+
+static void draw_capture_switch(atom_widget *canvas, struct atom_surface *s,
+	struct atom_rect area, void *data)
+{
+	(void)data;
+	bool on = open_panel && open_panel->capture_on;
+	atom_color bg = atom_widget_color(canvas, "bg");
+	atom_color fg = atom_widget_color(canvas, "fg");
+	atom_color accent = atom_widget_color(canvas, "accent");
+	atom_draw_fill(s, area, bg);
+
+	int sw = atom_widget_px(canvas, 44);
+	int sh = atom_widget_px(canvas, 24);
+	int x = area.x + (area.w - sw) / 2;
+	int y = area.y + (area.h - sh) / 2;
+	struct atom_rect pill = { x, y, sw, sh };
+	int rad = sh / 2;
+	int bw = atom_widget_px(canvas, 1);
+	if (bw < 1) bw = 1;
+	atom_draw_rrect(s, pill, rad, on ? accent : with_alpha(fg, 36));
+	atom_draw_rrect_border(s, pill, rad, bw, on ? accent : with_alpha(fg, 90));
+
+	int pad = atom_widget_px(canvas, 3);
+	int knob = sh - 2 * pad;
+	int kx = on ? (x + sw - pad - knob) : (x + pad);
+	struct atom_rect kr = { kx, y + pad, knob, knob };
+	atom_draw_rrect(s, kr, knob / 2, on ? bg : fg);
+}
+
+static bool capture_switch_input(atom_widget *canvas,
+	const struct atom_canvas_input *in, void *data)
+{
+	(void)canvas;
+	(void)data;
+	if (in->type == ATOM_CANVAS_PRESS && open_panel) {
+		set_capture_mode(!open_panel->capture_on);
+		return true;
+	}
+	return false;
+}
+
+static bool kb_key_filter(atom_widget *win, uint32_t code, unsigned mods,
+	const char *keysym, bool pressed, void *data)
+{
+	(void)win;
+	(void)mods;
+	(void)keysym;
+	(void)data;
+	if (!open_panel)
+		return false;
+	if (code < 512)
+		open_panel->held[code] = pressed;
+	if (pressed) {
+		if (code == ATOM_KEY_ESC && !open_panel->capture_on)
+			return false;
+		/* Find matching cell on board to inspect its bindings */
+		for (size_t i = 0; i < cur_board.cell_count; i++) {
+			if (cell_has_code(&cur_board.cells[i], (int)code)) {
+				open_panel->selected_idx = (int)i;
+				break;
+			}
+		}
+		open_panel->pressed_code = (int)code;
+		update_results();
+	}
+	if (open_panel->canvas)
+		atom_canvas_redraw(open_panel->canvas);
+	if (open_panel->capture_on) {
+		if (pressed && code == ATOM_KEY_ESC && mods == 0) {
+			set_capture_mode(false);
+			return true;
+		}
+		return true;
+	}
+	return false;
 }
 
 static void toggle_orphans(atom_widget *button, void *unused)
@@ -1037,8 +1122,11 @@ static void panel_destroyed(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct kb_panel_view *view = data;
-	if (view->capture_on && view->win)
-		atom_win_inhibit_shortcuts(view->win, false);
+	if (view->win) {
+		atom_win_key_filter_set(view->win, NULL, NULL);
+		if (view->capture_on)
+			atom_win_inhibit_shortcuts(view->win, false);
+	}
 	if (view->led_timer)
 		atom_loop_timer_cancel(atom_main_loop(), view->led_timer);
 	if (open_panel == view)
@@ -1156,20 +1244,28 @@ bool keyboard_board_panel(atom_widget *parent, atom_widget *win,
 	atom_box_spacing_set(view->results_host, 0);
 
 	/* Capture mode card */
-	atom_widget *cap_row = atom_box_add(root, ATOM_HORIZONTAL);
-	atom_box_padding_set(cap_row, 0);
-	atom_box_spacing_set(cap_row, 8);
-	view->capture_btn = atom_button_add(cap_row, "Capture mode: Off");
-	if (view->capture_btn) {
-		atom_style(view->capture_btn, "flat");
-		atom_on(view->capture_btn, ATOM_CLICKED, toggle_capture, NULL);
-	}
-	view->capture_hint = atom_label_add(cap_row,
-		"Off. Bound combinations such as Meta+K still run their command. Switch on to inspect them.");
-	if (view->capture_hint) {
+	atom_widget *cap_card = atom_box_add(root, ATOM_HORIZONTAL);
+	atom_style(cap_card, "card");
+	atom_box_spacing_set(cap_card, 12);
+	atom_widget *cap_text = atom_box_add(cap_card, ATOM_VERTICAL);
+	atom_expand(cap_text, 1, 0);
+	atom_box_padding_set(cap_text, 0);
+	atom_box_spacing_set(cap_text, 2);
+	atom_widget *cap_title = atom_label_add(cap_text, "Capture mode");
+	atom_style(cap_title, "heading");
+	view->capture_hint = atom_label_add(cap_text,
+		"Off. Bound combinations such as Meta+K still run their command and never reach this panel. Switch on to inspect them.");
+	if (view->capture_hint)
 		atom_style(view->capture_hint, "small");
-		atom_expand(view->capture_hint, 1, 0);
+	view->capture_toggle = atom_canvas_add(cap_card, draw_capture_switch, NULL);
+	if (view->capture_toggle) {
+		atom_min_size(view->capture_toggle, 48, 28);
+		atom_canvas_input_set(view->capture_toggle, capture_switch_input, NULL);
+		atom_canvas_cursor_set(view->capture_toggle, ATOM_CANVAS_CURSOR_POINTER);
+		atom_tooltip_set(view->capture_toggle, "Toggle Capture mode");
 	}
+	if (view->win)
+		atom_win_key_filter_set(view->win, kb_key_filter, NULL);
 
 	/* Orphan binds toggle */
 	view->orphan_btn = atom_button_add(root, "Loading binds...");
