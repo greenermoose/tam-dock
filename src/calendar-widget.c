@@ -269,6 +269,9 @@ struct agenda {
 	void (*close)(void);
 	enum { EDIT_NONE, EDIT_LIFE, EDIT_EVENT } editing;
 	enum { PENDING_NONE, PENDING_LIFE, PENDING_CLEAR } pending;
+	enum { PICK_NONE, PICK_MONTH, PICK_YEAR } picker;
+	int year_page_start;
+	bool bars_menu_open;
 	bool stale, all_day;
 	gint64 year_press, life_press;
 	atom_widget *title, *start, *end, *location, *times, *born, *span;
@@ -276,6 +279,8 @@ struct agenda {
 	char *message, *delete_uid;
 };
 static struct agenda *open_agenda;
+static bool show_year_bar = true;
+static bool show_life_bar = true;
 
 static void agenda_destroy(atom_widget *widget, void *data)
 {
@@ -1076,6 +1081,168 @@ static void event_row(atom_widget *parent, struct agenda *agenda, json_object *e
 	}
 }
 
+static bool is_same_day(GDateTime *a, GDateTime *b)
+{
+	return a && b &&
+		g_date_time_get_year(a) == g_date_time_get_year(b) &&
+		g_date_time_get_month(a) == g_date_time_get_month(b) &&
+		g_date_time_get_day_of_month(a) == g_date_time_get_day_of_month(b);
+}
+
+static void toggle_month_picker(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	agenda->picker = agenda->picker == PICK_MONTH ? PICK_NONE : PICK_MONTH;
+	render_agenda(agenda);
+}
+
+static void toggle_year_picker(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	if (agenda->picker == PICK_YEAR) {
+		agenda->picker = PICK_NONE;
+	} else {
+		agenda->picker = PICK_YEAR;
+		agenda->year_page_start = g_date_time_get_year(agenda->month) - 5;
+	}
+	render_agenda(agenda);
+}
+
+static void pick_month_cb(atom_widget *button, void *data)
+{
+	struct agenda *agenda = data;
+	int m = GPOINTER_TO_INT(atom_data_get(button));
+	if (m < 1 || m > 12)
+		return;
+	int y = g_date_time_get_year(agenda->month);
+	g_date_time_unref(agenda->month);
+	agenda->month = g_date_time_new_utc(y, m, 1, 12, 0, 0);
+	agenda->picker = PICK_NONE;
+	render_agenda(agenda);
+}
+
+static void pick_year_cb(atom_widget *button, void *data)
+{
+	struct agenda *agenda = data;
+	int y = GPOINTER_TO_INT(atom_data_get(button));
+	int m = g_date_time_get_month(agenda->month);
+	g_date_time_unref(agenda->month);
+	agenda->month = g_date_time_new_utc(y, m, 1, 12, 0, 0);
+	agenda->picker = PICK_NONE;
+	render_agenda(agenda);
+}
+
+static void carousel_years_cb(atom_widget *button, void *data)
+{
+	struct agenda *agenda = data;
+	int delta = GPOINTER_TO_INT(atom_data_get(button));
+	agenda->year_page_start += delta;
+	render_agenda(agenda);
+}
+
+static void toggle_bars_menu(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	agenda->bars_menu_open = !agenda->bars_menu_open;
+	render_agenda(agenda);
+}
+
+static void toggle_year_bar_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	show_year_bar = !show_year_bar;
+	render_agenda(agenda);
+}
+
+static void toggle_life_bar_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	if (show_life_bar && agenda->birth_year > 0) {
+		show_life_bar = false;
+	} else {
+		show_life_bar = true;
+		if (agenda->birth_year <= 0)
+			agenda->editing = EDIT_LIFE;
+	}
+	render_agenda(agenda);
+}
+
+static void go_today_cb(atom_widget *button, void *data)
+{
+	struct agenda *agenda = data;
+	agenda->picker = PICK_NONE;
+	move_month(button, agenda);
+}
+
+static void render_month_picker(atom_widget *parent, struct agenda *agenda)
+{
+	static const char *const short_months[12] = {
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	};
+	int cur_m = g_date_time_get_month(agenda->month);
+	atom_widget *grid = atom_table_add(parent, 4, 3);
+	if (!grid)
+		return;
+	atom_table_spacing_set(grid, 4, 4);
+	for (size_t c = 0; c < 4; c++)
+		atom_table_column_expand_set(grid, c, 1);
+	for (int i = 0; i < 12; i++) {
+		atom_widget *cell = atom_table_cell_add(grid, (size_t)(i % 4), (size_t)(i / 4), 1, 1);
+		atom_widget *b = button_add(cell, short_months[i], pick_month_cb, agenda);
+		if (b) {
+			atom_data_set(b, GINT_TO_POINTER(i + 1));
+			atom_expand(b, 1, 0);
+			if (i + 1 == cur_m)
+				atom_style(b, "accent");
+		}
+	}
+}
+
+static void render_year_picker(atom_widget *parent, struct agenda *agenda)
+{
+	int cur_y = g_date_time_get_year(agenda->month);
+	int start = agenda->year_page_start;
+	atom_widget *hdr = atom_box_add(parent, ATOM_HORIZONTAL);
+	atom_box_padding_set(hdr, 0);
+	atom_box_spacing_set(hdr, 4);
+	atom_widget *prev = button_add(hdr, "‹", carousel_years_cb, agenda);
+	if (prev)
+		atom_data_set(prev, GINT_TO_POINTER(-12));
+	g_autofree char *range = g_strdup_printf("%d – %d", start, start + 11);
+	atom_widget *rl = atom_label_add(hdr, range);
+	atom_expand(rl, 1, 0);
+	atom_align(rl, ATOM_CENTER, ATOM_CENTER);
+	atom_style(rl, "small");
+	atom_widget *next = button_add(hdr, "›", carousel_years_cb, agenda);
+	if (next)
+		atom_data_set(next, GINT_TO_POINTER(12));
+
+	atom_widget *grid = atom_table_add(parent, 4, 3);
+	if (!grid)
+		return;
+	atom_table_spacing_set(grid, 4, 4);
+	for (size_t c = 0; c < 4; c++)
+		atom_table_column_expand_set(grid, c, 1);
+	for (int i = 0; i < 12; i++) {
+		int y = start + i;
+		g_autofree char *yl = g_strdup_printf("%d", y);
+		atom_widget *cell = atom_table_cell_add(grid, (size_t)(i % 4), (size_t)(i / 4), 1, 1);
+		atom_widget *b = button_add(cell, yl, pick_year_cb, agenda);
+		if (b) {
+			atom_data_set(b, GINT_TO_POINTER(y));
+			atom_expand(b, 1, 0);
+			if (y == cur_y)
+				atom_style(b, "accent");
+		}
+	}
+}
+
 static bool render_agenda(struct agenda *agenda)
 {
 	save_form(agenda);
@@ -1094,25 +1261,18 @@ static bool render_agenda(struct agenda *agenda)
 	atom_widget *fixed = section(body, agenda, false);
 	atom_box_padding_set(fixed, 3);
 	atom_widget *top = section(fixed, agenda, true);
-	atom_widget *nav = atom_box_add(top, ATOM_HORIZONTAL);
-	atom_box_spacing_set(nav, 4);
-	atom_widget *previous = button_add(nav, "‹", move_month, agenda);
-	atom_data_set(previous, GINT_TO_POINTER(-1));
-	bool same_month = g_date_time_get_year(agenda->month) == g_date_time_get_year(agenda->day) &&
-		g_date_time_get_month(agenda->month) == g_date_time_get_month(agenda->day);
-	g_autofree char *header = same_month
-		? clock_format(agenda->day, "MMMM d")
-		: clock_format(agenda->month, "MMMM yyyy");
-	atom_widget *title = atom_label_add(nav, header);
-	atom_style(title, "title");
-	atom_expand(title, 1, 0);
-	atom_align(title, ATOM_CENTER, ATOM_CENTER);
-	atom_widget *next = button_add(nav, "›", move_month, agenda);
-	atom_data_set(next, GINT_TO_POINTER(1));
-	atom_widget *today = button_add(nav, "Today", move_month, agenda);
+	g_autofree char *today_str = clock_format(agenda->today, "dddd, MMMM d, yyyy");
+	g_autofree char *today_banner = g_strdup_printf("Today is %s", today_str);
+	atom_widget *today_btn = button_add(top, today_banner, go_today_cb, agenda);
+	if (today_btn) {
+		atom_style(today_btn, "flat");
+		atom_expand(today_btn, 1, 0);
+		atom_tooltip_set(today_btn, "Return to today (t)");
+	}
 
-	progress_row(top, agenda, false);
-	if (agenda->birth_year > 0)
+	if (show_year_bar)
+		progress_row(top, agenda, false);
+	if (show_life_bar && agenda->birth_year > 0)
 		progress_row(top, agenda, true);
 
 	/* The life editor is modal: it sits under the bars and the month and
@@ -1132,14 +1292,46 @@ static bool render_agenda(struct agenda *agenda)
 	atom_box_spacing_set(col, 4);
 	atom_box_padding_set(col, 3);
 	atom_widget *mid = section(fixed, agenda, true);
-	if (!agenda->focus_day && !editing)
-		atom_focus(agenda->focus_nav < 0 ? previous : agenda->focus_nav > 0 ? next : today);
 
 	json_object *events = clock_cached_events();
 	calendar_grid(mid, agenda, events);
 	agenda->focus_day = false;
+
+	atom_widget *nav = atom_box_add(mid, ATOM_HORIZONTAL);
+	atom_box_spacing_set(nav, 4);
+	atom_widget *previous = button_add(nav, "‹", move_month, agenda);
+	atom_data_set(previous, GINT_TO_POINTER(-1));
+	atom_widget *nav_l = atom_label_add(nav, "");
+	atom_expand(nav_l, 1, 0);
+	g_autofree char *m_name = clock_format(agenda->month, "MMMM");
+	atom_widget *m_btn = button_add(nav, m_name, toggle_month_picker, agenda);
+	if (m_btn) {
+		atom_style(m_btn, agenda->picker == PICK_MONTH ? "accent" : "flat");
+		atom_tooltip_set(m_btn, "Choose month");
+	}
+	g_autofree char *y_name = g_strdup_printf("%d", g_date_time_get_year(agenda->month));
+	atom_widget *y_btn = button_add(nav, y_name, toggle_year_picker, agenda);
+	if (y_btn) {
+		atom_style(y_btn, agenda->picker == PICK_YEAR ? "accent" : "flat");
+		atom_tooltip_set(y_btn, "Choose year");
+	}
+	atom_widget *nav_r = atom_label_add(nav, "");
+	atom_expand(nav_r, 1, 0);
+	atom_widget *next = button_add(nav, "›", move_month, agenda);
+	atom_data_set(next, GINT_TO_POINTER(1));
+	if (!agenda->focus_day && !editing)
+		atom_focus(agenda->focus_nav < 0 ? previous : agenda->focus_nav > 0 ? next : today_btn);
+
+	if (agenda->picker == PICK_MONTH)
+		render_month_picker(mid, agenda);
+	else if (agenda->picker == PICK_YEAR)
+		render_year_picker(mid, agenda);
+
 	atom_separator_add(mid);
-	g_autofree char *date = clock_format(agenda->day, "dddd, MMMM d");
+	g_autofree char *date_base = clock_format(agenda->day, "dddd, MMMM d");
+	g_autofree char *date = is_same_day(agenda->day, agenda->today)
+		? g_strdup_printf("%s (Today)", date_base)
+		: g_strdup(date_base);
 	atom_style(atom_label_add(mid, date), "heading");
 	atom_widget *actions = atom_box_add(mid, ATOM_HORIZONTAL);
 	atom_box_spacing_set(actions, 4);
@@ -1156,6 +1348,32 @@ static bool render_agenda(struct agenda *agenda)
 			"Quick note for this date");
 		atom_tooltip_set(button_add(actions, "Journal", full_journal, agenda),
 			"Open journal for this date");
+	}
+	atom_widget *bars_btn = button_add(actions, "Bars", toggle_bars_menu, agenda);
+	if (bars_btn) {
+		if (agenda->bars_menu_open)
+			atom_style(bars_btn, "accent");
+		atom_tooltip_set(bars_btn, "Show or hide Year and Life bars");
+	}
+	if (agenda->bars_menu_open) {
+		atom_widget *brow = atom_box_add(mid, ATOM_HORIZONTAL);
+		atom_box_padding_set(brow, 0);
+		atom_box_spacing_set(brow, 6);
+		atom_widget *yb = button_add(brow,
+			show_year_bar ? "Year bar: On" : "Year bar: Off",
+			toggle_year_bar_cb, agenda);
+		if (yb) {
+			atom_expand(yb, 1, 0);
+			atom_style(yb, show_year_bar ? "accent" : "flat");
+		}
+		bool life_shown = show_life_bar && agenda->birth_year > 0;
+		atom_widget *lb = button_add(brow,
+			life_shown ? "Life bar: On" : "Life bar: Off",
+			toggle_life_bar_cb, agenda);
+		if (lb) {
+			atom_expand(lb, 1, 0);
+			atom_style(lb, life_shown ? "accent" : "flat");
+		}
 	}
 	if (agenda->message)
 		atom_style(atom_label_add(mid, agenda->message), "muted");
@@ -1201,7 +1419,7 @@ static bool render_agenda(struct agenda *agenda)
 	}
 	if (!any)
 		atom_style(atom_label_add(bottom, "No events scheduled"), "muted");
-	return previous && next && today;
+	return previous && next && today_btn;
 }
 
 bool clock_agenda(atom_widget *parent, json_object *entry, clock_save_fn save,
