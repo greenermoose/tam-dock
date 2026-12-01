@@ -1,28 +1,29 @@
 WHATNOW
 
-Updated: 2026-11-30, with W27
+Updated: 2026-11-30, with W29
 
 STATE
 
-  0.3.4 on dev ports tamlinux.bluetooth with closed-env bluetoothctl
-  polls, tam-bluetooth-power / tam-bluetooth-device actions, discovery
-  with pairable for tam-bt-agent, audio-sink handoff after connect,
-  bar glyphs and hover, scrollable panel (hero, Connected / Paired /
-  Available), Overflow access, and offline fixtures for no-adapter and
-  powered-off. Earlier widgets through network remain as before.
+  0.3.6 on dev: Overflow is a Google-style three-column icon grid with a
+  full-width Go entry. Compact / Overflow-only bar rows stay for solid
+  Overflow targeting. 0.3.5 audio (W28) is in the same uncommitted tree.
+  Progressive "show more bar icons when there is room" did not land yet;
+  seat proofs reject the progressive paths tried so far.
 
 NEXT
 
-  1. Port the audio widget in 0.3.5. See ROADMAP.md.
-  2. Follow the native physical keyboard board in tam-keys.
+  1. Port the display widget in 0.3.7. See ROADMAP.md.
+  2. Seat-safe progressive bar icons (keep more than the center anchor
+     when the bar is only somewhat narrow).
+  3. Follow the native physical keyboard board in tam-keys.
 
 WAITING FOR FRED
 
   Desktop trials for the weather curve and forecast, the keyboard
   controls, the agents widget and panel, the version widget, the
-  system-info panel, the network panel, and the Bluetooth panel.
-  playpen/widgets opens them together with sample data. The calendar's
-  bracket and letter keys were not tried by hand in W22.
+  system-info panel, the network panel, the Bluetooth panel, the audio
+  panel, and the new Overflow grid. playpen/widgets opens them together
+  with sample data. Shrink the playpen window to try Overflow.
 
 WATCH OUT
 
@@ -40,5 +41,7 @@ WATCH OUT
   Network offline mode uses TAMLINUX_NETWORK_OFFLINE and
   TAMLINUX_NETWORK_FIXTURE. Bluetooth offline mode uses
   TAMLINUX_BLUETOOTH_OFFLINE and TAMLINUX_BLUETOOTH_FIXTURE.
+  Audio offline mode uses TAMLINUX_AUDIO_OFFLINE and
+  TAMLINUX_AUDIO_FIXTURE.
   Passphrases never appear in argv. Pairing goes through tam-bt-agent
   (NoInputNoOutput, auto-accept); no PIN UI is expected.

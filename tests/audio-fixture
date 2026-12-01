@@ -1,0 +1,146 @@
+#!/bin/sh
+# Seed offline Audio sample data for the nested widget preview.
+set -eu
+root=${1:?usage: audio-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/audio-fixture.json" <<'JSON'
+{
+  "default_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+  "default_source": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+  "volume_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+  "availability": {
+    "alsa_output.pci-0000_00_1f.3.analog-stereo": true,
+    "bluez_output.11_22_33_44_55_66.1": true,
+    "alsa_output.pci-0000_00_1f.3.hdmi-stereo": false
+  },
+  "sinks": [
+    {
+      "index": 41,
+      "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+      "description": "Built-in Audio Analog Stereo",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "42%" }, "front-right": { "value_percent": "42%" } },
+      "properties": {
+        "node.nick": "Speakers",
+        "device.icon_name": "audio-card-analog",
+        "device.product.name": "Realtek"
+      }
+    },
+    {
+      "index": 52,
+      "name": "bluez_output.11_22_33_44_55_66.1",
+      "description": "AirPods Pro",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "55%" }, "front-right": { "value_percent": "55%" } },
+      "properties": {
+        "node.nick": "AirPods Pro",
+        "device.icon_name": "audio-headphones-bluetooth",
+        "device.product.name": "AirPods Pro"
+      }
+    },
+    {
+      "index": 63,
+      "name": "alsa_output.pci-0000_00_1f.3.hdmi-stereo",
+      "description": "HDMI / DisplayPort",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "80%" } },
+      "properties": {
+        "node.nick": "HDMI",
+        "device.icon_name": "video-display",
+        "device.product.name": "Display"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "index": 44,
+      "name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+      "description": "Built-in Audio Analog Stereo",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "70%" } },
+      "properties": {
+        "node.nick": "Microphone",
+        "device.icon_name": "audio-input-microphone"
+      }
+    },
+    {
+      "index": 45,
+      "name": "alsa_output.pci-0000_00_1f.3.analog-stereo.monitor",
+      "description": "Monitor of Speakers",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "100%" } },
+      "properties": {}
+    }
+  ]
+}
+JSON
+cat > "$root/audio-muted.json" <<'JSON'
+{
+  "default_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+  "default_source": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+  "volume_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+  "sinks": [
+    {
+      "index": 41,
+      "name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
+      "description": "Built-in Audio Analog Stereo",
+      "mute": true,
+      "volume": { "front-left": { "value_percent": "42%" } },
+      "properties": { "node.nick": "Speakers" }
+    }
+  ],
+  "sources": [
+    {
+      "index": 44,
+      "name": "alsa_input.pci-0000_00_1f.3.analog-stereo",
+      "description": "Built-in Audio Analog Stereo",
+      "mute": true,
+      "volume": { "front-left": { "value_percent": "70%" } },
+      "properties": { "node.nick": "Microphone" }
+    }
+  ]
+}
+JSON
+cat > "$root/audio-no-sink.json" <<'JSON'
+{
+  "default_sink": "",
+  "default_source": "",
+  "volume_sink": "",
+  "sinks": [],
+  "sources": []
+}
+JSON
+cat > "$root/audio-headphones.json" <<'JSON'
+{
+  "default_sink": "bluez_output.11_22_33_44_55_66.1",
+  "default_source": "bluez_input.11_22_33_44_55_66.1",
+  "volume_sink": "bluez_output.11_22_33_44_55_66.1",
+  "sinks": [
+    {
+      "index": 52,
+      "name": "bluez_output.11_22_33_44_55_66.1",
+      "description": "AirPods Pro",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "55%" } },
+      "properties": {
+        "node.nick": "AirPods Pro",
+        "device.icon_name": "audio-headphones-bluetooth",
+        "device.product.name": "AirPods Pro"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "index": 53,
+      "name": "bluez_input.11_22_33_44_55_66.1",
+      "description": "AirPods Pro",
+      "mute": false,
+      "volume": { "front-left": { "value_percent": "60%" } },
+      "properties": {
+        "node.nick": "AirPods Pro",
+        "device.icon_name": "audio-headset-bluetooth"
+      }
+    }
+  ]
+}
+JSON

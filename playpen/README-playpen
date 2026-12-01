@@ -25,9 +25,9 @@ IN THIS REPOSITORY
 
   widgets [top|bottom] opens the current native dock in a nested
   tam-pane window. It uses sample calendar, weather, tide, agents,
-  system-info, network and Bluetooth data. Click the Tamlinux
+  system-info, network, Bluetooth and audio data. Click the Tamlinux
   version, the clock, the weather or tide icon, the system-info
-  chip, the network chip, the Bluetooth chip, the agents icon,
-  the language label, or the keyboard icon. Resize the window to
-  try Overflow. Meta+Space opens Go. Close the window to end the
-  demo.
+  chip, the network chip, the Bluetooth chip, the audio chip, the
+  agents icon, the language label, or the keyboard icon. Resize the
+  window to try Overflow (icon grid with Go on top). Meta+Space opens
+  Go. Close the window to end the demo.

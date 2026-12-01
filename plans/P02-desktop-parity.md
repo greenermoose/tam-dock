@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.4.
+**Status:** In progress on dev at 0.3.6.
 
 ## Goal
 
@@ -82,10 +82,21 @@ as the behavior baseline.
   hover, scrollable panel (hero, Connected / Paired / Available),
   Overflow access, and offline fixtures for no-adapter and powered-off.
   See [W27](../work/W27-native-bluetooth).
-- The rest of **0.3.x** covers audio, display, tray, power, and their
-  panels. Preserve widget IDs, settings and helper contracts. Keep
-  per-output workspace state, tray pins and menus, and panels opening
-  inward from either edge.
+- **0.3.5** ports `tamlinux.audio` with closed-env `pactl` polls,
+  `tam-audio-output-sink` / `tam-audio-sink-availability` and
+  set-default helpers, bar glyphs and hover, scrollable panel (hero,
+  OUTPUT / INPUT with clickable volume bars and device rows), Overflow
+  access, and offline fixtures for muted, no-sink and headphones.
+  Per-app streams, MPRIS and peak meters are deferred. See
+  [W28](../work/W28-native-audio).
+- **0.3.6** presents Overflow as a three-column icon grid with a
+  full-width Go button, matching a launcher-style layout. Progressive
+  “keep more bar icons when there is room” is deferred until a
+  seat-safe path exists. See [W29](../work/W29-overflow-grid).
+- The rest of **0.3.x** covers display, tray, power, and their panels.
+  Preserve widget IDs, settings and helper contracts. Keep per-output
+  workspace state, tray pins and menus, and panels opening inward from
+  either edge.
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress

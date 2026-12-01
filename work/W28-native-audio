@@ -1,0 +1,40 @@
+W28 NATIVE AUDIO WIDGET
+
+Date: 2026-11-30
+AI harness: Cursor
+AI model: composer
+Continues: W27
+
+GUIDANCE
+
+  Fred: "Do the next work slice of tam-dock" then approved the 0.3.5
+  plan: closed-env pactl polls, keep tam-audio-output-sink /
+  tam-audio-sink-availability and set-default helper contracts,
+  clickable canvas volume bars, mute and device selection, offline
+  fixtures for muted / no-sink / headphones. Defer per-app streams,
+  MPRIS, peak meters, bar wheel and OSD.
+
+DONE
+
+  - Added src/audio-widget.{h,c} for tamlinux.audio 0.3.5:
+    - Parser helpers matching Model.js (volume phrases, availability,
+      friendly labels, headphones and sink/source glyphs).
+    - Closed-env pactl JSON polls for sinks and sources; volume target
+      via tam-audio-output-sink; availability while the panel is open;
+      defaults via tam-audio-output-set-default /
+      tam-audio-input-set-default; volume and mute via pactl.
+    - Bar glyphs and hover; scrollable panel with hero, OUTPUT and
+      INPUT (clickable volume bars, device rows); Overflow access.
+    - Offline fixture mode via TAMLINUX_AUDIO_OFFLINE and
+      TAMLINUX_AUDIO_FIXTURE, including muted, no-sink and headphones.
+  - Wired into src/main.c and the Makefile (build/test-audio).
+  - Added tests/audio-widget.c, tests/audio-fixture, and
+    playpen --widgets layout entry.
+  - Bumped VERSION to 0.3.5.
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample Audio panel. Swap
+  TAMLINUX_AUDIO_FIXTURE to audio-muted.json, audio-no-sink.json or
+  audio-headphones.json to preview those states. Desktop trial still
+  pending. Continue with 0.3.6 (display widget) after Fred's trials.

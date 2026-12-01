@@ -47,3 +47,5 @@ describes:
 | 0.3.2 Native sysinfo with C-native probe | Cursor 3.32.4 | composer | [W25](work/W25-native-sysinfo) |
 | 0.3.3 Native network widget | Cursor | composer | [W26](work/W26-native-network) |
 | 0.3.4 Native Bluetooth widget | Cursor | composer | [W27](work/W27-native-bluetooth) |
+| 0.3.5 Native audio widget | Cursor | composer | [W28](work/W28-native-audio) |
+| 0.3.6 Overflow icon grid | Cursor | composer | [W29](work/W29-overflow-grid) |

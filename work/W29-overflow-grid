@@ -1,0 +1,30 @@
+W29 OVERFLOW ICON GRID
+
+Date: 2026-11-30
+AI harness: Cursor
+AI model: composer
+Continues: W28
+
+GUIDANCE
+
+  Fred: Overflowing is fine; presentation should look like a Google Apps
+  launcher icon grid. Also good to show more bar icons when room exists.
+
+DONE
+
+  - Overflow popup is a three-column icon grid (glyph + short title) with
+    a full-width Go button above the scroller. Opens at OVERFLOW_WIDTH.
+  - Keeps the proven compact / Overflow-only bar rows for seat-stable
+    Overflow hit targets. Progressive "keep more bar icons" attempts
+    broke the version and Overflow seat proofs (main-row Overflow was
+    unhittable when the row still could not allocate; strip progressive
+    on compact moved the Overflow target). Left for a later slice.
+  - Audio 0.3.5 remains in the tree (W28); this bump is the Overflow UX.
+  - make test passes (unit widgets + headless Go/Overflow seat proofs).
+
+HANDOFF
+
+  Try ./playpen/widgets and shrink the window for the grid Overflow.
+  Progressive bar icons still collapse to clock + Overflow when narrow;
+  that is intentional until a seat-safe progressive path lands.
+  Next planned roadmap item is still the display widget (now 0.3.7).
