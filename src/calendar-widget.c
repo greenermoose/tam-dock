@@ -1094,6 +1094,23 @@ static bool render_agenda(struct agenda *agenda)
 	atom_widget *fixed = section(body, agenda, false);
 	atom_box_padding_set(fixed, 3);
 	atom_widget *top = section(fixed, agenda, true);
+	atom_widget *nav = atom_box_add(top, ATOM_HORIZONTAL);
+	atom_box_spacing_set(nav, 4);
+	atom_widget *previous = button_add(nav, "‹", move_month, agenda);
+	atom_data_set(previous, GINT_TO_POINTER(-1));
+	bool same_month = g_date_time_get_year(agenda->month) == g_date_time_get_year(agenda->day) &&
+		g_date_time_get_month(agenda->month) == g_date_time_get_month(agenda->day);
+	g_autofree char *header = same_month
+		? clock_format(agenda->day, "MMMM d")
+		: clock_format(agenda->month, "MMMM yyyy");
+	atom_widget *title = atom_label_add(nav, header);
+	atom_style(title, "title");
+	atom_expand(title, 1, 0);
+	atom_align(title, ATOM_CENTER, ATOM_CENTER);
+	atom_widget *next = button_add(nav, "›", move_month, agenda);
+	atom_data_set(next, GINT_TO_POINTER(1));
+	atom_widget *today = button_add(nav, "Today", move_month, agenda);
+
 	progress_row(top, agenda, false);
 	if (agenda->birth_year > 0)
 		progress_row(top, agenda, true);
@@ -1115,17 +1132,6 @@ static bool render_agenda(struct agenda *agenda)
 	atom_box_spacing_set(col, 4);
 	atom_box_padding_set(col, 3);
 	atom_widget *mid = section(fixed, agenda, true);
-	atom_widget *nav = atom_box_add(mid, ATOM_HORIZONTAL);
-	atom_box_spacing_set(nav, 4);
-	atom_widget *previous = button_add(nav, "‹", move_month, agenda);
-	atom_data_set(previous, GINT_TO_POINTER(-1));
-	g_autofree char *month = clock_format(agenda->month, "MMMM yyyy");
-	atom_widget *title = atom_label_add(nav, month);
-	atom_expand(title, 1, 0);
-	atom_align(title, ATOM_CENTER, ATOM_CENTER);
-	atom_widget *next = button_add(nav, "›", move_month, agenda);
-	atom_data_set(next, GINT_TO_POINTER(1));
-	atom_widget *today = button_add(nav, "Today", move_month, agenda);
 	if (!agenda->focus_day && !editing)
 		atom_focus(agenda->focus_nav < 0 ? previous : agenda->focus_nav > 0 ? next : today);
 
