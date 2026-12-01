@@ -1842,6 +1842,8 @@ bool network_panel(atom_widget *parent, void (*close_cb)(void))
 	atom_widget *root = atom_box_add(parent, ATOM_VERTICAL);
 	if (!root)
 		return false;
+	atom_expand(root, 1, 1);
+	atom_box_padding_set(root, 0);
 	struct panel_view *view = g_new0(struct panel_view, 1);
 	view->root = root;
 	view->close_cb = close_cb;

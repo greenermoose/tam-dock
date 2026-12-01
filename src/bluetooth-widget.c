@@ -545,7 +545,7 @@ static const char *status_script =
 	"  paired=$(printf '%s\\n' \"$di\" | awk '/Paired:/{print tolower($2); exit}'); "
 	"  trusted=$(printf '%s\\n' \"$di\" | awk '/Trusted:/{print tolower($2); exit}'); "
 	"  bat=$(printf '%s\\n' \"$di\" | awk '/Battery Percentage:/{ "
-	"    if (match($0, /\\(([0-9]+)\\)/, a)) print a[1]; else print \"-\"; exit }); "
+	"    if (match($0, /\\(([0-9]+)\\)/, a)) print a[1]; else print \"-\"; exit }'); "
 	"  printf 'DEVICE\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$addr\" \"$name\" "
 	"    \"${connected:-no}\" \"${paired:-no}\" \"${trusted:-no}\" \"${bat:--}\"; "
 	"done";
@@ -1077,6 +1077,8 @@ bool bluetooth_panel(atom_widget *parent, void (*close_cb)(void))
 	atom_widget *root = atom_box_add(parent, ATOM_VERTICAL);
 	if (!root)
 		return false;
+	atom_expand(root, 1, 1);
+	atom_box_padding_set(root, 0);
 	struct panel_view *view = g_new0(struct panel_view, 1);
 	view->root = root;
 	view->close_cb = close_cb;

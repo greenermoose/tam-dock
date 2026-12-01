@@ -7,13 +7,18 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <fnmatch.h>
+#include <glob.h>
+#include <linux/if_link.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/sysinfo.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <tam.h>
@@ -117,25 +122,15 @@ static char *join_spaced(char *s)
 
 static bool glob_foreach(const char *pattern, void (*fn)(const char *path, void *data), void *data)
 {
-	g_autofree char *dir_path = g_path_get_dirname(pattern);
-	g_autofree char *base = g_path_get_basename(pattern);
-	DIR *dir = opendir(dir_path);
-	if (!dir)
+	glob_t g;
+	memset(&g, 0, sizeof(g));
+	if (glob(pattern, 0, NULL, &g) != 0) {
+		globfree(&g);
 		return false;
-	GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
-	struct dirent *ent;
-	while ((ent = readdir(dir))) {
-		if (ent->d_name[0] == '.')
-			continue;
-		if (fnmatch(base, ent->d_name, 0) != 0)
-			continue;
-		g_ptr_array_add(paths, g_build_filename(dir_path, ent->d_name, NULL));
 	}
-	closedir(dir);
-	g_ptr_array_sort(paths, (GCompareFunc)g_strcmp0);
-	for (guint i = 0; i < paths->len; i++)
-		fn(g_ptr_array_index(paths, i), data);
-	g_ptr_array_unref(paths);
+	for (size_t i = 0; i < g.gl_pathc; i++)
+		fn(g.gl_pathv[i], data);
+	globfree(&g);
 	return true;
 }
 
@@ -822,6 +817,27 @@ static char *read_power_profile(void)
 	return g_strdup("balanced");
 }
 
+static size_t parse_proc_stat_cpu(const char *stat, double out[7])
+{
+	if (!stat || !g_str_has_prefix(stat, "cpu "))
+		return 0;
+	const char *p = stat + 4;
+	size_t n = 0;
+	while (*p && *p != '\n' && n < 7) {
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (!*p || *p == '\n')
+			break;
+		char *end = NULL;
+		double v = g_ascii_strtod(p, &end);
+		if (end == p)
+			break;
+		out[n++] = v;
+		p = end;
+	}
+	return n;
+}
+
 static json_object *dynamic_cpu(json_object *cpu_static_obj)
 {
 	json_object *cpu = json_object_new_object();
@@ -851,14 +867,8 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 	set_str(cpu, "governor", gov);
 
 	double cur[7] = {0};
-	size_t nvals = 0;
 	g_autofree char *stat = read_file_trim("/proc/stat", "");
-	char *line = stat;
-	if (g_str_has_prefix(line, "cpu ")) {
-		g_auto(GStrv) parts = g_strsplit(line, " ", -1);
-		for (int i = 1; parts[i] && nvals < 7 && *parts[i]; i++)
-			cur[nvals++] = parse_double(parts[i], 0);
-	}
+	size_t nvals = parse_proc_stat_cpu(stat, cur);
 	double usage = -1.0;
 	double now = (double)g_get_real_time() / 1000000.0;
 	g_autoptr(GBytes) cached = read_private_file("cpu_stat.json", 60.0);
@@ -884,12 +894,7 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 		nanosleep(&ts, NULL);
 		g_autofree char *stat2 = read_file_trim("/proc/stat", "");
 		double cur2[7] = {0};
-		size_t n2 = 0;
-		if (g_str_has_prefix(stat2, "cpu ")) {
-			g_auto(GStrv) parts = g_strsplit(stat2, " ", -1);
-			for (int i = 1; parts[i] && n2 < 7 && *parts[i]; i++)
-				cur2[n2++] = parse_double(parts[i], 0);
-		}
+		size_t n2 = parse_proc_stat_cpu(stat2, cur2);
 		usage = cpu_usage_from_delta(cur, cur2, MIN(nvals, n2));
 		memcpy(cur, cur2, sizeof(cur));
 		nvals = n2;
@@ -910,10 +915,15 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 		write_private_file("cpu_stat.json", dump, strlen(dump));
 	json_object_put(store);
 
-	g_autofree char *load = read_file_trim("/proc/loadavg", "0.00 0.00 0.00");
-	g_auto(GStrv) lp = g_strsplit(load, " ", 4);
-	g_autofree char *load_str = g_strdup_printf("%s, %s, %s",
-		lp[0] ? lp[0] : "0.00", lp[1] ? lp[1] : "0.00", lp[2] ? lp[2] : "0.00");
+	struct sysinfo si;
+	g_autofree char *load_str = NULL;
+	if (sysinfo(&si) == 0) {
+		const double scale = (double)(1UL << SI_LOAD_SHIFT);
+		load_str = g_strdup_printf("%.2f, %.2f, %.2f",
+			si.loads[0] / scale, si.loads[1] / scale, si.loads[2] / scale);
+	} else {
+		load_str = g_strdup("0.00, 0.00, 0.00");
+	}
 	set_str(cpu, "load_avg", load_str);
 	g_autofree char *profile = read_power_profile();
 	set_str(cpu, "power_profile", profile);
@@ -1061,6 +1071,85 @@ static void memory_storage(json_object *memory, json_object *storage, const char
 		round((used_gb / total_gb) * 1000.0) / 10.0 : 0.0);
 }
 
+static bool netlink_best_iface(char best_iface[64], gint64 *best_rx, gint64 *best_tx)
+{
+	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+	if (fd < 0)
+		return false;
+	struct timeval tv = { .tv_sec = 0, .tv_usec = 200000 };
+	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	struct sockaddr_nl sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.nl_family = AF_NETLINK;
+	if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+		close(fd);
+		return false;
+	}
+	struct {
+		struct nlmsghdr nh;
+		struct ifinfomsg ifi;
+	} req;
+	memset(&req, 0, sizeof(req));
+	req.nh.nlmsg_len = NLMSG_LENGTH(sizeof(req.ifi));
+	req.nh.nlmsg_type = RTM_GETLINK;
+	req.nh.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+	req.nh.nlmsg_seq = 1;
+	req.ifi.ifi_family = AF_UNSPEC;
+	if (send(fd, &req, req.nh.nlmsg_len, 0) < 0) {
+		close(fd);
+		return false;
+	}
+	char buf[32768];
+	gint64 best_total = -1;
+	bool done = false;
+	while (!done) {
+		ssize_t len = recv(fd, buf, sizeof(buf), 0);
+		if (len <= 0)
+			break;
+		for (struct nlmsghdr *nh = (struct nlmsghdr *)buf;
+		     NLMSG_OK(nh, (size_t)len); nh = NLMSG_NEXT(nh, len)) {
+			if (nh->nlmsg_type == NLMSG_DONE || nh->nlmsg_type == NLMSG_ERROR) {
+				done = true;
+				break;
+			}
+			if (nh->nlmsg_type != RTM_NEWLINK)
+				continue;
+			struct ifinfomsg *ifi = NLMSG_DATA(nh);
+			int rta_len = (int)IFLA_PAYLOAD(nh);
+			const char *iface = NULL;
+			bool has_stats = false;
+			struct rtnl_link_stats64 st64;
+			memset(&st64, 0, sizeof(st64));
+			for (struct rtattr *rta = IFLA_RTA(ifi);
+			     RTA_OK(rta, rta_len); rta = RTA_NEXT(rta, rta_len)) {
+				if (rta->rta_type == IFLA_IFNAME) {
+					iface = (const char *)RTA_DATA(rta);
+				} else if (rta->rta_type == IFLA_STATS64 &&
+					   RTA_PAYLOAD(rta) >= sizeof(st64)) {
+					memcpy(&st64, RTA_DATA(rta), sizeof(st64));
+					has_stats = true;
+				}
+			}
+			if (!iface || !*iface || !has_stats ||
+			    !strcmp(iface, "lo") ||
+			    g_str_has_prefix(iface, "veth") ||
+			    g_str_has_prefix(iface, "br-"))
+				continue;
+			gint64 rx = (gint64)st64.rx_bytes;
+			gint64 tx = (gint64)st64.tx_bytes;
+			gint64 total = rx + tx;
+			if (total > best_total) {
+				best_total = total;
+				g_strlcpy(best_iface, iface, 64);
+				*best_rx = rx;
+				*best_tx = tx;
+			}
+		}
+	}
+	close(fd);
+	return best_total >= 0;
+}
+
 static json_object *dynamic_network(void)
 {
 	json_object *net = json_object_new_object();
@@ -1070,44 +1159,9 @@ static json_object *dynamic_network(void)
 	set_null(net, "rx_bytes");
 	set_null(net, "tx_bytes");
 	json_object_object_add(net, "available", json_object_new_boolean(false));
-	g_autofree char *dev = NULL;
-	if (!g_file_get_contents("/proc/net/dev", &dev, NULL, NULL) || !dev)
-		return net;
 	char best_iface[64] = "";
-	gint64 best_rx = 0, best_tx = 0, best_total = -1;
-	g_auto(GStrv) lines = g_strsplit(dev, "\n", -1);
-	for (int i = 0; lines[i]; i++) {
-		char *colon = strchr(lines[i], ':');
-		if (!colon)
-			continue;
-		*colon = '\0';
-		g_strstrip(lines[i]);
-		const char *iface = lines[i];
-		if (!*iface || !strcmp(iface, "lo") ||
-		    g_str_has_prefix(iface, "veth") || g_str_has_prefix(iface, "br-"))
-			continue;
-		g_auto(GStrv) parts = g_strsplit(colon + 1, " ", -1);
-		GPtrArray *nums = g_ptr_array_new();
-		for (int j = 0; parts[j]; j++) {
-			if (*parts[j])
-				g_ptr_array_add(nums, parts[j]);
-		}
-		if (nums->len < 9) {
-			g_ptr_array_unref(nums);
-			continue;
-		}
-		gint64 rx = parse_long(g_ptr_array_index(nums, 0), 0);
-		gint64 tx = parse_long(g_ptr_array_index(nums, 8), 0);
-		gint64 total = rx + tx;
-		if (total > best_total) {
-			best_total = total;
-			g_strlcpy(best_iface, iface, sizeof(best_iface));
-			best_rx = rx;
-			best_tx = tx;
-		}
-		g_ptr_array_unref(nums);
-	}
-	if (!*best_iface)
+	gint64 best_rx = 0, best_tx = 0;
+	if (!netlink_best_iface(best_iface, &best_rx, &best_tx) || !*best_iface)
 		return net;
 	set_str(net, "iface", best_iface);
 	json_object_object_add(net, "rx_bytes", json_object_new_int64(best_rx));
@@ -1192,8 +1246,8 @@ static json_object *probe_stats(bool force_static)
 	json_object *system = json_object_new_object();
 	json_object_object_foreach(system_s, key, val)
 		json_object_object_add(system, key, json_object_get(val));
-	g_autofree char *uptime_raw = read_file_trim("/proc/uptime", "0");
-	double up_secs = parse_double(uptime_raw, 0);
+	struct sysinfo si;
+	double up_secs = (sysinfo(&si) == 0 && si.uptime >= 0) ? (double)si.uptime : 0.0;
 	g_autofree char *uptime = format_uptime(up_secs);
 	set_str(system, "uptime", uptime);
 	struct utsname uts;
@@ -1292,19 +1346,54 @@ static void free_copy_text(atom_widget *widget, void *data)
 	g_free(data);
 }
 
+static void ensure_styles(void)
+{
+	static bool loaded;
+	if (loaded)
+		return;
+	loaded = true;
+	struct atom_theme theme = *atom_theme_get();
+	atom_theme_load_string(&theme,
+		"[style]\n"
+		"label.sysinfo-heading.font = font-small\n"
+		"label.sysinfo-heading.fg = accent\n"
+		"button.sysinfo-val.font = font-small\n"
+		"button.sysinfo-val.bg = #00000000\n"
+		"button.sysinfo-val.border = #00000000\n"
+		"button.sysinfo-val.pad-x = 4\n"
+		"button.sysinfo-val.pad-y = 1\n"
+		"button.sysinfo-urgent.font = font-small\n"
+		"button.sysinfo-urgent.fg = danger\n"
+		"button.sysinfo-urgent.bg = danger-bg\n"
+		"button.sysinfo-urgent.border = #5c3027\n"
+		"button.sysinfo-urgent.pad-x = 4\n"
+		"button.sysinfo-urgent.pad-y = 1\n"
+		"button.sysinfo-profile.font = font-small\n"
+		"button.sysinfo-profile.pad-y = 4\n"
+		"button.sysinfo-profile-active.font = font-small\n"
+		"button.sysinfo-profile-active.bg = accent-bg\n"
+		"button.sysinfo-profile-active.fg = accent\n"
+		"button.sysinfo-profile-active.border = #5c4f26\n"
+		"button.sysinfo-profile-active.pad-y = 4\n"
+		"button.sysinfo-action.font = font-small\n"
+		"button.sysinfo-action.pad-y = 5\n");
+	atom_theme_set(&theme);
+}
+
 static atom_widget *detail_row(atom_widget *parent, const char *label, const char *value, bool urgent)
 {
 	atom_widget *row = atom_box_add(parent, ATOM_HORIZONTAL);
 	if (!row)
 		return NULL;
 	atom_box_padding_set(row, 0);
+	atom_box_spacing_set(row, 6);
 	atom_widget *lbl = atom_label_add(row, label);
 	atom_expand(lbl, 1, 0);
-	atom_style(lbl, "muted");
+	atom_style(lbl, "small");
 	const char *text = value && *value ? value : "--";
 	atom_widget *val = atom_button_add(row, text);
 	if (val) {
-		atom_style(val, urgent ? "danger" : "flat");
+		atom_style(val, urgent ? "sysinfo-urgent" : "sysinfo-val");
 		char *copy = g_strdup(text);
 		atom_data_set(val, copy);
 		atom_on(val, ATOM_DESTROY, free_copy_text, copy);
@@ -1392,13 +1481,14 @@ static void render_panel(void)
 {
 	if (!open_panel || !stats)
 		return;
+	ensure_styles();
 	atom_del(open_panel->content);
 	open_panel->content = atom_box_add(open_panel->root, ATOM_VERTICAL);
 	if (!open_panel->content)
 		return;
 	atom_expand(open_panel->content, 1, 1);
 	atom_box_padding_set(open_panel->content, 0);
-	atom_box_spacing_set(open_panel->content, 8);
+	atom_box_spacing_set(open_panel->content, 6);
 	atom_widget *scroller = atom_scroller_add(open_panel->content);
 	if (!scroller)
 		return;
@@ -1408,8 +1498,7 @@ static void render_panel(void)
 	if (!col)
 		return;
 	atom_box_padding_set(col, 4);
-	atom_box_spacing_set(col, 8);
-	atom_min_size(col, 560, 0);
+	atom_box_spacing_set(col, 6);
 
 	json_object *system = dock_json_member(stats, "system");
 	json_object *cpu = dock_json_member(stats, "cpu");
@@ -1440,7 +1529,7 @@ static void render_panel(void)
 	for (char *p = phrase; *p; p++)
 		*p = (char)g_ascii_toupper(*p);
 	open_panel->phrase_label = atom_label_add(hero_text, phrase);
-	atom_style(open_panel->phrase_label, "muted");
+	atom_style(open_panel->phrase_label, "small");
 	g_autofree char *badge = NULL;
 	json_object *temp_c = dock_json_member(cpu, "temp_c");
 	json_object *avg_mhz = dock_json_member(cpu, "avg_freq_mhz");
@@ -1458,18 +1547,18 @@ static void render_panel(void)
 
 	atom_separator_add(col);
 	atom_widget *cpu_hdr = atom_label_add(col, "PROCESSOR (CPU)");
-	atom_style(cpu_hdr, "heading");
+	atom_style(cpu_hdr, "sysinfo-heading");
 	atom_widget *cpu_row = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(cpu_row, 0);
-	atom_box_spacing_set(cpu_row, 20);
+	atom_box_spacing_set(cpu_row, 16);
 	atom_widget *cpu_l = atom_box_add(cpu_row, ATOM_VERTICAL);
 	atom_expand(cpu_l, 1, 0);
 	atom_box_padding_set(cpu_l, 0);
-	atom_box_spacing_set(cpu_l, 3);
+	atom_box_spacing_set(cpu_l, 2);
 	atom_widget *cpu_r = atom_box_add(cpu_row, ATOM_VERTICAL);
 	atom_expand(cpu_r, 1, 0);
 	atom_box_padding_set(cpu_r, 0);
-	atom_box_spacing_set(cpu_r, 3);
+	atom_box_spacing_set(cpu_r, 2);
 	pair(cpu_l, "Model", dock_json_str(cpu, "model", "--"), false);
 	pair(cpu_l, "Topology", dock_json_str(cpu, "topology", "--"), false);
 	g_autofree char *freq = (json_object_is_type(avg_mhz, json_type_double) ||
@@ -1509,24 +1598,24 @@ static void render_panel(void)
 		atom_widget *btn = dock_button_add(profiles, opts[i].label, set_profile, (void *)opts[i].id);
 		if (btn) {
 			atom_expand(btn, 1, 0);
-			atom_style(btn, !strcmp(active, opts[i].id) ? "accent" : "flat");
+			atom_style(btn, !strcmp(active, opts[i].id) ? "sysinfo-profile-active" : "sysinfo-profile");
 		}
 	}
 
 	atom_separator_add(col);
 	atom_widget *th = atom_label_add(col, "THERMAL SENSORS & POWER");
-	atom_style(th, "heading");
+	atom_style(th, "sysinfo-heading");
 	atom_widget *trow = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(trow, 0);
-	atom_box_spacing_set(trow, 20);
+	atom_box_spacing_set(trow, 16);
 	atom_widget *tl = atom_box_add(trow, ATOM_VERTICAL);
 	atom_expand(tl, 1, 0);
 	atom_box_padding_set(tl, 0);
-	atom_box_spacing_set(tl, 3);
+	atom_box_spacing_set(tl, 2);
 	atom_widget *tr = atom_box_add(trow, ATOM_VERTICAL);
 	atom_expand(tr, 1, 0);
 	atom_box_padding_set(tr, 0);
-	atom_box_spacing_set(tr, 3);
+	atom_box_spacing_set(tr, 2);
 	g_autofree char *cpu_temp_s = format_temp(temps, "cpu");
 	bool temp_urgent = json_object_is_type(dock_json_member(temps, "cpu"), json_type_double) &&
 		json_object_get_double(dock_json_member(temps, "cpu")) > 80.0;
@@ -1559,18 +1648,18 @@ static void render_panel(void)
 
 	atom_separator_add(col);
 	atom_widget *mh = atom_label_add(col, "MOTHERBOARD & FIRMWARE");
-	atom_style(mh, "heading");
+	atom_style(mh, "sysinfo-heading");
 	atom_widget *mrow = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(mrow, 0);
-	atom_box_spacing_set(mrow, 20);
+	atom_box_spacing_set(mrow, 16);
 	atom_widget *ml = atom_box_add(mrow, ATOM_VERTICAL);
 	atom_expand(ml, 1, 0);
 	atom_box_padding_set(ml, 0);
-	atom_box_spacing_set(ml, 3);
+	atom_box_spacing_set(ml, 2);
 	atom_widget *mr = atom_box_add(mrow, ATOM_VERTICAL);
 	atom_expand(mr, 1, 0);
 	atom_box_padding_set(mr, 0);
-	atom_box_spacing_set(mr, 3);
+	atom_box_spacing_set(mr, 2);
 	pair(ml, "Motherboard", dock_json_str(system, "board", "--"), false);
 	pair(ml, "Chassis", dock_json_str(system, "chassis", "--"), false);
 	pair(ml, "Kernel", dock_json_str(system, "kernel", "--"), false);
@@ -1583,18 +1672,18 @@ static void render_panel(void)
 
 	atom_separator_add(col);
 	atom_widget *sh = atom_label_add(col, "MEMORY & STORAGE");
-	atom_style(sh, "heading");
+	atom_style(sh, "sysinfo-heading");
 	atom_widget *srow = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(srow, 0);
-	atom_box_spacing_set(srow, 20);
+	atom_box_spacing_set(srow, 16);
 	atom_widget *sl = atom_box_add(srow, ATOM_VERTICAL);
 	atom_expand(sl, 1, 0);
 	atom_box_padding_set(sl, 0);
-	atom_box_spacing_set(sl, 3);
+	atom_box_spacing_set(sl, 2);
 	atom_widget *sr = atom_box_add(srow, ATOM_VERTICAL);
 	atom_expand(sr, 1, 0);
 	atom_box_padding_set(sr, 0);
-	atom_box_spacing_set(sr, 3);
+	atom_box_spacing_set(sr, 2);
 	g_autofree char *ram_use = g_strdup_printf("%.1f / %.1f GB (%d%%)",
 		dock_json_num(memory, "used_gb", 0), dock_json_num(memory, "total_gb", 0),
 		(int)llround(dock_json_num(memory, "used_percent", 0)));
@@ -1614,18 +1703,18 @@ static void render_panel(void)
 
 	atom_separator_add(col);
 	atom_widget *ih = atom_label_add(col, "I/O & BUS CONTROLLERS");
-	atom_style(ih, "heading");
+	atom_style(ih, "sysinfo-heading");
 	atom_widget *irow = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(irow, 0);
-	atom_box_spacing_set(irow, 20);
+	atom_box_spacing_set(irow, 16);
 	atom_widget *il = atom_box_add(irow, ATOM_VERTICAL);
 	atom_expand(il, 1, 0);
 	atom_box_padding_set(il, 0);
-	atom_box_spacing_set(il, 3);
+	atom_box_spacing_set(il, 2);
 	atom_widget *ir = atom_box_add(irow, ATOM_VERTICAL);
 	atom_expand(ir, 1, 0);
 	atom_box_padding_set(ir, 0);
-	atom_box_spacing_set(ir, 3);
+	atom_box_spacing_set(ir, 2);
 	pair(il, "Ethernet", dock_json_str(io, "ethernet", "--"), false);
 	pair(il, "Wireless", dock_json_str(io, "wifi", "--"), false);
 	g_autofree char *net_s = NULL;
@@ -1654,10 +1743,12 @@ static void render_panel(void)
 
 	atom_separator_add(col);
 	atom_widget *btop = dock_button_add(col, "Open System Monitor (btop)", open_btop, NULL);
-	if (btop)
+	if (btop) {
 		atom_expand(btop, 1, 0);
+		atom_style(btop, "sysinfo-action");
+	}
 	atom_widget *ver = atom_label_add(col, "fred.sysinfo v" SYSINFO_VERSION);
-	atom_style(ver, "muted");
+	atom_style(ver, "small");
 }
 
 static bool panel_refresh_tick(void *unused)
@@ -1708,6 +1799,8 @@ bool sysinfo_panel(atom_widget *parent, void (*close_cb)(void))
 	atom_widget *root = atom_box_add(parent, ATOM_VERTICAL);
 	if (!root)
 		return false;
+	atom_expand(root, 1, 1);
+	atom_box_padding_set(root, 0);
 	struct panel_view *view = g_new0(struct panel_view, 1);
 	view->root = root;
 	view->close_cb = close_cb;

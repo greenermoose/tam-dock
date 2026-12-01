@@ -45,6 +45,7 @@
 #include <unistd.h>
 
 enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, OVERFLOW_WIDTH = 360, OVERLAY_INSET = 34,
+	SYSINFO_WIDTH = 680,
 	MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
 enum { GROUP_LIMIT = 32, CONTROL_LIMIT = 3 * GROUP_LIMIT, OVERFLOW_COLS = 3 };
 enum { PROG_LEVELS = 2 };
@@ -596,6 +597,14 @@ static bool open_popup_sized(struct dock *dock, atom_widget *anchor,
 	return register_menu(dock);
 }
 
+static void fit_popup(struct dock *dock, int preferred_width)
+{
+	if (!dock || !dock->menu)
+		return;
+	if (dock->menu_parent == dock->menu)
+		atom_layer_popup_fit(dock->menu, preferred_width);
+}
+
 static bool open_popup(struct dock *dock, atom_widget *anchor,
 	const struct atom_rect *rect)
 {
@@ -882,6 +891,8 @@ static void show_clock_page(struct dock *dock, bool timezone)
 	if (!page || !(timezone ? clock_timezone(page) :
 	    clock_agenda(page, clock_entry(), save_clock_settings, close_menu)))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_calendar(atom_widget *button, void *data)
@@ -940,14 +951,18 @@ static void back_from_weather(atom_widget *button, void *data)
 static void show_weather(struct dock *dock)
 {
 	atom_widget *col = replace_popup_body(dock);
+	if (col)
+		atom_expand(col, 1, 1);
 	if (col && dock->weather_index != SIZE_MAX) {
 		atom_widget *back = atom_button_add(col, "Back to Overflow");
 		atom_on(back, ATOM_CLICKED, back_from_weather, dock);
 	}
 	if (!col || !weather_panel(col))
 		close_menu();
-	else
+	else {
+		fit_popup(dock, MENU_WIDTH);
 		weather_refresh();
+	}
 }
 
 static void overflow_weather(atom_widget *button, void *data)
@@ -968,12 +983,16 @@ static void back_from_tides(atom_widget *button, void *data)
 static void show_tides(struct dock *dock)
 {
 	atom_widget *col = replace_popup_body(dock);
+	if (col)
+		atom_expand(col, 1, 1);
 	if (col && dock->tides_index != SIZE_MAX) {
 		atom_widget *back = atom_button_add(col, "Back to Overflow");
 		atom_on(back, ATOM_CLICKED, back_from_tides, dock);
 	}
 	if (!col || !tides_panel(col))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_tides(atom_widget *button, void *data)
@@ -1002,6 +1021,8 @@ static void show_agents(struct dock *dock)
 	}
 	if (!col || !agents_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_agents(atom_widget *button, void *data)
@@ -1030,6 +1051,8 @@ static void show_sysinfo(struct dock *dock)
 	}
 	if (!col || !sysinfo_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, SYSINFO_WIDTH);
 }
 
 static void overflow_sysinfo(atom_widget *button, void *data)
@@ -1058,6 +1081,8 @@ static void show_network(struct dock *dock)
 	}
 	if (!col || !network_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_network(atom_widget *button, void *data)
@@ -1086,6 +1111,8 @@ static void show_bluetooth(struct dock *dock)
 	}
 	if (!col || !bluetooth_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_bluetooth(atom_widget *button, void *data)
@@ -1114,6 +1141,8 @@ static void show_audio(struct dock *dock)
 	}
 	if (!col || !audio_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_audio(atom_widget *button, void *data)
@@ -1142,6 +1171,8 @@ static void show_display(struct dock *dock)
 	}
 	if (!col || !display_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_display(atom_widget *button, void *data)
@@ -1170,6 +1201,8 @@ static void show_tray(struct dock *dock)
 	}
 	if (!col || !tray_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void show_tray_menu(struct dock *dock, size_t index)
@@ -1183,6 +1216,8 @@ static void show_tray_menu(struct dock *dock, size_t index)
 	}
 	if (!col || !tray_menu_panel(col, close_menu, index))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_tray(atom_widget *button, void *data)
@@ -1211,6 +1246,8 @@ static void show_power(struct dock *dock)
 	}
 	if (!col || !power_panel(col, close_menu))
 		close_menu();
+	else
+		fit_popup(dock, MENU_WIDTH);
 }
 
 static void overflow_power(atom_widget *button, void *data)
@@ -1298,7 +1335,7 @@ static const char *overflow_glyph_for(const char *id)
 		return bluetooth_label();
 	if (!strcmp(id, AUDIO_ID))
 		return audio_label();
-	if (!strcmp(id, DISPLAY_ID))
+	if (!strcmp(id, DISPLAY_ID) || !strcmp(id, "fred.monitor"))
 		return display_label();
 	if (!strcmp(id, TRAY_ID))
 		return tray_label();
@@ -1433,7 +1470,7 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 		} else if (!strcmp(id, AUDIO_ID)) {
 			button = overflow_tile_add(cell, audio_label(), "Audio",
 				overflow_audio, dock);
-		} else if (!strcmp(id, DISPLAY_ID)) {
+		} else if (!strcmp(id, DISPLAY_ID) || !strcmp(id, "fred.monitor")) {
 			button = overflow_tile_add(cell, display_label(), "Display",
 				overflow_display, dock);
 		} else if (!strcmp(id, TRAY_ID)) {
@@ -1532,7 +1569,8 @@ static bool bar_press(atom_widget *hit, int x, int y,
 	for (size_t i = 0; i < dock->sysinfo_count; i++) {
 		if (hit != dock->sysinfo[i])
 			continue;
-		if (button != ATOM_POINTER_MIDDLE && open_popup(dock, dock->window, &anchor))
+		if (button != ATOM_POINTER_MIDDLE &&
+		    open_popup_sized(dock, dock->window, &anchor, SYSINFO_WIDTH))
 			show_sysinfo(dock);
 		return true;
 	}
@@ -1707,7 +1745,7 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		}
 		return audio;
 	}
-	if (!strcmp(id, DISPLAY_ID)) {
+	if (!strcmp(id, DISPLAY_ID) || !strcmp(id, "fred.monitor")) {
 		atom_widget *display = atom_button_add(row, display_label());
 		if (display) {
 			atom_style(display, "flat");
@@ -2660,7 +2698,15 @@ static bool open_panel_by_id(const char *focused, const char *raw_id)
 	atom_style(card, "card");
 	atom_box_padding_set(card, 0);
 	bool is_disk = strcmp(id, DISK_SPEEDTEST_ID) == 0;
-	atom_min_size(card, is_disk ? 320 : MENU_WIDTH, is_disk ? 0 : 500);
+	bool is_sysinfo = strcmp(id, SYSINFO_ID) == 0;
+	int avail_h = 500;
+	if (dock->output.height > 0) {
+		int sc = dock->output.scale > 0 ? dock->output.scale : 1;
+		avail_h = MAX(200, dock->output.height / sc - BAR_HEIGHT - 24);
+	}
+	atom_min_size(card,
+		is_disk ? 320 : (is_sysinfo ? SYSINFO_WIDTH : MENU_WIDTH),
+		is_disk ? 0 : (is_sysinfo ? avail_h : 500));
 	if (!is_disk)
 		atom_expand(card, 1, 1);
 	atom_align(card, ATOM_CENTER, is_disk ? ATOM_CENTER : (bottom ? ATOM_END : ATOM_START));
