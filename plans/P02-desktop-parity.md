@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.4.0.
+**Status:** In progress on dev at 0.4.1.
 
 ## Goal
 
@@ -140,12 +140,17 @@ as the behavior baseline.
   `Restart=on-failure` keeps it idle; under `tam-dock`, it seeds the
   shared `layout.json` and `settings.json` defaults and execs
   `tam-dock --menu-control`. See [W35](../work/W35-session-integration).
-- **0.4.1** suppresses the Quickshell bar with `TAMLINUX_BAR=0` and
-  disables the corresponding menu and panel services when native
-  ownership is selected, keeping the other Quickshell services active,
-  and routes existing `tam-menu` and `tam-shell` bar, menu and panel
-  calls to the selected owner. Keeps Quickshell selectable on tam-pane
-  for rollback, using the same layout and settings.
+- **0.4.1** implements `tamlinux.disk-speedtest` natively in `tam-dock`
+  (streaming `tam-disk-speedtest` read/write gauges, re-run, and
+  `SIGTERM` cleanup), extends `tam-dock`'s control socket and CLI
+  (`tam-dock menu` + `tam-dock shell`) for all menu, bar, and panel IPC
+  calls, suppresses the Quickshell bar (`TAMLINUX_BAR=0`), `menu`, and
+  `panels` services completely when `tam-dock` is the selected owner
+  while keeping all other Quickshell session services active, and routes
+  `tam-menu` and `tam-shell` (`menu`, `tamlinux.panels`, and dock-owned
+  `tamlinux-shell` methods) to the selected owner. Keeps Quickshell
+  selectable on `tam-pane` for rollback using the same layout and
+  settings. See [W36](../work/W36-owner-routing).
 
 ## Acceptance
 

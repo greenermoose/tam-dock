@@ -12,6 +12,7 @@
 #include "bluetooth-widget.h"
 #include "audio-widget.h"
 #include "display-widget.h"
+#include "disk-speedtest-panel.h"
 #include "dock-util.h"
 #include "power-widget.h"
 #include "tray-widget.h"
@@ -105,6 +106,7 @@ static const char *edge_override, *output_selection;
 static char *layout_path, *settings_path, *hidden_path;
 static struct stat layout_stamp, settings_stamp;
 static struct dock *open_menu;
+static char open_panel_id[64];
 static GPtrArray *menu_callback_data;
 
 static json_object *member(json_object *obj, const char *name)
@@ -216,6 +218,8 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
 	open_menu = NULL;
+	open_panel_id[0] = '\0';
+	disk_speedtest_stop();
 	dock->frozen = false;
 	atom_loop_defer(atom_main_loop(), update_bar_widgets, NULL);
 	g_clear_pointer(&menu_callback_data, g_ptr_array_unref);
@@ -640,14 +644,17 @@ static bool open_overlay(struct dock *dock)
 	return true;
 }
 
-static bool open_shortcut_menu(const char *input, const char *focused, const char *pointer)
+static bool open_menu_route_mode(const char *input, const char *focused,
+	const char *pointer, bool allow_toggle)
 {
 	if (open_menu) {
 		close_menu();
-		return true;
+		if (allow_toggle)
+			return true;
 	}
 	refresh_catalog();
-	const char *route = menu_resolve(menu_data, input);
+	bool pointer_mode = input && strcmp(input, "pointer") == 0;
+	const char *route = menu_resolve(menu_data, pointer_mode ? "root" : input);
 	const char *target = string(member(menu_data, route), "target");
 	const char *action = string(member(menu_data, route), "action");
 	if (*action) {
@@ -656,7 +663,7 @@ static bool open_shortcut_menu(const char *input, const char *focused, const cha
 	}
 	if (*target)
 		route = target;
-	const char *output = !strcmp(route, "start") ? pointer : focused;
+	const char *output = (pointer_mode || !strcmp(route, "start")) ? pointer : focused;
 	struct dock *dock = find_dock(output);
 	if (!dock || !open_overlay(dock))
 		return false;
@@ -673,6 +680,42 @@ static bool open_shortcut_menu(const char *input, const char *focused, const cha
 	dock->menu_parent = card;
 	set_menu_route(dock, route);
 	return open_menu == dock;
+}
+
+static bool handle_menu_cmd(const char *verb, const char *route,
+	const char *focused, const char *pointer, char *reply, size_t reply_size)
+{
+	if (!verb)
+		return false;
+	if (strcmp(verb, "ping") == 0) {
+		g_strlcpy(reply, "ok", reply_size);
+		return true;
+	}
+	if (strcmp(verb, "refresh") == 0) {
+		refresh_catalog();
+		g_strlcpy(reply, "ok", reply_size);
+		return true;
+	}
+	if (strcmp(verb, "status") == 0) {
+		refresh_catalog();
+		size_t rows = menu_data && json_object_is_type(menu_data, json_type_object) ?
+			(size_t)json_object_object_length(menu_data) : 0;
+		snprintf(reply, reply_size, "rows=%zu owner=tam-dock", rows);
+		return true;
+	}
+	if (strcmp(verb, "toggle") == 0) {
+		bool ok = open_menu_route_mode(route, focused, pointer, true);
+		if (ok)
+			g_strlcpy(reply, "ok", reply_size);
+		return ok;
+	}
+	if (strcmp(verb, "summon") == 0) {
+		bool ok = open_menu_route_mode(route, focused, pointer, false);
+		if (ok)
+			g_strlcpy(reply, "ok", reply_size);
+		return ok;
+	}
+	return false;
 }
 
 static bool open_prompt_menu(json_object *payload, const char *focused)
@@ -801,7 +844,8 @@ static bool cycle_clock(void)
 static atom_widget *replace_popup_body(struct dock *dock)
 {
 	atom_del(dock->menu_body);
-	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
+	atom_widget *host = dock->menu_parent ? dock->menu_parent : dock->menu;
+	atom_widget *col = atom_box_add(host, ATOM_VERTICAL);
 	dock->menu_body = col;
 	atom_box_padding_set(col, 8);
 	atom_box_spacing_set(col, 4);
@@ -2531,20 +2575,380 @@ static bool refresh_outputs(void *unused)
 	return true;
 }
 
+static const char *canonical_panel_id(const char *id)
+{
+	if (!id || !*id)
+		return NULL;
+	if (strcmp(id, "fred.monitor") == 0)
+		return DISPLAY_ID;
+	if (strcmp(id, "fred.clock") == 0 ||
+	    strcmp(id, WEATHER_ID) == 0 ||
+	    strcmp(id, TIDES_ID) == 0 ||
+	    strcmp(id, AGENTS_ID) == 0 ||
+	    strcmp(id, SYSINFO_ID) == 0 ||
+	    strcmp(id, "fred.tamversion") == 0 ||
+	    strcmp(id, NETWORK_ID) == 0 ||
+	    strcmp(id, BLUETOOTH_ID) == 0 ||
+	    strcmp(id, AUDIO_ID) == 0 ||
+	    strcmp(id, DISPLAY_ID) == 0 ||
+	    strcmp(id, TRAY_ID) == 0 ||
+	    strcmp(id, POWER_ID) == 0 ||
+	    strcmp(id, DISK_SPEEDTEST_ID) == 0)
+		return id;
+	return NULL;
+}
+
+static bool is_bar_panel_id(const char *id)
+{
+	if (!id)
+		return false;
+	if (strcmp(id, "fred.monitor") == 0)
+		id = DISPLAY_ID;
+	if (strcmp(id, POWER_ID) == 0)
+		return power_visible();
+	if (strcmp(id, DISPLAY_ID) == 0)
+		return display_visible();
+	return strcmp(id, "fred.clock") == 0 ||
+		strcmp(id, WEATHER_ID) == 0 ||
+		strcmp(id, TIDES_ID) == 0 ||
+		strcmp(id, AGENTS_ID) == 0 ||
+		strcmp(id, SYSINFO_ID) == 0 ||
+		strcmp(id, "fred.tamversion") == 0 ||
+		strcmp(id, NETWORK_ID) == 0 ||
+		strcmp(id, BLUETOOTH_ID) == 0 ||
+		strcmp(id, AUDIO_ID) == 0;
+}
+
+static void show_version_notes_panel(struct dock *dock)
+{
+	atom_widget *col = replace_popup_body(dock);
+	if (col)
+		atom_expand(col, 1, 1);
+	atom_widget *scroll = col ? atom_scroller_add(col) : NULL;
+	g_autofree char *notes = version_widget_notes();
+	atom_widget *label = scroll ? atom_label_add(scroll, notes) : NULL;
+	if (!label) {
+		close_menu();
+		return;
+	}
+	atom_expand(scroll, 1, 1);
+	atom_scroller_keyboard_set(scroll, true);
+	atom_label_wrap_set(label, true);
+}
+
+static bool open_panel_by_id(const char *focused, const char *raw_id)
+{
+	const char *id = canonical_panel_id(raw_id);
+	if (!id)
+		return false;
+	struct dock *dock = find_dock(focused);
+	if (!dock)
+		return false;
+
+	close_menu();
+	if (!open_overlay(dock))
+		return false;
+	atom_widget *card = atom_box_add(dock->menu, ATOM_VERTICAL);
+	if (!card) {
+		close_menu();
+		return false;
+	}
+	atom_style(card, "card");
+	atom_box_padding_set(card, 0);
+	bool is_disk = strcmp(id, DISK_SPEEDTEST_ID) == 0;
+	atom_min_size(card, is_disk ? 320 : MENU_WIDTH, is_disk ? 0 : 500);
+	if (!is_disk)
+		atom_expand(card, 1, 1);
+	atom_align(card, ATOM_CENTER, is_disk ? ATOM_CENTER : (bottom ? ATOM_END : ATOM_START));
+	dock->menu_parent = card;
+
+	if (is_disk) {
+		if (!disk_speedtest_panel(card, close_menu)) {
+			close_menu();
+			return false;
+		}
+		g_strlcpy(open_panel_id, id, sizeof(open_panel_id));
+		return open_menu == dock;
+	}
+
+	if (strcmp(id, "fred.clock") == 0)
+		show_clock_page(dock, false);
+	else if (strcmp(id, WEATHER_ID) == 0)
+		show_weather(dock);
+	else if (strcmp(id, TIDES_ID) == 0)
+		show_tides(dock);
+	else if (strcmp(id, AGENTS_ID) == 0)
+		show_agents(dock);
+	else if (strcmp(id, SYSINFO_ID) == 0)
+		show_sysinfo(dock);
+	else if (strcmp(id, "fred.tamversion") == 0)
+		show_version_notes_panel(dock);
+	else if (strcmp(id, NETWORK_ID) == 0)
+		show_network(dock);
+	else if (strcmp(id, BLUETOOTH_ID) == 0)
+		show_bluetooth(dock);
+	else if (strcmp(id, AUDIO_ID) == 0)
+		show_audio(dock);
+	else if (strcmp(id, DISPLAY_ID) == 0)
+		show_display(dock);
+	else if (strcmp(id, TRAY_ID) == 0)
+		show_tray(dock);
+	else if (strcmp(id, POWER_ID) == 0)
+		show_power(dock);
+
+	if (open_menu != dock)
+		return false;
+	g_strlcpy(open_panel_id, id, sizeof(open_panel_id));
+	return true;
+}
+
+static bool save_layout_field(const char *position_val, int transparent_val)
+{
+	if (!layout_path)
+		return false;
+	struct stat stamp = {0};
+	json_object *doc = load_object(layout_path, &stamp);
+	if (!valid_layout(doc)) {
+		json_object_put(doc);
+		if (!layout)
+			return false;
+		const char *serialized = json_object_to_json_string_ext(layout,
+			JSON_C_TO_STRING_PLAIN);
+		doc = serialized ? dock_json_parse_strict(serialized, strlen(serialized),
+			json_type_object) : NULL;
+		if (!doc)
+			return false;
+	}
+	if (position_val)
+		json_object_object_add(doc, "position", json_object_new_string(position_val));
+	if (transparent_val >= 0)
+		json_object_object_add(doc, "transparent",
+			json_object_new_boolean(transparent_val != 0));
+	const char *json = json_object_to_json_string_ext(doc,
+		JSON_C_TO_STRING_PRETTY | JSON_C_TO_STRING_SPACED | JSON_C_TO_STRING_NOSLASHESCAPE);
+	g_autofree char *bytes = json ? g_strdup_printf("%s\n", json) : NULL;
+	bool ok = false;
+	if (bytes) {
+		g_autofree char *dir = g_path_get_dirname(layout_path);
+		if (tam_fs_mkdir_p(dir, 0700))
+			ok = tam_fs_write_atomic(layout_path, bytes, strlen(bytes),
+				TAM_FS_KEEP_MODE, 0600) >= 0;
+	}
+	json_object_put(doc);
+	if (ok) {
+		memset(&layout_stamp, 0, sizeof(layout_stamp));
+		refresh_outputs(NULL);
+	}
+	return ok;
+}
+
+static bool write_bar_flag(bool hide)
+{
+	if (hidden_path) {
+		if (hide) {
+			g_autofree char *dir = g_path_get_dirname(hidden_path);
+			if (!tam_fs_mkdir_p(dir, 0700))
+				return false;
+			if (tam_fs_write_atomic(hidden_path, "", 0, 0, 0600) < 0)
+				return false;
+		} else if (unlink(hidden_path) < 0 && errno != ENOENT) {
+			return false;
+		}
+	}
+	hidden = hide;
+	refresh_outputs(NULL);
+	return true;
+}
+
+static bool handle_shell_cmd(const char *focused, int argc,
+	const char *const *argv, char *reply, size_t reply_size)
+{
+	if (argc < 1 || !argv[0])
+		return false;
+	const char *method = argv[0];
+
+	if (strcmp(method, "toggleBar") == 0 || strcmp(method, "setBar") == 0) {
+		const char *mode = strcmp(method, "toggleBar") == 0 ? "toggle" :
+			(argc >= 2 ? argv[1] : "");
+		bool next = hidden;
+		if (strcmp(mode, "toggle") == 0)
+			next = !hidden;
+		else if (strcmp(mode, "off") == 0)
+			next = true;
+		else if (strcmp(mode, "on") == 0)
+			next = false;
+		else {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		if (!write_bar_flag(next))
+			return false;
+		g_strlcpy(reply, hidden ? "hidden" : "shown", reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "setBarPosition") == 0) {
+		if (argc != 2 || (strcmp(argv[1], "top") != 0 && strcmp(argv[1], "bottom") != 0)) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		edge_override = NULL;
+		save_layout_field(argv[1], -1);
+		bottom = strcmp(argv[1], "bottom") == 0;
+		g_strlcpy(reply, argv[1], reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "toggleBarTransparency") == 0) {
+		json_object *cur = member(layout, "transparent");
+		bool next = !(json_object_is_type(cur, json_type_boolean) &&
+			json_object_get_boolean(cur));
+		save_layout_field(NULL, next ? 1 : 0);
+		g_strlcpy(reply, next ? "transparent" : "opaque", reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "refreshIndicators") == 0) {
+		bar_widgets_refresh(true);
+		size_t live = 0;
+		for (size_t i = 0; i < MAX_OUTPUTS; i++)
+			if (docks[i].window)
+				live++;
+		snprintf(reply, reply_size, "%zu", live);
+		return true;
+	}
+
+	if (strcmp(method, "toggle") == 0 || strcmp(method, "summon") == 0 ||
+	    strcmp(method, "hide") == 0) {
+		if (argc != 2)
+			return false;
+		const char *id = canonical_panel_id(argv[1]);
+		if (!id) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		if (strcmp(method, "hide") == 0) {
+			if (open_menu && strcmp(open_panel_id, id) == 0)
+				close_menu();
+			g_strlcpy(reply, "ok", reply_size);
+			return true;
+		}
+		if (strcmp(method, "toggle") == 0 && open_menu &&
+		    strcmp(open_panel_id, id) == 0) {
+			close_menu();
+			g_strlcpy(reply, "ok", reply_size);
+			return true;
+		}
+		bool ok = open_panel_by_id(focused, id);
+		g_strlcpy(reply, ok ? "ok" : "unknown", reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "call") == 0) {
+		if (argc != 3)
+			return false;
+		const char *id = argv[1];
+		const char *fn = argv[2];
+		if (strcmp(id, POWER_ID) == 0 && strcmp(fn, "togglePercentage") == 0) {
+			power_toggle_percentage();
+			g_strlcpy(reply, "ok", reply_size);
+			return true;
+		}
+		if (strcmp(id, NETWORK_ID) == 0 && strcmp(fn, "showQr") == 0) {
+			if (!open_menu || strcmp(open_panel_id, NETWORK_ID) != 0)
+				open_panel_by_id(focused, NETWORK_ID);
+			network_show_qr();
+			g_strlcpy(reply, "ok", reply_size);
+			return true;
+		}
+		if (strcmp(id, NETWORK_ID) == 0 && strcmp(fn, "speedTest") == 0) {
+			if (!open_menu || strcmp(open_panel_id, NETWORK_ID) != 0)
+				open_panel_by_id(focused, NETWORK_ID);
+			network_speed_test();
+			g_strlcpy(reply, "ok", reply_size);
+			return true;
+		}
+		g_strlcpy(reply, "unknown", reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "togglePanelAt") == 0) {
+		if (argc != 3)
+			return false;
+		const char *section = argv[1];
+		if (strcmp(section, "left") != 0 && strcmp(section, "center") != 0 &&
+		    strcmp(section, "right") != 0) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		char *end = NULL;
+		long idx = strtol(argv[2], &end, 10);
+		if (!end || *end || idx < 1 || idx > GROUP_LIMIT) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		json_object *groups = member(layout, "layout");
+		json_object *list = member(groups, section);
+		if (!json_object_is_type(list, json_type_array)) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		long seen = 0;
+		const char *picked = NULL;
+		size_t n = (size_t)json_object_array_length(list);
+		for (size_t i = 0; i < n; i++) {
+			json_object *item = json_object_array_get_idx(list, i);
+			const char *id = json_object_is_type(item, json_type_string) ?
+				json_object_get_string(item) : string(item, "id");
+			if (!is_bar_panel_id(id))
+				continue;
+			seen++;
+			if (seen == idx) {
+				picked = canonical_panel_id(id);
+				break;
+			}
+		}
+		if (!picked) {
+			g_strlcpy(reply, "unknown", reply_size);
+			return true;
+		}
+		if (open_menu && strcmp(open_panel_id, picked) == 0)
+			close_menu();
+		else
+			open_panel_by_id(focused, picked);
+		g_strlcpy(reply, picked, reply_size);
+		return true;
+	}
+
+	g_strlcpy(reply, "Function not found.", reply_size);
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1 && strcmp(argv[1], "menu") == 0) {
 		if (argc == 4 && strcmp(argv[2], "open") == 0)
 			return dock_menu_send_prompt(argv[3]);
-		if (argc == 3 && strcmp(argv[2], "close") == 0)
-			return dock_menu_send_close();
-		const char *route = argc == 4 ? (dock_menu_route_valid(argv[3]) ? argv[3] : NULL) : "go";
-		if (argc < 3 || argc > 4 || strcmp(argv[2], "toggle") != 0 || !route) {
-			fputs("usage: tam-dock menu toggle [route] | open JSON | close\n", stderr);
-			return 2;
+		if (argc == 3 && (strcmp(argv[2], "close") == 0 ||
+		    strcmp(argv[2], "refresh") == 0 ||
+		    strcmp(argv[2], "ping") == 0 ||
+		    strcmp(argv[2], "status") == 0))
+			return dock_menu_send_verb(argv[2], "");
+		if ((argc == 3 || argc == 4) &&
+		    (strcmp(argv[2], "toggle") == 0 || strcmp(argv[2], "summon") == 0)) {
+			const char *route = argc == 4 ?
+				(dock_menu_route_valid(argv[3]) ? argv[3] : NULL) : "root";
+			if (!route) {
+				fputs("usage: tam-dock menu toggle|summon [route] | open JSON | close | refresh | ping | status\n", stderr);
+				return 2;
+			}
+			return dock_menu_send_verb(argv[2], route);
 		}
-		return dock_menu_send(route);
+		fputs("usage: tam-dock menu toggle|summon [route] | open JSON | close | refresh | ping | status\n", stderr);
+		return 2;
 	}
+	if (argc > 1 && strcmp(argv[1], "shell") == 0)
+		return dock_shell_send(argc - 2, argv + 2);
 	bool control = false;
 	const char *menu_path = getenv("TAMLINUX_MENU_DEFAULT");
 	if (!menu_path)
@@ -2556,7 +2960,8 @@ int main(int argc, char **argv)
 		}
 		if (strcmp(argv[i], "--help") == 0) {
 			puts("usage: tam-dock [--position top|bottom] [--menu FILE] [--menu-control]\n"
-			     "       tam-dock menu toggle [route] | open JSON | close");
+			     "       tam-dock menu toggle|summon [route] | open JSON | close | refresh | ping | status\n"
+			     "       tam-dock shell <method> [arg1 [arg2]]");
 			return 0;
 		}
 		if (strcmp(argv[i], "--position") == 0 && i + 1 < argc)
@@ -2592,7 +2997,7 @@ int main(int argc, char **argv)
 		g_setenv("WAYLAND_DISPLAY", "wayland-0", true);
 	if (atom_init() == 0) {
 		atom_outputs(NULL, 0);
-		if (!*atom_error() && (!control || dock_menu_listen(open_shortcut_menu, open_prompt_menu, close_menu))) {
+		if (!*atom_error() && (!control || dock_menu_listen(handle_menu_cmd, open_prompt_menu, close_menu, handle_shell_cmd))) {
 			struct atom_theme theme = *atom_theme_get();
 			atom_theme_load_string(&theme, "[style]\nwindow.dock-bar.padding = 0\n");
 			if (control)
@@ -2616,6 +3021,7 @@ int main(int argc, char **argv)
 		display_start(display_changed);
 		tray_start(tray_changed);
 		power_start(power_changed);
+		disk_speedtest_start();
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -2640,6 +3046,7 @@ int main(int argc, char **argv)
 		display_stop();
 		tray_stop();
 		power_stop();
+		disk_speedtest_stop();
 		keyboard_layout_stop();
 		atom_shutdown();
 		bar_widgets_stop();

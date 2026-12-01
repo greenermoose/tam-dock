@@ -16,6 +16,8 @@ void network_update(json_object *settings, bool enabled);
 const char *network_label(void);
 const char *network_tooltip(void);
 void network_refresh(void);
+void network_show_qr(void);
+void network_speed_test(void);
 bool network_panel(atom_widget *parent, void (*close_cb)(void));
 
 #endif

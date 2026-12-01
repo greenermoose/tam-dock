@@ -1,0 +1,48 @@
+W36 OWNER ROUTING AND DISK SPEEDTEST (0.4.1)
+
+Date: 2026-12-01
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W35
+
+GUIDANCE
+
+  Fred directed implementing tamlinux.disk-speedtest natively in
+  tam-dock first so tam-dock takes over bar, menu, and all panels
+  completely with zero panel holdouts left on Quickshell, and approved
+  the 0.4.1 implementation plan.
+
+DONE
+
+  - tam-dock: added src/disk-speedtest-panel.{h,c} and unit test
+    tests/disk-speedtest-panel.c. Spawns tam-disk-speedtest with a
+    closed environment, streams disk/read/write lines on atom_main_loop,
+    draws READ and WRITE dial gauges with the 500..15000 MB/s scale
+    stops, supports Measure again and SIGTERM cleanup on dismiss, and
+    supports TAMLINUX_DISK_SPEEDTEST_OFFLINE/_FIXTURE.
+  - tam-dock: exposed network_show_qr() and network_speed_test() in
+    network-widget.{h,c}.
+  - tam-dock: extended menu-control.{h,c} and main.c to support
+    optional single-line OK payloads and full CLI/socket routing for
+    `tam-dock menu toggle|summon|open|close|refresh|ping|status` and
+    `tam-dock shell toggle|summon|hide|call|togglePanelAt|toggleBar|
+    setBar|setBarPosition|toggleBarTransparency|refreshIndicators`
+    (including fred.monitor -> tamlinux.display alias and
+    tamlinux.disk-speedtest).
+  - tam-dock: added headless tests/control-routing.sh wired into
+    `make test`. All unit tests, prog-rows.sh, smoke.sh, and
+    control-routing.sh pass.
+  - tamlinux: updated session_start.py to suppress TAMLINUX_BAR=0,
+    menu, and panels (clearing TAMLINUX_PANELS) when surface_owner is
+    tam-dock while keeping all other Quickshell session services active;
+    updated tam-shell to route menu, tamlinux.panels, and dock-owned
+    tamlinux-shell methods to tam-dock under native ownership (with
+    tam-menu and tam-menu-select following automatically); updated
+    tam-restart-shell to try-restart both tamlinux-shell.service and
+    tamlinux-dock.service; pinned tam-dock 0.4.1 in components.lock.
+
+HANDOFF
+
+  Next slice is 0.4.2 / 0.4.3: rehearse the pinned source install, live
+  switching via ~/.config/tamlinux/shell/owner, and Quickshell rollback
+  on tam-pane, alongside Fred's desktop trial.

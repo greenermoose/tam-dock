@@ -1,26 +1,31 @@
 WHATNOW
 
-Updated: 2026-12-01, with W35
+Updated: 2026-12-01, with W36
 
 STATE
 
-  0.4.0 on dev: UWSM session integration adds tamlinux-dock.service,
-  dock_start.py, and surface_owner.py in tamlinux (selecting quickshell
-  by default or tam-dock via ~/.config/tamlinux/shell/owner /
-  TAMLINUX_SURFACE_OWNER), and switches tam-keys in source-install
-  build.py to native Ta (tam-keys 0.2.8 with ATOM_PREFIX). All 0.3.x
-  widgets, Overflow icon grid, and progressive bar rows remain intact.
+  0.4.1 on dev: adds native tamlinux.disk-speedtest panel (streaming
+  tam-disk-speedtest with read/write gauges and SIGTERM cleanup),
+  extends tam-dock's control socket and CLI (tam-dock menu + tam-dock
+  shell) for all menu, bar, and panel IPC calls, routes tam-menu and
+  tam-shell (menu, tamlinux.panels, and dock-owned tamlinux-shell
+  methods) to the selected surface owner, and suppresses Quickshell's
+  bar (TAMLINUX_BAR=0), menu, and panels services completely under
+  native ownership while keeping all other Quickshell session services
+  active.
 
 NEXT
 
-  1. 0.4.1: route tam-menu and tam-shell calls to the selected owner and
-     suppress only Quickshell bar/menu/panels during native ownership.
-  2. Desktop trial for the 0.3.x panels plus the new rows on
-     Fred's hardware (battery machine, live tray items). Shrink
-     ./playpen/widgets through full, prog, compact, Overflow-only;
+  1. 0.4.2: rehearse the pinned source install and check login, logout,
+     readiness, restart, graphical app launch scope, one owner per
+     command, and a single bar reservation.
+  2. 0.4.3: rehearse rollback to Quickshell on tam-pane with the same
+     settings and repeat desktop checks.
+  3. Desktop trial for the 0.3.x/0.4.x panels plus progressive rows on
+     Fred's hardware (battery machine, live tray items, disk-speedtest).
+     Shrink ./playpen/widgets through full, prog, compact, Overflow-only;
      anchor stays centered, Overflow at the bar end, both edges.
      TAMLINUX_DOCK_ROW_LOG=/tmp/rows.log shows each switch.
-  3. 0.4.2/0.4.3 rehearsal and Quickshell rollback trial.
 
 WAITING FOR FRED
 
@@ -28,10 +33,9 @@ WAITING FOR FRED
   controls, the agents widget and panel, the version widget, the
   system-info panel, the network panel, the Bluetooth panel, the
   audio panel, the display panel, the tray panel, the power panel,
-  the new Overflow grid, and the progressive rows. (W33 did the dev
-  half at 0.3.9; W34 re-ran every dev gate against 0.3.11, green.)
-  playpen/widgets opens them together with sample data. Shrink the
-  playpen window to try Overflow and the progressive rows.
+  the disk-speedtest panel, the Overflow grid, and the progressive rows.
+  (W33 did the dev half at 0.3.9; W34 re-ran every dev gate against
+  0.3.11; W36 added disk-speedtest and control-routing.sh, all green.)
 
 WATCH OUT
 
@@ -49,11 +53,7 @@ WATCH OUT
   Keep order is suffix: anchor plus trailing controls
   (prog_keeps in main.c); the seat proofs need a leading widget
   reachable from Overflow, so do not flip it to prefix.
-  Network offline mode uses TAMLINUX_NETWORK_OFFLINE and
-  TAMLINUX_NETWORK_FIXTURE. Bluetooth offline mode uses
-  TAMLINUX_BLUETOOTH_OFFLINE and TAMLINUX_BLUETOOTH_FIXTURE.
-  Audio offline mode uses TAMLINUX_AUDIO_OFFLINE and
-  TAMLINUX_AUDIO_FIXTURE. Tray offline mode uses TAMLINUX_TRAY_OFFLINE
-  and TAMLINUX_TRAY_FIXTURE.
+  Offline modes: TAMLINUX_{NETWORK,BLUETOOTH,AUDIO,TRAY,POWER,
+  DISK_SPEEDTEST}_OFFLINE and corresponding *_FIXTURE env vars.
   Passphrases never appear in argv. Pairing goes through tam-bt-agent
   (NoInputNoOutput, auto-accept); no PIN UI is expected.

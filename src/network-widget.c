@@ -1334,6 +1334,16 @@ static void run_speed(atom_widget *button, void *unused)
 	render_panel();
 }
 
+void network_show_qr(void)
+{
+	show_qr(NULL, NULL);
+}
+
+void network_speed_test(void)
+{
+	run_speed(NULL, NULL);
+}
+
 static void hide_qr(atom_widget *button, void *unused)
 {
 	(void)button;

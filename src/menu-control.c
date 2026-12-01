@@ -13,8 +13,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, ROUTE_LIMIT = 386, PAYLOAD_LIMIT = 128 * 1024,
-	REQUEST_LIMIT = PAYLOAD_LIMIT + 80 };
+enum { TIMEOUT_MS = 400, PEER_LIMIT = 4, ROUTE_LIMIT = 1024, PAYLOAD_LIMIT = 128 * 1024,
+	REQUEST_LIMIT = PAYLOAD_LIMIT + 80, REPLY_LIMIT = 512 };
 
 struct peer {
 	int fd, timer;
@@ -25,9 +25,10 @@ struct peer {
 static char *socket_path;
 static int listener = -1;
 static struct peer peers[PEER_LIMIT];
-static bool (*toggle_menu)(const char *, const char *, const char *);
+static dock_menu_cb menu_handler;
 static bool (*open_prompt)(json_object *, const char *);
 static void (*close_menu)(void);
+static dock_shell_cb shell_handler;
 
 bool dock_menu_route_valid(const char *name)
 {
@@ -146,9 +147,9 @@ static int send_request(const char *request, const char *failure)
 		return 1;
 	}
 	int status = 1;
+	char reply[REPLY_LIMIT] = "";
 	if (same_user(fd)) {
 		struct timeval timeout = {.tv_usec = TIMEOUT_MS * 1000};
-		char reply[32];
 		if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0) {
 			while (*request) {
 				ssize_t n = send(fd, request, strlen(request), MSG_NOSIGNAL);
@@ -158,14 +159,23 @@ static int send_request(const char *request, const char *failure)
 					break;
 				request += n;
 			}
-			if (!*request && tam_sock_read_line(fd, reply, sizeof(reply), TIMEOUT_MS) >= 0 &&
-			    strcmp(reply, "OK") == 0)
-				status = 0;
+			if (!*request && tam_sock_read_line(fd, reply, sizeof(reply), TIMEOUT_MS) >= 0) {
+				if (strcmp(reply, "OK") == 0) {
+					status = 0;
+				} else if (g_str_has_prefix(reply, "OK ")) {
+					puts(reply + 3);
+					status = 0;
+				}
+			}
 		}
 	}
 	close(fd);
-	if (status)
-		fprintf(stderr, "tam-dock: %s\n", failure);
+	if (status) {
+		if (g_str_has_prefix(reply, "ERR ") && reply[4])
+			fprintf(stderr, "tam-dock: %s\n", reply + 4);
+		else
+			fprintf(stderr, "tam-dock: %s\n", failure);
+	}
 	return status;
 }
 
@@ -176,6 +186,33 @@ int dock_menu_send(const char *route)
 	compositor_output(true, pointer);
 	g_autofree char *request = g_strdup_printf("%s\t%s\t%s\n", route, focused, pointer);
 	return send_request(request, "could not toggle the menu on the initiating output");
+}
+
+int dock_menu_send_verb(const char *verb, const char *route)
+{
+	if (!verb)
+		return 2;
+	if (strcmp(verb, "toggle") == 0)
+		return dock_menu_send(route && *route ? route : "root");
+	if (strcmp(verb, "close") == 0)
+		return dock_menu_send_close();
+	if (strcmp(verb, "refresh") == 0 || strcmp(verb, "ping") == 0 ||
+	    strcmp(verb, "status") == 0) {
+		g_autofree char *request = g_strdup_printf("\t%s\n", verb);
+		return send_request(request, "menu control request failed");
+	}
+	if (strcmp(verb, "summon") == 0) {
+		const char *target = route && *route ? route : "root";
+		if (!dock_menu_route_valid(target))
+			return 2;
+		char focused[64] = "", pointer[64] = "";
+		compositor_output(false, focused);
+		compositor_output(true, pointer);
+		g_autofree char *request = g_strdup_printf("\tsummon\t%s\t%s\t%s\n",
+			target, focused, pointer);
+		return send_request(request, "could not summon the menu on the initiating output");
+	}
+	return 2;
 }
 
 int dock_menu_send_prompt(const char *payload)
@@ -204,11 +241,81 @@ int dock_menu_send_close(void)
 	return send_request("\tclose\n", "could not close the menu");
 }
 
-static bool dispatch_request(char *request)
+int dock_shell_send(int argc, char **argv)
+{
+	if (argc < 1 || argc > 3) {
+		fputs("usage: tam-dock shell <method> [arg1 [arg2]]\n", stderr);
+		return 2;
+	}
+	for (int i = 0; i < argc; i++) {
+		if (!dock_menu_route_valid(argv[i])) {
+			fputs("tam-dock: invalid shell control argument\n", stderr);
+			return 2;
+		}
+	}
+	char focused[64] = "";
+	compositor_output(false, focused);
+	GString *req = g_string_new("\tshell\t");
+	g_string_append(req, focused);
+	for (int i = 0; i < argc; i++) {
+		g_string_append_c(req, '\t');
+		g_string_append(req, argv[i]);
+	}
+	g_string_append_c(req, '\n');
+	int rc = send_request(req->str, "shell control request failed");
+	g_string_free(req, true);
+	return rc;
+}
+
+static bool dispatch_request(char *request, char *reply, size_t reply_size)
 {
 	if (!strcmp(request, "\tclose")) {
 		close_menu();
+		g_strlcpy(reply, "ok", reply_size);
 		return true;
+	}
+	if (!strcmp(request, "\tping") || !strcmp(request, "\trefresh") ||
+	    !strcmp(request, "\tstatus")) {
+		return menu_handler && menu_handler(request + 1, "", "", "", reply, reply_size);
+	}
+	if (g_str_has_prefix(request, "\tsummon\t")) {
+		char *route = request + strlen("\tsummon\t");
+		char *output = strchr(route, '\t');
+		if (!output)
+			return false;
+		*output++ = 0;
+		char *pointer = strchr(output, '\t');
+		if (pointer)
+			*pointer++ = 0;
+		else
+			pointer = output;
+		return menu_handler && dock_menu_route_valid(route) &&
+			output_name_valid(output) && output_name_valid(pointer) &&
+			menu_handler("summon", route, output, pointer, reply, reply_size);
+	}
+	if (g_str_has_prefix(request, "\tshell\t")) {
+		char *output = request + strlen("\tshell\t");
+		char *rest = strchr(output, '\t');
+		if (!rest)
+			return false;
+		*rest++ = 0;
+		if (!output_name_valid(output))
+			return false;
+		const char *argv[3] = {NULL, NULL, NULL};
+		int argc = 0;
+		char *p = rest;
+		while (p && argc < 3) {
+			char *tab = strchr(p, '\t');
+			if (tab)
+				*tab++ = 0;
+			if (!dock_menu_route_valid(p))
+				return false;
+			argv[argc++] = p;
+			p = tab;
+		}
+		if (p || argc < 1)
+			return false;
+		return shell_handler && shell_handler(output, argc, argv, reply, reply_size);
 	}
 	if (g_str_has_prefix(request, "\topen\t")) {
 		char *output = request + strlen("\topen\t");
@@ -232,8 +339,9 @@ static bool dispatch_request(char *request)
 		*pointer++ = 0;
 	else
 		pointer = output;
-	return dock_menu_route_valid(request) && output_name_valid(output) &&
-		output_name_valid(pointer) && toggle_menu(request, output, pointer);
+	return menu_handler && dock_menu_route_valid(request) &&
+		output_name_valid(output) && output_name_valid(pointer) &&
+		menu_handler("toggle", request, output, pointer, reply, reply_size);
 }
 
 static void accept_peers(int fd, unsigned events, void *data);
@@ -268,12 +376,24 @@ static void peer_read(int fd, unsigned events, void *data)
 			if (!end && peer->len < limit)
 				return;
 			bool ok = false;
+			char reply[REPLY_LIMIT - 8] = "";
 			if (peer->len <= limit && end == peer->request + peer->len - 1 &&
 			    !memchr(peer->request, 0, peer->len)) {
 				*end = 0;
-				ok = dispatch_request(peer->request);
+				ok = dispatch_request(peer->request, reply, sizeof(reply));
 			}
-			send(fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4, MSG_NOSIGNAL);
+			char line[REPLY_LIMIT];
+			int len = 0;
+			if (ok && reply[0])
+				len = snprintf(line, sizeof(line), "OK %s\n", reply);
+			else if (ok)
+				len = snprintf(line, sizeof(line), "OK\n");
+			else if (reply[0])
+				len = snprintf(line, sizeof(line), "ERR %s\n", reply);
+			else
+				len = snprintf(line, sizeof(line), "ERR\n");
+			if (len > 0)
+				send(fd, line, (size_t)MIN(len, (int)sizeof(line) - 1), MSG_NOSIGNAL);
 		}
 	}
 	peer_close(peer);
@@ -307,14 +427,16 @@ static void accept_peers(int fd, unsigned events, void *data)
 	atom_loop_unwatch(atom_main_loop(), listener);
 }
 
-bool dock_menu_listen(bool (*toggle)(const char *, const char *, const char *),
-	bool (*prompt)(json_object *, const char *), void (*close_current)(void))
+bool dock_menu_listen(dock_menu_cb menu_cmd,
+	bool (*prompt)(json_object *, const char *),
+	void (*close_current)(void), dock_shell_cb shell_cmd)
 {
 	for (size_t i = 0; i < G_N_ELEMENTS(peers); i++)
 		peers[i].fd = -1;
-	toggle_menu = toggle;
+	menu_handler = menu_cmd;
 	open_prompt = prompt;
 	close_menu = close_current;
+	shell_handler = shell_cmd;
 	socket_path = control_path();
 	if (socket_path)
 		listener = tam_sock_listen(socket_path, 0600, PEER_LIMIT);
