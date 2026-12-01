@@ -5,6 +5,7 @@
 
 #include <inttypes.h>
 #include <langinfo.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -267,11 +268,12 @@ struct agenda {
 	int birth_year, expectancy;
 	clock_save_fn save;
 	void (*close)(void);
-	enum { EDIT_NONE, EDIT_LIFE, EDIT_EVENT } editing;
-	enum { PENDING_NONE, PENDING_LIFE, PENDING_CLEAR } pending;
+	enum { EDIT_NONE, EDIT_LIFE, EDIT_EVENT, EDIT_SETTINGS } editing;
+	enum { PENDING_NONE, PENDING_LIFE, PENDING_CLEAR, PENDING_DAY } pending;
+	int pending_day_offset;
 	enum { PICK_NONE, PICK_MONTH, PICK_YEAR } picker;
 	int year_page_start;
-	bool bars_menu_open;
+	bool show_year_bar, show_life_bar, show_week_numbers;
 	bool stale, all_day;
 	gint64 year_press, life_press;
 	atom_widget *title, *start, *end, *location, *times, *born, *span;
@@ -279,8 +281,6 @@ struct agenda {
 	char *message, *delete_uid;
 };
 static struct agenda *open_agenda;
-static bool show_year_bar = true;
-static bool show_life_bar = true;
 
 static void agenda_destroy(atom_widget *widget, void *data)
 {
@@ -446,10 +446,8 @@ static GDateTime *first_day(GDateTime *date)
 		1, 12, 0, 0);
 }
 
-static void select_day(atom_widget *button, void *data)
+static void select_day_offset(struct agenda *agenda, int offset)
 {
-	struct agenda *agenda = data;
-	int offset = GPOINTER_TO_INT(atom_data_get(button));
 	GDateTime *day = g_date_time_add_days(agenda->month, offset);
 	if (day) {
 		agenda->focus_day = true;
@@ -516,10 +514,12 @@ static bool save_values(struct agenda *agenda, json_object *values)
 	return saved;
 }
 
-static void toggle_week_start(struct agenda *agenda)
+static void set_week_start(struct agenda *agenda, unsigned next)
 {
 	static const char *const names[] = { "sunday", "monday" };
-	unsigned next = agenda->week_start == 1 ? 0 : 1;
+	next = next ? 1 : 0;
+	if (agenda->week_start == next)
+		return;
 	json_object *values = json_object_new_object();
 	json_object_object_add(values, "weekStartDay", json_object_new_string(names[next]));
 	/* Applied here as well, so the grid follows even without a layout entry. */
@@ -528,10 +528,9 @@ static void toggle_week_start(struct agenda *agenda)
 	render_agenda(agenda);
 }
 
-static void week_start_button(atom_widget *button, void *data)
+static void toggle_week_start(struct agenda *agenda)
 {
-	(void)button;
-	toggle_week_start(data);
+	set_week_start(agenda, agenda->week_start == 1 ? 0 : 1);
 }
 
 static void save_form(struct agenda *agenda)
@@ -654,6 +653,8 @@ static void run_pending(void *unused)
 		edit_life(agenda);
 	else if (pending == PENDING_CLEAR)
 		clear_life(agenda);
+	else if (pending == PENDING_DAY)
+		select_day_offset(agenda, agenda->pending_day_offset);
 }
 
 struct bar_data { struct agenda *agenda; bool life; };
@@ -971,55 +972,345 @@ static atom_widget *section(atom_widget *col, struct agenda *agenda, bool keys)
 	return box;
 }
 
-static void calendar_grid(atom_widget *parent, struct agenda *agenda, json_object *events)
+struct cal_cell {
+	int day_num;
+	int offset;
+	bool in_month;
+	bool is_today;
+	bool is_selected;
+	atom_color dots[4];
+	int dot_count;
+};
+
+struct cal_grid {
+	struct agenda *agenda;
+	bool show_weeks;
+	int hover_row;
+	int hover_col;
+	int week_nums[6];
+	char headers[7][4];
+	struct cal_cell cells[6][7];
+	struct atom_rect last_area;
+};
+
+static atom_color cal_with_alpha(atom_color c, uint8_t a)
 {
+	return ((atom_color)a << 24) | (c & 0x00ffffffu);
+}
+
+static void cal_grid_metrics(const struct cal_grid *g, const atom_widget *canvas,
+	struct atom_rect area, int *hdr_h, int *w_area, double *day_w, double *row_h)
+{
+	*hdr_h = atom_widget_px(canvas, 22);
+	if (*hdr_h < 16)
+		*hdr_h = 16;
+	if (g->show_weeks) {
+		*w_area = (int)lround(area.w * 0.13);
+		int min_w = atom_widget_px(canvas, 32);
+		if (*w_area < min_w)
+			*w_area = min_w;
+	} else {
+		*w_area = 0;
+	}
+	*day_w = (double)(area.w - *w_area) / 7.0;
+	*row_h = (double)(area.h - *hdr_h) / 6.0;
+}
+
+static void draw_cal_grid(atom_widget *canvas, struct atom_surface *s,
+	struct atom_rect area, void *data)
+{
+	struct cal_grid *g = data;
+	g->last_area = area;
+	atom_color bg = atom_widget_color(canvas, "bg");
+	atom_color fg = atom_widget_color(canvas, "fg");
+	atom_color accent = atom_widget_color(canvas, "accent");
+	atom_draw_fill(s, area, bg);
+
+	int hdr_h = 0, w_area = 0;
+	double day_w = 0, row_h = 0;
+	cal_grid_metrics(g, canvas, area, &hdr_h, &w_area, &day_w, &row_h);
+	if (day_w < 8 || row_h < 8)
+		return;
+
+	struct atom_font *f_hdr = atom_widget_font(canvas, ATOM_FONT_SANS, 10);
+	struct atom_font *f_num = atom_widget_font(canvas, ATOM_FONT_SANS, 12);
+	struct atom_font *f_wk = atom_widget_font(canvas, ATOM_FONT_SANS, 10);
+
+	atom_color hdr_col = cal_with_alpha(fg, 130);
+	atom_color wk_col = cal_with_alpha(fg, 110);
+	atom_color in_month_col = cal_with_alpha(fg, 245);
+	atom_color out_month_col = cal_with_alpha(fg, 95);
+	atom_color div_col = cal_with_alpha(fg, 48);
+
+	int pad_div = atom_widget_px(canvas, 4);
+	int w_col_w = g->show_weeks ? (w_area - pad_div) : 0;
+
+	/* Header row: W and SUN..SAT */
+	if (f_hdr) {
+		int ty = area.y + (hdr_h - f_hdr->line_h) / 2 + f_hdr->ascent;
+		if (g->show_weeks) {
+			int tw = atom_text_width(f_hdr, "W", 1);
+			int tx = area.x + (w_col_w - tw) / 2;
+			atom_text_draw_fit(s, f_hdr, tx, ty, "W", 1, w_col_w, hdr_col);
+		}
+		for (int c = 0; c < 7; c++) {
+			int cx = area.x + w_area + (int)lround(c * day_w);
+			int cw = (int)lround((c + 1) * day_w) - (int)lround(c * day_w);
+			size_t len = strlen(g->headers[c]);
+			int tw = atom_text_width(f_hdr, g->headers[c], len);
+			int tx = cx + (cw - tw) / 2;
+			atom_text_draw_fit(s, f_hdr, tx, ty, g->headers[c], len, cw, hdr_col);
+		}
+	}
+
+	/* Vertical divider line between week numbers and days */
+	if (g->show_weeks) {
+		int line_w = atom_widget_px(canvas, 1);
+		if (line_w < 1)
+			line_w = 1;
+		int div_x = area.x + w_area - pad_div / 2 - line_w / 2;
+		int top_pad = atom_widget_px(canvas, 4);
+		int bot_pad = atom_widget_px(canvas, 4);
+		struct atom_rect div_r = {
+			div_x,
+			area.y + hdr_h + top_pad,
+			line_w,
+			area.h - hdr_h - top_pad - bot_pad
+		};
+		if (div_r.h > 0)
+			atom_draw_fill(s, div_r, div_col);
+	}
+
+	int inset = atom_widget_px(canvas, 2);
+	int rad = atom_widget_px(canvas, 5);
+	int bw = atom_widget_px(canvas, 1);
+	if (bw < 1)
+		bw = 1;
+	float dot_r = (float)atom_widget_px(canvas, 2) + 0.5f;
+	float dot_step = (float)atom_widget_px(canvas, 7);
+
+	for (int r = 0; r < 6; r++) {
+		int ry = area.y + hdr_h + (int)lround(r * row_h);
+		int rh = (int)lround((r + 1) * row_h) - (int)lround(r * row_h);
+
+		if (g->show_weeks && f_wk) {
+			char wbuf[8];
+			g_snprintf(wbuf, sizeof(wbuf), "%d", g->week_nums[r]);
+			size_t wlen = strlen(wbuf);
+			int tw = atom_text_width(f_wk, wbuf, wlen);
+			int tx = area.x + (w_col_w - tw) / 2;
+			int ty = ry + (rh - f_wk->line_h) / 2 + f_wk->ascent - atom_widget_px(canvas, 3);
+			atom_text_draw_fit(s, f_wk, tx, ty, wbuf, wlen, w_col_w, wk_col);
+		}
+
+		for (int c = 0; c < 7; c++) {
+			const struct cal_cell *cell = &g->cells[r][c];
+			int cx = area.x + w_area + (int)lround(c * day_w);
+			int cw = (int)lround((c + 1) * day_w) - (int)lround(c * day_w);
+			struct atom_rect cr = {
+				cx + inset,
+				ry + inset,
+				cw - 2 * inset,
+				rh - 2 * inset
+			};
+			bool hovered = (r == g->hover_row && c == g->hover_col);
+
+			if (cell->is_selected) {
+				atom_draw_rrect(s, cr, rad, cal_with_alpha(accent, 48));
+				atom_draw_rrect_border(s, cr, rad, bw, cal_with_alpha(accent, 190));
+			} else if (cell->is_today) {
+				if (hovered)
+					atom_draw_rrect(s, cr, rad, cal_with_alpha(fg, 22));
+				atom_draw_rrect_border(s, cr, rad, bw, cal_with_alpha(accent, 140));
+			} else if (hovered) {
+				atom_draw_rrect(s, cr, rad, cal_with_alpha(fg, 22));
+			}
+
+			/* Day number */
+			if (f_num) {
+				char dbuf[8];
+				g_snprintf(dbuf, sizeof(dbuf), "%d", cell->day_num);
+				size_t dlen = strlen(dbuf);
+				int tw = atom_text_width(f_num, dbuf, dlen);
+				int tx = cx + (cw - tw) / 2;
+				int num_area_h = rh - atom_widget_px(canvas, 10);
+				int ty = ry + (num_area_h - f_num->line_h) / 2 + f_num->ascent + atom_widget_px(canvas, 1);
+				atom_color tc = (cell->is_today || cell->is_selected)
+					? accent
+					: (cell->in_month ? in_month_col : out_month_col);
+				atom_text_draw_fit(s, f_num, tx, ty, dbuf, dlen, cw, tc);
+			}
+
+			/* Colored event dots under the day number */
+			if (cell->dot_count > 0) {
+				float total_w = (cell->dot_count - 1) * dot_step;
+				float start_x = cx + cw * 0.5f - total_w * 0.5f;
+				float dot_y = (float)(ry + rh - atom_widget_px(canvas, 7));
+				for (int d = 0; d < cell->dot_count; d++) {
+					atom_draw_disc(s, start_x + d * dot_step, dot_y, dot_r, cell->dots[d]);
+				}
+			}
+		}
+	}
+}
+
+static bool cal_grid_hit(const struct cal_grid *g, const atom_widget *canvas,
+	int x, int y, int *out_row, int *out_col)
+{
+	int hdr_h = 0, w_area = 0;
+	double day_w = 0, row_h = 0;
+	cal_grid_metrics(g, canvas, g->last_area, &hdr_h, &w_area, &day_w, &row_h);
+	if (day_w <= 0 || row_h <= 0 || y < hdr_h || x < w_area)
+		return false;
+	int r = (int)((y - hdr_h) / row_h);
+	int c = (int)((x - w_area) / day_w);
+	if (r < 0 || r >= 6 || c < 0 || c >= 7)
+		return false;
+	*out_row = r;
+	*out_col = c;
+	return true;
+}
+
+static bool input_cal_grid(atom_widget *canvas, const struct atom_canvas_input *in, void *data)
+{
+	struct cal_grid *g = data;
+	struct agenda *agenda = g->agenda;
+	if (!agenda)
+		return false;
+
+	if (in->type == ATOM_CANVAS_MOTION) {
+		int r = -1, c = -1;
+		bool hit = cal_grid_hit(g, canvas, in->x, in->y, &r, &c);
+		atom_canvas_cursor_set(canvas, hit ? ATOM_CANVAS_CURSOR_POINTER : ATOM_CANVAS_CURSOR_DEFAULT);
+		if (r != g->hover_row || c != g->hover_col) {
+			g->hover_row = r;
+			g->hover_col = c;
+			atom_canvas_redraw(canvas);
+		}
+		return false;
+	}
+	if (in->type == ATOM_CANVAS_LEAVE) {
+		if (g->hover_row != -1 || g->hover_col != -1) {
+			g->hover_row = -1;
+			g->hover_col = -1;
+			atom_canvas_redraw(canvas);
+		}
+		return false;
+	}
+	if (in->type == ATOM_CANVAS_PRESS && in->button == ATOM_POINTER_LEFT) {
+		int r = -1, c = -1;
+		if (cal_grid_hit(g, canvas, in->x, in->y, &r, &c) && agenda->pending == PENDING_NONE) {
+			agenda->pending_day_offset = g->cells[r][c].offset;
+			agenda->pending = PENDING_DAY;
+			atom_loop_defer(atom_main_loop(), run_pending, NULL);
+			return true;
+		}
+		return false;
+	}
+	if (in->type == ATOM_CANVAS_KEY && agenda->pending == PENDING_NONE) {
+		int delta = 0;
+		if (in->key == ATOM_KEY_LEFT)
+			delta = -1;
+		else if (in->key == ATOM_KEY_RIGHT)
+			delta = 1;
+		else if (in->key == ATOM_KEY_UP)
+			delta = -7;
+		else if (in->key == ATOM_KEY_DOWN)
+			delta = 7;
+		if (delta != 0) {
+			GTimeSpan diff = g_date_time_difference(agenda->day, agenda->month);
+			int cur_off = (int)(diff / G_TIME_SPAN_DAY);
+			agenda->pending_day_offset = cur_off + delta;
+			agenda->pending = PENDING_DAY;
+			atom_loop_defer(atom_main_loop(), run_pending, NULL);
+			return true;
+		}
+	}
+	return false;
+}
+
+static void free_cal_grid(atom_widget *widget, void *data)
+{
+	(void)widget;
+	g_free(data);
+}
+
+static atom_widget *calendar_grid(atom_widget *parent, struct agenda *agenda, json_object *events)
+{
+	struct cal_grid *g = g_new0(struct cal_grid, 1);
+	g->agenda = agenda;
+	g->show_weeks = agenda->show_week_numbers;
+	g->hover_row = -1;
+	g->hover_col = -1;
+
+	for (unsigned i = 0; i < 7; i++) {
+		const char *wd = weekdays[(agenda->week_start + i + 6) % 7];
+		for (int k = 0; k < 3 && wd[k]; k++)
+			g->headers[i][k] = g_ascii_toupper(wd[k]);
+		g->headers[i][3] = '\0';
+	}
+
 	int weekday = g_date_time_get_day_of_week(agenda->month) % 7;
 	int lead = (weekday + 7 - (int)agenda->week_start) % 7;
-	atom_widget *table = atom_table_add(parent, 8, 7);
-	if (!table)
-		return;
-	atom_table_spacing_set(table, 2, 2);
-	atom_widget *week = button_add(atom_table_cell_add(table, 0, 0, 1, 1), "W",
-		week_start_button, agenda);
-	atom_style(week, "flat");
-	atom_tooltip_set(week, agenda->week_start == 1 ? "Start weeks on Sunday (w)" :
-		"Start weeks on Monday (w)");
-	for (unsigned i = 0; i < 7; i++) {
-		g_autofree char *name = g_strndup(weekdays[(agenda->week_start + i + 6) % 7], 2);
-		atom_table_column_expand_set(table, i + 1, 1);
-		atom_label_add(atom_table_cell_add(table, i + 1, 0, 1, 1), name);
-	}
+	int cur_month = g_date_time_get_month(agenda->month);
+	int cur_year = g_date_time_get_year(agenda->month);
 	g_autofree char *selected = g_date_time_format(agenda->day, "%F");
 	g_autofree char *today = g_date_time_format(agenda->today, "%F");
+	size_t n_ev = event_count(events);
+
 	for (int row = 0; row < 6; row++) {
 		int thursday = (4 + 7 - (int)agenda->week_start) % 7;
 		g_autoptr(GDateTime) anchor = g_date_time_add_days(agenda->month, row * 7 - lead + thursday);
-		char number[4];
-		g_snprintf(number, sizeof(number), "%02d", anchor ? g_date_time_get_week_of_year(anchor) : 0);
-		atom_label_add(atom_table_cell_add(table, 0, row + 1, 1, 1), number);
+		g->week_nums[row] = anchor ? g_date_time_get_week_of_year(anchor) : 0;
+
 		for (int col = 0; col < 7; col++) {
 			int offset = row * 7 + col - lead;
 			g_autoptr(GDateTime) date = g_date_time_add_days(agenda->month, offset);
 			if (!date)
 				continue;
+			struct cal_cell *cell = &g->cells[row][col];
+			cell->day_num = g_date_time_get_day_of_month(date);
+			cell->offset = offset;
+			cell->in_month = g_date_time_get_month(date) == cur_month &&
+				g_date_time_get_year(date) == cur_year;
 			g_autofree char *key = g_date_time_format(date, "%F");
-			bool marked = false;
-			for (size_t i = 0; i < event_count(events) && !marked; i++)
-				marked = clock_event_on_day(json_object_array_get_idx(events, i), key);
-			g_autofree char *text = g_strdup_printf("%d%s", g_date_time_get_day_of_month(date),
-				marked ? "·" : "");
-			atom_widget *day = button_add(atom_table_cell_add(table, col + 1, row + 1, 1, 1),
-				text, select_day, agenda);
-			if (!day)
-				continue;
-			atom_expand(day, 1, 0);
-			atom_data_set(day, GINT_TO_POINTER(offset));
-			atom_style(day, !strcmp(key, selected) ? "accent" :
-				!strcmp(key, today) ? "default" : "flat");
-			if (!strcmp(key, selected) && agenda->focus_day)
-				atom_focus(day);
+			cell->is_today = !strcmp(key, today);
+			cell->is_selected = !strcmp(key, selected);
+
+			for (size_t i = 0; i < n_ev && cell->dot_count < 4; i++) {
+				json_object *ev = json_object_array_get_idx(events, i);
+				if (!clock_event_on_day(ev, key) || !account_matches(agenda, ev))
+					continue;
+				const char *cs = string(ev, "color", "");
+				atom_color dc = ATOM_RGB(0x42, 0x85, 0xf4);
+				if (*cs)
+					atom_color_parse(cs, &dc);
+				bool dup = false;
+				for (int d = 0; d < cell->dot_count; d++) {
+					if (cell->dots[d] == dc) {
+						dup = true;
+						break;
+					}
+				}
+				if (!dup)
+					cell->dots[cell->dot_count++] = dc;
+			}
 		}
 	}
+
+	atom_widget *canvas = atom_canvas_add(parent, draw_cal_grid, g);
+	if (!canvas || atom_on(canvas, ATOM_DESTROY, free_cal_grid, g) != 0) {
+		atom_del(canvas);
+		g_free(g);
+		return NULL;
+	}
+	atom_expand(canvas, 1, 0);
+	atom_min_size(canvas, 340, 254);
+	atom_canvas_input_set(canvas, input_cal_grid, g);
+	atom_canvas_cursor_set(canvas, ATOM_CANVAS_CURSOR_DEFAULT);
+	if (agenda->focus_day)
+		atom_focus(canvas);
+	return canvas;
 }
 
 /* manage-event.py deletes from local.ics only, so other files keep their events. */
@@ -1142,19 +1433,42 @@ static void carousel_years_cb(atom_widget *button, void *data)
 	render_agenda(agenda);
 }
 
-static void toggle_bars_menu(atom_widget *button, void *data)
+static void toggle_settings_cb(atom_widget *button, void *data)
 {
 	(void)button;
 	struct agenda *agenda = data;
-	agenda->bars_menu_open = !agenda->bars_menu_open;
-	render_agenda(agenda);
+	if (agenda->editing == EDIT_SETTINGS) {
+		end_editing(agenda);
+	} else {
+		save_form(agenda);
+		agenda->editing = EDIT_SETTINGS;
+		agenda->picker = PICK_NONE;
+		set_message(agenda, NULL);
+		render_agenda(agenda);
+	}
+}
+
+static void close_calendar_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	if (agenda->close)
+		agenda->close();
+}
+
+static void save_bool_setting(struct agenda *agenda, const char *key, bool val)
+{
+	json_object *values = json_object_new_object();
+	json_object_object_add(values, key, json_object_new_boolean(val));
+	save_values(agenda, values);
 }
 
 static void toggle_year_bar_cb(atom_widget *button, void *data)
 {
 	(void)button;
 	struct agenda *agenda = data;
-	show_year_bar = !show_year_bar;
+	agenda->show_year_bar = !agenda->show_year_bar;
+	save_bool_setting(agenda, "showYearBar", agenda->show_year_bar);
 	render_agenda(agenda);
 }
 
@@ -1162,20 +1476,109 @@ static void toggle_life_bar_cb(atom_widget *button, void *data)
 {
 	(void)button;
 	struct agenda *agenda = data;
-	if (show_life_bar && agenda->birth_year > 0) {
-		show_life_bar = false;
+	if (agenda->show_life_bar && agenda->birth_year > 0) {
+		agenda->show_life_bar = false;
+		save_bool_setting(agenda, "showLifeBar", false);
 	} else {
-		show_life_bar = true;
-		if (agenda->birth_year <= 0)
-			agenda->editing = EDIT_LIFE;
+		agenda->show_life_bar = true;
+		save_bool_setting(agenda, "showLifeBar", true);
+		if (agenda->birth_year <= 0) {
+			edit_life(agenda);
+			return;
+		}
 	}
 	render_agenda(agenda);
+}
+
+static void toggle_week_numbers_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	struct agenda *agenda = data;
+	agenda->show_week_numbers = !agenda->show_week_numbers;
+	save_bool_setting(agenda, "showWeekNumbers", agenda->show_week_numbers);
+	render_agenda(agenda);
+}
+
+static void week_sunday_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	set_week_start(data, 0);
+}
+
+static void week_monday_cb(atom_widget *button, void *data)
+{
+	(void)button;
+	set_week_start(data, 1);
+}
+
+static void settings_modal(atom_widget *parent, struct agenda *agenda)
+{
+	atom_widget *box = atom_box_add(parent, ATOM_VERTICAL);
+	if (!box)
+		return;
+	atom_box_spacing_set(box, 8);
+	atom_style(box, "card");
+	atom_scope_key(box, 0, ATOM_KEY_ESC, cancel_editing, agenda);
+	atom_style(atom_label_add(box, "Calendar settings"), "heading");
+
+	atom_widget *r1 = atom_box_add(box, ATOM_HORIZONTAL);
+	atom_box_spacing_set(r1, 8);
+	atom_widget *l1 = atom_label_add(r1, "Year bar");
+	atom_expand(l1, 1, 0);
+	atom_widget *b1 = button_add(r1, agenda->show_year_bar ? "On" : "Off",
+		toggle_year_bar_cb, agenda);
+	if (b1 && agenda->show_year_bar)
+		atom_style(b1, "accent");
+
+	atom_widget *r2 = atom_box_add(box, ATOM_HORIZONTAL);
+	atom_box_spacing_set(r2, 8);
+	atom_widget *l2 = atom_label_add(r2, "Life bar");
+	atom_expand(l2, 1, 0);
+	atom_widget *e2 = button_add(r2, "Edit…", edit_life_button, agenda);
+	if (e2)
+		atom_style(e2, "flat");
+	bool life_on = agenda->show_life_bar && agenda->birth_year > 0;
+	atom_widget *b2 = button_add(r2, life_on ? "On" : "Off",
+		toggle_life_bar_cb, agenda);
+	if (b2 && life_on)
+		atom_style(b2, "accent");
+
+	atom_widget *r3 = atom_box_add(box, ATOM_HORIZONTAL);
+	atom_box_spacing_set(r3, 8);
+	atom_widget *l3 = atom_label_add(r3, "Week numbers");
+	atom_expand(l3, 1, 0);
+	atom_widget *b3 = button_add(r3, agenda->show_week_numbers ? "Show" : "Hide",
+		toggle_week_numbers_cb, agenda);
+	if (b3 && agenda->show_week_numbers)
+		atom_style(b3, "accent");
+
+	atom_widget *r4 = atom_box_add(box, ATOM_HORIZONTAL);
+	atom_box_spacing_set(r4, 6);
+	atom_widget *l4 = atom_label_add(r4, "Start week on");
+	atom_expand(l4, 1, 0);
+	atom_widget *sun = button_add(r4, "Sunday", week_sunday_cb, agenda);
+	atom_widget *mon = button_add(r4, "Monday", week_monday_cb, agenda);
+	if (sun && agenda->week_start == 0)
+		atom_style(sun, "accent");
+	if (mon && agenda->week_start == 1)
+		atom_style(mon, "accent");
+
+	atom_widget *done_row = atom_box_add(box, ATOM_HORIZONTAL);
+	atom_widget *sp = atom_label_add(done_row, "");
+	atom_expand(sp, 1, 0);
+	atom_widget *done = button_add(done_row, "Done", cancel_editing, agenda);
+	if (done) {
+		atom_style(done, "accent");
+		atom_focus(done);
+	}
 }
 
 static void go_today_cb(atom_widget *button, void *data)
 {
 	struct agenda *agenda = data;
 	agenda->picker = PICK_NONE;
+	if (agenda->editing == EDIT_SETTINGS)
+		agenda->editing = EDIT_NONE;
 	move_month(button, agenda);
 }
 
@@ -1261,22 +1664,38 @@ static bool render_agenda(struct agenda *agenda)
 	atom_widget *fixed = section(body, agenda, false);
 	atom_box_padding_set(fixed, 3);
 	atom_widget *top = section(fixed, agenda, true);
+	atom_widget *hdr = atom_box_add(top, ATOM_HORIZONTAL);
+	atom_box_padding_set(hdr, 0);
+	atom_box_spacing_set(hdr, 4);
+	atom_widget *gear_btn = button_add(hdr, "\xe2\x9a\x99", toggle_settings_cb, agenda);
+	if (gear_btn) {
+		atom_style(gear_btn, agenda->editing == EDIT_SETTINGS ? "accent" : "flat");
+		atom_tooltip_set(gear_btn, "Calendar settings");
+	}
 	g_autofree char *today_str = clock_format(agenda->today, "dddd, MMMM d, yyyy");
 	g_autofree char *today_banner = g_strdup_printf("Today is %s", today_str);
-	atom_widget *today_btn = button_add(top, today_banner, go_today_cb, agenda);
+	atom_widget *today_btn = button_add(hdr, today_banner, go_today_cb, agenda);
 	if (today_btn) {
 		atom_style(today_btn, "flat");
 		atom_expand(today_btn, 1, 0);
 		atom_tooltip_set(today_btn, "Return to today (t)");
 	}
+	atom_widget *close_btn = button_add(hdr, "\xc3\x97", close_calendar_cb, agenda);
+	if (close_btn) {
+		atom_style(close_btn, "flat");
+		atom_tooltip_set(close_btn, "Close");
+	}
 
-	if (show_year_bar)
+	if (agenda->show_year_bar)
 		progress_row(top, agenda, false);
-	if (show_life_bar && agenda->birth_year > 0)
+	if (agenda->show_life_bar && agenda->birth_year > 0)
 		progress_row(top, agenda, true);
 
-	/* The life editor is modal: it sits under the bars and the month and
-	 * day wait until it is saved or cancelled. */
+	/* Modal editors: sit under the header/bars while the month and day wait. */
+	if (agenda->editing == EDIT_SETTINGS) {
+		settings_modal(section(fixed, agenda, false), agenda);
+		return true;
+	}
 	if (agenda->editing == EDIT_LIFE) {
 		life_editor(section(fixed, agenda, false), agenda);
 		return true;
@@ -1349,32 +1768,6 @@ static bool render_agenda(struct agenda *agenda)
 		atom_tooltip_set(button_add(actions, "Journal", full_journal, agenda),
 			"Open journal for this date");
 	}
-	atom_widget *bars_btn = button_add(actions, "Bars", toggle_bars_menu, agenda);
-	if (bars_btn) {
-		if (agenda->bars_menu_open)
-			atom_style(bars_btn, "accent");
-		atom_tooltip_set(bars_btn, "Show or hide Year and Life bars");
-	}
-	if (agenda->bars_menu_open) {
-		atom_widget *brow = atom_box_add(mid, ATOM_HORIZONTAL);
-		atom_box_padding_set(brow, 0);
-		atom_box_spacing_set(brow, 6);
-		atom_widget *yb = button_add(brow,
-			show_year_bar ? "Year bar: On" : "Year bar: Off",
-			toggle_year_bar_cb, agenda);
-		if (yb) {
-			atom_expand(yb, 1, 0);
-			atom_style(yb, show_year_bar ? "accent" : "flat");
-		}
-		bool life_shown = show_life_bar && agenda->birth_year > 0;
-		atom_widget *lb = button_add(brow,
-			life_shown ? "Life bar: On" : "Life bar: Off",
-			toggle_life_bar_cb, agenda);
-		if (lb) {
-			atom_expand(lb, 1, 0);
-			atom_style(lb, life_shown ? "accent" : "flat");
-		}
-	}
 	if (agenda->message)
 		atom_style(atom_label_add(mid, agenda->message), "muted");
 	else if (manage)
@@ -1434,6 +1827,12 @@ bool clock_agenda(atom_widget *parent, json_object *entry, clock_save_fn save,
 	agenda->week_start = clock_week_start(entry);
 	agenda->birth_year = clock_birth_year(member(entry, "birthYear"), current_year(agenda));
 	agenda->expectancy = clock_life_expectancy(member(entry, "lifeExpectancy"));
+	json_object *sy = member(entry, "showYearBar");
+	agenda->show_year_bar = json_object_is_type(sy, json_type_boolean) ? json_object_get_boolean(sy) : true;
+	json_object *sl = member(entry, "showLifeBar");
+	agenda->show_life_bar = json_object_is_type(sl, json_type_boolean) ? json_object_get_boolean(sl) : true;
+	json_object *sw = member(entry, "showWeekNumbers");
+	agenda->show_week_numbers = json_object_is_type(sw, json_type_boolean) ? json_object_get_boolean(sw) : true;
 	agenda->save = save;
 	agenda->close = close;
 	agenda->root = parent;
