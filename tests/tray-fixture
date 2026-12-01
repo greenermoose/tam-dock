@@ -1,0 +1,23 @@
+#!/bin/sh
+# Seed offline tray sample data for the nested widget preview.
+set -eu
+root=${1:?usage: tray-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/tray-fixture.json" <<'JSON'
+{
+  "items": [
+    {"id": "net", "title": "Network", "status": "Active"},
+    {"id": "chat", "title": "Chat", "status": "NeedsAttention", "menu": true},
+    {"id": "quiet", "title": "Quiet", "status": "Passive"}
+  ],
+  "pinned": ["net"],
+  "hidden": []
+}
+JSON
+cat > "$root/tray-no-items.json" <<'JSON'
+{
+  "items": [],
+  "pinned": [],
+  "hidden": []
+}
+JSON

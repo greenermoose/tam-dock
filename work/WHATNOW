@@ -1,19 +1,19 @@
 WHATNOW
 
-Updated: 2026-12-01, with W30
+Updated: 2026-12-01, with W31
 
 STATE
 
-  0.3.7 on dev: Display ports outputs, night light, and brightness where
-  supported. Overflow is a Google-style three-column icon grid with a
-  full-width Go entry. Compact / Overflow-only bar rows stay for solid
-  Overflow targeting. Progressive "show more bar icons when there is
-  room" did not land yet; seat proofs reject the progressive paths
-  tried so far.
+  0.3.8 on dev: Tray ports pinned icons, the drawer, the manage view,
+  and context menus over a native StatusNotifier host. Overflow is a
+  Google-style three-column icon grid with a full-width Go entry.
+  Compact / Overflow-only bar rows stay for solid Overflow targeting.
+  Progressive "show more bar icons when there is room" did not land
+  yet; seat proofs reject the progressive paths tried so far.
 
 NEXT
 
-  1. Port the tray widget in 0.3.8. See ROADMAP.md.
+  1. Port the power widget in 0.3.9. See ROADMAP.md.
   2. Seat-safe progressive bar icons (keep more than the center anchor
      when the bar is only somewhat narrow).
   3. Follow the native physical keyboard board in tam-keys.
@@ -23,8 +23,9 @@ WAITING FOR FRED
   Desktop trials for the weather curve and forecast, the keyboard
   controls, the agents widget and panel, the version widget, the
   system-info panel, the network panel, the Bluetooth panel, the audio
-  panel, and the new Overflow grid. (Display panel trial passed
-  2026-12-01.)
+  panel, the display panel, the tray panel, and the new Overflow grid.
+  (Display panel trial passed 2026-12-01; tray trial pending and needs
+  live StatusNotifier items.)
   playpen/widgets opens them together with sample data. Shrink the
   playpen window to try Overflow.
 
@@ -45,6 +46,7 @@ WATCH OUT
   TAMLINUX_NETWORK_FIXTURE. Bluetooth offline mode uses
   TAMLINUX_BLUETOOTH_OFFLINE and TAMLINUX_BLUETOOTH_FIXTURE.
   Audio offline mode uses TAMLINUX_AUDIO_OFFLINE and
-  TAMLINUX_AUDIO_FIXTURE.
+  TAMLINUX_AUDIO_FIXTURE. Tray offline mode uses TAMLINUX_TRAY_OFFLINE
+  and TAMLINUX_TRAY_FIXTURE.
   Passphrases never appear in argv. Pairing goes through tam-bt-agent
   (NoInputNoOutput, auto-accept); no PIN UI is expected.

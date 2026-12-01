@@ -1,0 +1,64 @@
+W31 NATIVE TRAY WIDGET
+
+Date: 2026-12-01
+AI harness: Muse Code
+AI model: Muse Spark
+Continues: W30
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-dock" then approved the 0.3.8
+  plan: port the tray widget, panel, and actions. No stock Quickshell
+  tray host exists in-process to copy, so scope comes from the stock
+  contracts only: Tray.qml plus TrayModel.js (pinned/drawer/hidden
+  buckets, ownedByShell, submenu stack with the 250 ms settle,
+  scroll-reset rules) and default-layout.json (settings keys, stock
+  position). No new ecosystem dependency: GIO GDBus was already linked.
+
+DONE
+
+  - Added src/tray-widget.{h,c} for tamlinux.tray 0.3.8:
+    - StatusNotifier host over GDBus: owns
+      org.kde.StatusNotifierHost-<pid>, registers with the watcher,
+      tracks RegisteredStatusNotifierItems, caches per-item props via
+      GetAll, and refreshes on item signals. A 100 ms atom-timer pump
+      drives the private GMainContext; all calls are sync with a 2 s
+      timeout. Split "service/path" registrations supported; default
+      path is /StatusNotifierItem.
+    - Parsers matching the stock behavior: a(iiay) pixmap decode with
+      network-order ARGB and box-average scale to 22 px, attention icon
+      preferred on NeedsAttention, overlay support, placeholder icons
+      for IconName-only items, ownedByShell (localsend always, dropbox
+      when the layout carries tamlinux.dropbox).
+    - Bar canvas drawing live pinned icons plus a drawer chevron with
+      device-pixel hit testing; left activates (menu view for
+      ItemIsMenu), right opens the context menu, middle runs secondary
+      activate, vertical wheel scrolls. Overflow access.
+    - Scrollable panel with hero, PINNED / DRAWER / MANAGE sections,
+      pin/hide persisted through the settings.entries tamlinux.tray
+      entry (read-modify-write like fred.clock), and a D-BusMenu view
+      with submenu drill-down, back navigation to the tray view,
+      separators, toggle marks, and root title-row hiding.
+    - Offline fixture mode via TAMLINUX_TRAY_OFFLINE and
+      TAMLINUX_TRAY_FIXTURE, including connected, no-items, and
+      menu:true samples with a synthetic menu. Offline pin/hide and
+      menu rows mutate in memory.
+  - Wired into src/main.c (bar canvas, Overflow grid, tray_changed
+    resync, settings save, center-anchor list, refresh cycle,
+    start/stop) and the Makefile (build/test-tray).
+  - Added tests/tray-widget.c, tests/tray-fixture (two samples), and
+    playpen --widgets layout entry.
+  - Bumped VERSION to 0.3.8.
+  - make test passes with zero new warnings (one pre-existing
+    tides-widget -Wswitch warning remains); unit widgets green and the
+    headless Go/Overflow seat proofs pass on both edges when run
+    outside the sandbox (the sandbox blocks Wayland sockets).
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample Tray panel. Swap
+  TAMLINUX_TRAY_FIXTURE to tray-no-items.json to preview the empty
+  state. Fred's desktop trial for tray stays pending; needs a session
+  with real StatusNotifier items (e.g. network applet, chat client)
+  to exercise live icons, pin/hide persistence, and context menus.
+  Continue with 0.3.9 (power widget).

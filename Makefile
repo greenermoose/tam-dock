@@ -18,9 +18,9 @@ LDLIBS += $(ATOM_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 .PHONY: all test install uninstall clean
 all: build/tam-dock
 
-SOURCES = src/main.c src/dock-util.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/calendar-widget.c src/keyboard-widget.c src/weather-widget.c src/tides-widget.c src/agents-widget.c src/sysinfo-widget.c src/network-widget.c src/bluetooth-widget.c src/audio-widget.c src/display-widget.c
+SOURCES = src/main.c src/dock-util.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/calendar-widget.c src/keyboard-widget.c src/weather-widget.c src/tides-widget.c src/agents-widget.c src/sysinfo-widget.c src/network-widget.c src/bluetooth-widget.c src/audio-widget.c src/display-widget.c src/tray-widget.c
 
-build/tam-dock: $(SOURCES) src/dock-util.h src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/calendar-widget.h src/clock-private.h src/keyboard-widget.h src/weather-widget.h src/tides-widget.h src/agents-widget.h src/sysinfo-widget.h src/network-widget.h src/bluetooth-widget.h src/audio-widget.h src/display-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
+build/tam-dock: $(SOURCES) src/dock-util.h src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/calendar-widget.h src/clock-private.h src/keyboard-widget.h src/weather-widget.h src/tides-widget.h src/agents-widget.h src/sysinfo-widget.h src/network-widget.h src/bluetooth-widget.h src/audio-widget.h src/display-widget.h src/tray-widget.h VERSION $(ATOM_LIB) $(LIBTAM_LIB)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
@@ -72,7 +72,11 @@ build/test-display: tests/display-widget.c src/display-widget.c src/display-widg
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/display-widget.c src/dock-util.c $(LDLIBS)
 
-test: all build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display
+build/test-tray: tests/tray-widget.c src/tray-widget.c src/tray-widget.h src/dock-util.c src/dock-util.h $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/tray-widget.c src/dock-util.c $(LDLIBS)
+
+test: all build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-tray
 	build/test-menu
 	build/test-version
 	build/test-clock
@@ -85,6 +89,7 @@ test: all build/test-menu build/test-version build/test-clock build/test-weather
 	build/test-bluetooth
 	build/test-audio
 	build/test-display
+	build/test-tray
 	tests/smoke.sh build/tam-dock
 
 install: all

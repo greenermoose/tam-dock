@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.7.
+**Status:** In progress on dev at 0.3.8.
 
 ## Goal
 
@@ -99,10 +99,18 @@ as the behavior baseline.
   through `brightnessctl` where a backlight device exists. Offline
   fixtures cover no-outputs and brightness-unsupported states. Fred
   passed the desktop trial on 2026-12-01. See [W30](../work/W30-native-display).
-- The rest of **0.3.x** covers tray, power, and their panels.
-  Preserve widget IDs, settings and helper contracts. Keep per-output
-  workspace state, tray pins and menus, and panels opening inward from
-  either edge.
+- **0.3.8** ports `tamlinux.tray` with a native StatusNotifier host
+  over GDBus (no new dependency): pinned icon slots plus a drawer
+  chevron on a bar canvas, pin/hide persisted through the
+  `settings.entries` tray entry, and context menus with submenu
+  drill-down through `com.canonical.dbusmenu`. Passive items are
+  skipped, shell-owned items stay hidden, and offline fixtures cover
+  connected and no-items states. Desktop trial pending. See
+  [W31](../work/W31-native-tray).
+- The rest of **0.3.x** covers power and its panel. Preserve widget
+  IDs, settings and helper contracts. Keep per-output workspace
+  state, tray pins and menus, and panels opening inward from either
+  edge.
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress
