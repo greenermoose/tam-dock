@@ -11,7 +11,7 @@ See ROADMAP.md for the work toward replacing the Tamlinux bar.
 BUILD AND USE
 
   Build with make and test with make test. The C17 build links libtam,
-  tam-atom, json-c and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
+  tam-atom and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Use libtam 0.20.7 or later
   for asynchronous menu helpers. Build tam-pane

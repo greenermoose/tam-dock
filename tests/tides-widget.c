@@ -24,22 +24,22 @@ static void unexpected_reply(tam_exec_result_t *result, void *data)
 
 /* A payload of n hourly samples from t0 (UTC), as Open-Meteo would send
  * for a place offset seconds east of UTC. */
-static json_object *marine(gint64 t0, int offset, size_t n, double (*level)(size_t))
+static dock_json *marine(gint64 t0, int offset, size_t n, double (*level)(size_t))
 {
-	json_object *times = json_object_new_array(), *levels = json_object_new_array();
+	dock_json *times = dock_json_new_array(), *levels = dock_json_new_array();
 	for (size_t i = 0; i < n; i++) {
 		GDateTime *wall = g_date_time_new_from_unix_utc(t0 + (gint64)i * HOUR + offset);
 		g_autofree char *text = g_date_time_format(wall, "%Y-%m-%dT%H:%M");
-		json_object_array_add(times, json_object_new_string(text));
+		dock_json_array_add(times, dock_json_new_string(text));
 		g_date_time_unref(wall);
 		double v = level(i);
-		json_object_array_add(levels, isnan(v) ? NULL : json_object_new_double(v));
+		dock_json_array_add(levels, isnan(v) ? NULL : dock_json_new_double(v));
 	}
-	json_object *hourly = json_object_new_object(), *payload = json_object_new_object();
-	json_object_object_add(hourly, "time", times);
-	json_object_object_add(hourly, "sea_level_height_msl", levels);
-	json_object_object_add(payload, "utc_offset_seconds", json_object_new_int(offset));
-	json_object_object_add(payload, "hourly", hourly);
+	dock_json *hourly = dock_json_new_object(), *payload = dock_json_new_object();
+	dock_json_object_add(hourly, "time", times);
+	dock_json_object_add(hourly, "sea_level_height_msl", levels);
+	dock_json_object_add(payload, "utc_offset_seconds", dock_json_new_int(offset));
+	dock_json_object_add(payload, "hourly", hourly);
 	return payload;
 }
 
@@ -69,7 +69,7 @@ int main(void)
 
 	gint64 now = g_get_real_time() / G_USEC_PER_SEC;
 	gint64 t0 = (now / HOUR) * HOUR - 12 * HOUR;
-	json_object *payload = marine(t0, -18000, 72, wave);
+	dock_json *payload = marine(t0, -18000, 72, wave);
 	assert(valid_payload(payload));
 	apply_report(payload, now * 1000);
 	assert(start == t0 && samples == 72);
@@ -109,23 +109,23 @@ int main(void)
 	place.feet = false;
 
 	/* Rejected payloads: uneven arrays, gaps in time, wild offsets. */
-	json_object *bad = marine(t0, 0, 10, wave);
-	json_object_array_del_idx(key(key(bad, "hourly"), "sea_level_height_msl"), 9, 1);
+	dock_json *bad = marine(t0, 0, 10, wave);
+	dock_json_array_del_idx(key(key(bad, "hourly"), "sea_level_height_msl"), 9, 1);
 	assert(!valid_payload(bad));
-	json_object_put(bad);
+	dock_json_put(bad);
 	bad = marine(t0, 0, 10, wave);
-	json_object_array_put_idx(key(key(bad, "hourly"), "time"), 4,
-		json_object_new_string("2000-01-01T00:00"));
+	dock_json_array_put_idx(key(key(bad, "hourly"), "time"), 4,
+		dock_json_new_string("2000-01-01T00:00"));
 	assert(!valid_payload(bad));
-	json_object_put(bad);
+	dock_json_put(bad);
 	bad = marine(t0, 0, 10, wave);
-	json_object_object_add(bad, "utc_offset_seconds", json_object_new_int(90000));
+	dock_json_object_add(bad, "utc_offset_seconds", dock_json_new_int(90000));
 	assert(!valid_payload(bad));
-	json_object_put(bad);
+	dock_json_put(bad);
 	/* An inland place is valid but has no heights. */
-	json_object *inland = marine(t0, 0, 10, nothing);
+	dock_json *inland = marine(t0, 0, 10, nothing);
 	assert(valid_payload(inland));
-	json_object_put(inland);
+	dock_json_put(inland);
 
 	/* The private cache round-trips and is refused once readable by others. */
 	g_autofree char *dir = g_dir_make_tmp("dock-tides.XXXXXX", NULL);
@@ -147,7 +147,7 @@ int main(void)
 	assert(chmod(saved, 0644) == 0);
 	load_cache();
 	assert(!report);
-	json_object_put(payload);
+	dock_json_put(payload);
 
 	/* tides.json wins over weather.json; following weather drops it. */
 	tides_path = g_build_filename(dir, "tides.json", NULL);
@@ -165,9 +165,9 @@ int main(void)
 	assert(!strcmp(title, "Tides for Bath, Maine"));
 	assert(save_place("Harpswell", 43.8, -69.98, false, "Maine"));
 	assert(own_place && !place.feet && !strcmp(query, "43.8,-69.98"));
-	json_object *written = read_json(AT_FDCWD, tides_path, 4096, true);
+	dock_json *written = read_json(AT_FDCWD, tides_path, 4096, true);
 	assert(!strcmp(str(key(written, "unit")), "m") && !strcmp(str(key(written, "region")), "Maine"));
-	json_object_put(written);
+	dock_json_put(written);
 	assert(follow_weather() && !own_place && !strcmp(query, "43.66,-70.25"));
 
 	/* Without weather coordinates, the detected weather area is used. */

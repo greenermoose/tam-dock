@@ -3,7 +3,7 @@
 #define DOCK_BLUETOOTH_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 
 #define BLUETOOTH_ID "tamlinux.bluetooth"
@@ -13,7 +13,7 @@
 
 void bluetooth_start(void (*changed)(void));
 void bluetooth_stop(void);
-void bluetooth_update(json_object *settings, bool enabled);
+void bluetooth_update(dock_json *settings, bool enabled);
 bool bluetooth_visible(void);
 const char *bluetooth_label(void);
 const char *bluetooth_tooltip(void);

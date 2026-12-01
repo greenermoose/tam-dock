@@ -3,7 +3,7 @@
 #define DOCK_SYSINFO_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 
 #define SYSINFO_ID "fred.sysinfo"
@@ -11,7 +11,7 @@
 
 void sysinfo_start(void (*changed)(void));
 void sysinfo_stop(void);
-void sysinfo_update(json_object *settings, bool enabled);
+void sysinfo_update(dock_json *settings, bool enabled);
 const char *sysinfo_tooltip(void);
 void sysinfo_refresh(void);
 bool sysinfo_panel(atom_widget *parent, void (*close_cb)(void));

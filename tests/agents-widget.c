@@ -72,20 +72,20 @@ static void test_sync_aggregation(void)
 		"\"acct\":{\"providerName\":\"Acct\",\"scope\":\"account\","
 		"\"todayPrompts\":8,\"totalPrompts\":60,\"activeDays\":4}}}";
 	GPtrArray *snaps = g_ptr_array_new_with_free_func(put_json);
-	g_ptr_array_add(snaps, dock_json_parse_strict(s1, strlen(s1), json_type_object));
-	g_ptr_array_add(snaps, dock_json_parse_strict(s2, strlen(s2), json_type_object));
-	json_object *agg = aggregate_snapshots(snaps, now);
+	g_ptr_array_add(snaps, dock_json_parse_strict(s1, strlen(s1), DOCK_JSON_OBJECT));
+	g_ptr_array_add(snaps, dock_json_parse_strict(s2, strlen(s2), DOCK_JSON_OBJECT));
+	dock_json *agg = aggregate_snapshots(snaps, now);
 	assert(agg != NULL);
 	assert(json_i64(agg, "deviceCount") == 2);
-	json_object *provs = dock_json_member(agg, "providers");
-	json_object *claude = dock_json_member(provs, "claude");
+	dock_json *provs = dock_json_member(agg, "providers");
+	dock_json *claude = dock_json_member(provs, "claude");
 	assert(json_i64(claude, "todayPrompts") == 17);
 	assert(json_i64(claude, "todayTotalTokens") == 1500);
 	assert(json_i64(claude, "activeDays") == 5);
-	json_object *acct = dock_json_member(provs, "acct");
+	dock_json *acct = dock_json_member(provs, "acct");
 	assert(json_i64(acct, "todayPrompts") == 8);
 	assert(json_i64(acct, "totalPrompts") == 60);
-	json_object_put(agg);
+	dock_json_put(agg);
 	g_ptr_array_unref(snaps);
 }
 
@@ -130,13 +130,13 @@ static void test_lifecycle_and_panel(void)
 
 	/* Disabling claude hides it and switches active provider to cursor. */
 	const char *cfg_str = "{\"providers\":{\"claude\":{\"enabled\":false}}}";
-	json_object *cfg = dock_json_parse_strict(cfg_str, strlen(cfg_str), json_type_object);
+	dock_json *cfg = dock_json_parse_strict(cfg_str, strlen(cfg_str), DOCK_JSON_OBJECT);
 	agents_update(cfg, true);
 	assert(agents_visible());
 	assert(agents_alarming()); /* cursor balance 4/50 <= 10% */
 	assert(!strstr(agents_tooltip(), "Claude"));
 	assert(strstr(agents_tooltip(), "Cursor 40%"));
-	json_object_put(cfg);
+	dock_json_put(cfg);
 
 	/* Re-enable both and verify offscreen panel rendering & provider cycling. */
 	agents_update(NULL, true);

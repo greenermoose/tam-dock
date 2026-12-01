@@ -12,7 +12,7 @@ enum { CAPTURE_LIMIT = 262144, DEADLINE_MS = 5000, MAX_PROVIDER_ROWS = 2048 };
 
 struct provider {
 	const char *name, *script, *setter;
-	json_object *rows;
+	dock_json *rows;
 	bool wanted, loaded;
 };
 
@@ -39,7 +39,7 @@ static struct provider providers[] = {
 static tam_loop_t *process_loop;
 static tam_exec_proc_t *job;
 static int timer;
-static json_object *catalog, *guards, *checked;
+static dock_json *catalog, *guards, *checked;
 static bool guards_wanted;
 static size_t guard_count;
 static void (*notify_changed)(void);
@@ -54,11 +54,11 @@ static struct provider *find_provider(const char *name)
 
 static void release_results(void)
 {
-	g_clear_pointer(&guards, json_object_put);
-	g_clear_pointer(&checked, json_object_put);
+	g_clear_pointer(&guards, dock_json_put);
+	g_clear_pointer(&checked, dock_json_put);
 	for (size_t i = 0; i < G_N_ELEMENTS(providers); i++) {
 		struct provider *provider = &providers[i];
-		g_clear_pointer(&provider->rows, json_object_put);
+		g_clear_pointer(&provider->rows, dock_json_put);
 		provider->wanted = provider->loaded = false;
 	}
 }
@@ -108,8 +108,8 @@ static void guards_done(tam_exec_result_t *result, void *data)
 	finish_job();
 	if (!good_read(result))
 		return;
-	json_object *next_when = json_object_new_object();
-	json_object *next_checked = json_object_new_object();
+	dock_json *next_when = dock_json_new_object();
+	dock_json *next_checked = dock_json_new_object();
 	g_auto(GStrv) lines = g_strsplit(result->stdout_buf, "\n", -1);
 	size_t count = 0;
 	for (size_t i = 0; lines[i] && *lines[i]; i++) {
@@ -120,22 +120,22 @@ static void guards_done(tam_exec_result_t *result, void *data)
 		bool when = strcmp(columns[1], "when") == 0;
 		if (!when && strcmp(columns[1], "checked") != 0)
 			break;
-		json_object *dest = when ? next_when : next_checked;
+		dock_json *dest = when ? next_when : next_checked;
 		if (!*menu_string(menu_member(catalog, columns[0]), columns[1]) ||
 		    menu_member(dest, columns[0]))
 			break;
-		json_object_object_add(dest, columns[0], json_object_new_boolean(columns[2][0] == '1'));
+		dock_json_object_add(dest, columns[0], dock_json_new_boolean(columns[2][0] == '1'));
 		count++;
 	}
 	if (count == guard_count) {
-		json_object_put(guards);
-		json_object_put(checked);
+		dock_json_put(guards);
+		dock_json_put(checked);
 		guards = next_when;
 		checked = next_checked;
 		notify_changed();
 	} else {
-		json_object_put(next_when);
-		json_object_put(next_checked);
+		dock_json_put(next_when);
+		dock_json_put(next_checked);
 	}
 }
 
@@ -151,7 +151,7 @@ static void provider_done(tam_exec_result_t *result, void *data)
 	finish_job();
 	if (!good_read(result))
 		return;
-	json_object *rows = json_object_new_array();
+	dock_json *rows = dock_json_new_array();
 	g_auto(GStrv) lines = g_strsplit(result->stdout_buf, "\n", -1);
 	g_autoptr(GHashTable) seen = g_hash_table_new(g_str_hash, g_str_equal);
 	bool sizes = !strcmp(provider->name, "text-sizes");
@@ -164,15 +164,15 @@ static void provider_done(tam_exec_result_t *result, void *data)
 		g_autofree char *action = g_strconcat(provider->setter, value,
 			sizes ? " || tam-notification-send 'Text size could not be changed; see the settings recovery journal.'" : "",
 			NULL);
-		json_object *row = json_object_new_object();
-		json_object_object_add(row, "label", json_object_new_string(columns[0]));
-		json_object_object_add(row, "action", json_object_new_string(action));
-		json_object_object_add(row, "value", json_object_new_string(columns[1]));
-		json_object_object_add(row, "checked", json_object_new_boolean(!strcmp(columns[1], columns[2])));
-		json_object_array_add(rows, row);
+		dock_json *row = dock_json_new_object();
+		dock_json_object_add(row, "label", dock_json_new_string(columns[0]));
+		dock_json_object_add(row, "action", dock_json_new_string(action));
+		dock_json_object_add(row, "value", dock_json_new_string(columns[1]));
+		dock_json_object_add(row, "checked", dock_json_new_boolean(!strcmp(columns[1], columns[2])));
+		dock_json_array_add(rows, row);
 		g_hash_table_add(seen, (void *)menu_string(row, "value"));
 	}
-	json_object_put(provider->rows);
+	dock_json_put(provider->rows);
 	provider->rows = rows;
 	notify_changed();
 }
@@ -191,7 +191,7 @@ static void launch_guards(void)
 {
 	GString *script = g_string_new(NULL);
 	guard_count = 0;
-	json_object_object_foreach(catalog, id, row) {
+	dock_json_object_foreach(catalog, id, row) {
 		const char *const fields[] = {"when", "checked"};
 		for (size_t i = 0; i < G_N_ELEMENTS(fields); i++) {
 			const char *expression = menu_string(row, fields[i]);
@@ -242,7 +242,7 @@ static void schedule(void)
 		timer = atom_loop_timer(atom_main_loop(), 20, advance_jobs, NULL);
 }
 
-void menu_runtime_catalog(json_object *rows)
+void menu_runtime_catalog(dock_json *rows)
 {
 	cancel_job();
 	release_results();
@@ -268,19 +268,19 @@ void menu_runtime_provider(const char *name, bool refresh)
 	}
 }
 
-json_object *menu_runtime_provider_rows(const char *name)
+dock_json *menu_runtime_provider_rows(const char *name)
 {
 	struct provider *provider = find_provider(name);
 	return provider ? provider->rows : NULL;
 }
 
-json_object *menu_runtime_guards(void)
+dock_json *menu_runtime_guards(void)
 {
 	return guards;
 }
 
 bool menu_runtime_checked(const char *id)
 {
-	json_object *value = menu_member(checked, id);
-	return value && json_object_get_boolean(value);
+	dock_json *value = menu_member(checked, id);
+	return value && dock_json_get_boolean(value);
 }

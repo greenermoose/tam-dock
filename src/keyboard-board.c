@@ -5,7 +5,7 @@
 
 #include <ctype.h>
 #include <glib.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -306,7 +306,7 @@ static bool load_board_json(const char *path, struct kb_board *board, bool exact
 	gsize len = 0;
 	if (!path || !g_file_get_contents(path, &raw, &len, NULL) || !raw)
 		return false;
-	json_object *doc = dock_json_parse_strict(raw, len, json_type_object);
+	dock_json *doc = dock_json_parse_strict(raw, len, DOCK_JSON_OBJECT);
 	if (!doc)
 		return false;
 	memset(board, 0, sizeof(*board));
@@ -315,40 +315,40 @@ static bool load_board_json(const char *path, struct kb_board *board, bool exact
 	g_strlcpy(board->match_kind, match_kind ? match_kind : "fallback", sizeof(board->match_kind));
 	board->exact = exact;
 
-	json_object *rows = dock_json_member(doc, "rows");
-	json_object *row_heights = dock_json_member(doc, "rowHeights");
-	json_object *row_gaps = dock_json_member(doc, "rowGaps");
-	if (!json_object_is_type(rows, json_type_array)) {
-		json_object_put(doc);
+	dock_json *rows = dock_json_member(doc, "rows");
+	dock_json *row_heights = dock_json_member(doc, "rowHeights");
+	dock_json *row_gaps = dock_json_member(doc, "rowGaps");
+	if (!dock_json_is_type(rows, DOCK_JSON_ARRAY)) {
+		dock_json_put(doc);
 		return false;
 	}
 	double y_cursor = 0.0;
-	size_t nrows = json_object_array_length(rows);
+	size_t nrows = dock_json_array_length(rows);
 	for (size_t r = 0; r < nrows; r++) {
-		json_object *row = json_object_array_get_idx(rows, r);
-		if (!json_object_is_type(row, json_type_array))
+		dock_json *row = dock_json_array_get_idx(rows, r);
+		if (!dock_json_is_type(row, DOCK_JSON_ARRAY))
 			continue;
 		double row_h = 1.0;
-		if (json_object_is_type(row_heights, json_type_array) &&
-		    r < json_object_array_length(row_heights)) {
-			double v = json_object_get_double(json_object_array_get_idx(row_heights, r));
+		if (dock_json_is_type(row_heights, DOCK_JSON_ARRAY) &&
+		    r < dock_json_array_length(row_heights)) {
+			double v = dock_json_get_double(dock_json_array_get_idx(row_heights, r));
 			if (v > 0)
 				row_h = v;
 		}
 		double gap_after = 0.0;
-		if (json_object_is_type(row_gaps, json_type_array) &&
-		    r < json_object_array_length(row_gaps))
-			gap_after = json_object_get_double(json_object_array_get_idx(row_gaps, r));
+		if (dock_json_is_type(row_gaps, DOCK_JSON_ARRAY) &&
+		    r < dock_json_array_length(row_gaps))
+			gap_after = dock_json_get_double(dock_json_array_get_idx(row_gaps, r));
 
 		double x = 0.0;
-		size_t ncols = json_object_array_length(row);
+		size_t ncols = dock_json_array_length(row);
 		for (size_t c = 0; c < ncols && board->cell_count < KB_MAX_CELLS; c++) {
-			json_object *cj = json_object_array_get_idx(row, c);
-			if (!json_object_is_type(cj, json_type_object))
+			dock_json *cj = dock_json_array_get_idx(row, c);
+			if (!dock_json_is_type(cj, DOCK_JSON_OBJECT))
 				continue;
-			json_object *xj = dock_json_member(cj, "x");
+			dock_json *xj = dock_json_member(cj, "x");
 			if (xj)
-				x = json_object_get_double(xj);
+				x = dock_json_get_double(xj);
 			else
 				x += dock_json_num(cj, "gap", 0.0);
 			double w = dock_json_num(cj, "w", 1.0);
@@ -367,22 +367,22 @@ static bool load_board_json(const char *path, struct kb_board *board, bool exact
 			g_strlcpy(cell->secondary, dock_json_str(cj, "secondaryLabel", ""), sizeof(cell->secondary));
 			g_strlcpy(cell->led, dock_json_str(cj, "led", ""), sizeof(cell->led));
 			cell->is_led = cell->led[0] != '\0';
-			json_object *code_j = dock_json_member(cj, "code");
-			if (code_j && (json_object_is_type(code_j, json_type_int) ||
-			    json_object_is_type(code_j, json_type_double)))
-				cell->code = json_object_get_int(code_j);
+			dock_json *code_j = dock_json_member(cj, "code");
+			if (code_j && (dock_json_is_type(code_j, DOCK_JSON_INT) ||
+			    dock_json_is_type(code_j, DOCK_JSON_DOUBLE)))
+				cell->code = dock_json_get_int(code_j);
 			else
 				cell->code = -1;
 			cell->is_dead = !cell->is_led && cell->code < 0;
 
-			json_object *acts = dock_json_member(cj, "actions");
-			if (json_object_is_type(acts, json_type_array)) {
-				size_t na = json_object_array_length(acts);
+			dock_json *acts = dock_json_member(cj, "actions");
+			if (dock_json_is_type(acts, DOCK_JSON_ARRAY)) {
+				size_t na = dock_json_array_length(acts);
 				for (size_t a = 0; a < na && cell->extra_count < KB_MAX_ACTIONS; a++) {
-					json_object *aj = json_object_array_get_idx(acts, a);
-					json_object *ac = dock_json_member(aj, "code");
-					if (ac && json_object_is_type(ac, json_type_int))
-						cell->extra_codes[cell->extra_count++] = json_object_get_int(ac);
+					dock_json *aj = dock_json_array_get_idx(acts, a);
+					dock_json *ac = dock_json_member(aj, "code");
+					if (ac && dock_json_is_type(ac, DOCK_JSON_INT))
+						cell->extra_codes[cell->extra_count++] = dock_json_get_int(ac);
 				}
 			}
 
@@ -400,7 +400,7 @@ static bool load_board_json(const char *path, struct kb_board *board, bool exact
 		if (y_cursor > board->height_units)
 			board->height_units = y_cursor;
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	return board->cell_count > 0;
 }
 
@@ -416,8 +416,8 @@ static bool resolve_and_load_board(struct kb_board *board)
 		g_autofree char *fb = g_build_filename(dir, "pc104-standin.json", NULL);
 		return load_board_json(fb, board, false, "fallback");
 	}
-	json_object *reg = dock_json_parse_strict(raw, len, json_type_object);
-	json_object *entries = dock_json_member(reg, "layouts");
+	dock_json *reg = dock_json_parse_strict(raw, len, DOCK_JSON_OBJECT);
+	dock_json *entries = dock_json_member(reg, "layouts");
 	const char *chosen_file = NULL;
 	const char *match_kind = "fallback";
 	bool exact = false;
@@ -425,12 +425,12 @@ static bool resolve_and_load_board(struct kb_board *board)
 	g_autofree char *sys_vendor = read_trim("/sys/class/dmi/id/sys_vendor");
 	g_autofree char *sys_sku = read_trim("/sys/class/dmi/id/product_sku");
 
-	if (has_dev && json_object_is_type(entries, json_type_array)) {
-		size_t n = json_object_array_length(entries);
+	if (has_dev && dock_json_is_type(entries, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(entries);
 		/* 1. USB vendor:product */
 		for (size_t i = 0; i < n && !chosen_file; i++) {
-			json_object *e = json_object_array_get_idx(entries, i);
-			json_object *m = dock_json_member(e, "match");
+			dock_json *e = dock_json_array_get_idx(entries, i);
+			dock_json *m = dock_json_member(e, "match");
 			const char *v = dock_json_str(m, "vendor", "");
 			const char *p = dock_json_str(m, "product", "");
 			if (*v && *p && !g_ascii_strcasecmp(v, cur_dev.vendor) &&
@@ -442,8 +442,8 @@ static bool resolve_and_load_board(struct kb_board *board)
 		}
 		/* 2. Laptop system SKU + bus + name */
 		for (size_t i = 0; i < n && !chosen_file; i++) {
-			json_object *e = json_object_array_get_idx(entries, i);
-			json_object *m = dock_json_member(e, "match");
+			dock_json *e = dock_json_array_get_idx(entries, i);
+			dock_json *m = dock_json_member(e, "match");
 			const char *sv = dock_json_str(m, "systemVendor", "");
 			const char *ss = dock_json_str(m, "systemSku", "");
 			const char *mb = dock_json_str(m, "bus", "");
@@ -461,8 +461,8 @@ static bool resolve_and_load_board(struct kb_board *board)
 		/* 3. Name pattern */
 		g_autofree char *low_name = g_ascii_strdown(cur_dev.name, -1);
 		for (size_t i = 0; i < n && !chosen_file; i++) {
-			json_object *e = json_object_array_get_idx(entries, i);
-			json_object *m = dock_json_member(e, "match");
+			dock_json *e = dock_json_array_get_idx(entries, i);
+			dock_json *m = dock_json_member(e, "match");
 			const char *ss = dock_json_str(m, "systemSku", "");
 			const char *np = dock_json_str(m, "namePattern", "");
 			if (!*ss && *np) {
@@ -479,7 +479,7 @@ static bool resolve_and_load_board(struct kb_board *board)
 	g_autofree char *file_path = g_build_filename(dir,
 		chosen_file ? chosen_file : "pc104-standin.json", NULL);
 	bool ok = load_board_json(file_path, board, exact, match_kind);
-	json_object_put(reg);
+	dock_json_put(reg);
 	return ok;
 }
 

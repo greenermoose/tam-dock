@@ -50,7 +50,7 @@ struct panel_view {
 static bool enabled;
 static bool offline;
 static void (*changed_cb)(void);
-static json_object *stats;
+static dock_json *stats;
 static char *tooltip;
 static gint64 last_probe_ms;
 static struct panel_view *open_panel;
@@ -271,55 +271,55 @@ static double cpu_usage_from_delta(const double *prev, const double *cur, size_t
 	return usage;
 }
 
-static char *format_temp(json_object *obj, const char *key)
+static char *format_temp(dock_json *obj, const char *key)
 {
-	json_object *v = dock_json_member(obj, key);
-	if (!json_object_is_type(v, json_type_double) && !json_object_is_type(v, json_type_int))
+	dock_json *v = dock_json_member(obj, key);
+	if (!dock_json_is_type(v, DOCK_JSON_DOUBLE) && !dock_json_is_type(v, DOCK_JSON_INT))
 		return g_strdup("--");
-	return g_strdup_printf("%.1f\xc2\xb0""C", json_object_get_double(v));
+	return g_strdup_printf("%.1f\xc2\xb0""C", dock_json_get_double(v));
 }
 
-static char *build_tooltip(json_object *doc)
+static char *build_tooltip(dock_json *doc)
 {
-	json_object *system = dock_json_member(doc, "system");
-	json_object *cpu = dock_json_member(doc, "cpu");
-	json_object *memory = dock_json_member(doc, "memory");
-	json_object *storage = dock_json_member(doc, "storage");
-	json_object *network = dock_json_member(doc, "network");
+	dock_json *system = dock_json_member(doc, "system");
+	dock_json *cpu = dock_json_member(doc, "cpu");
+	dock_json *memory = dock_json_member(doc, "memory");
+	dock_json *storage = dock_json_member(doc, "storage");
+	dock_json *network = dock_json_member(doc, "network");
 	const char *vendor = dock_json_str(system, "vendor", "");
 	const char *product = dock_json_str(system, "product", "");
 	g_autofree char *prod = (*product)
 		? g_strdup_printf("%s%s%s", vendor, *vendor ? " " : "", product)
 		: g_strdup("System Hardware");
 	g_autofree char *cpu_s = NULL;
-	json_object *usage = dock_json_member(cpu, "usage_percent");
-	if (json_object_is_type(usage, json_type_double) || json_object_is_type(usage, json_type_int))
-		cpu_s = g_strdup_printf("%.1f%%", json_object_get_double(usage));
+	dock_json *usage = dock_json_member(cpu, "usage_percent");
+	if (dock_json_is_type(usage, DOCK_JSON_DOUBLE) || dock_json_is_type(usage, DOCK_JSON_INT))
+		cpu_s = g_strdup_printf("%.1f%%", dock_json_get_double(usage));
 	else
 		cpu_s = g_strdup("--");
 	g_autofree char *ram_s = NULL;
-	json_object *avail = dock_json_member(memory, "avail_gb");
-	if (json_object_is_type(avail, json_type_double) || json_object_is_type(avail, json_type_int))
-		ram_s = g_strdup_printf("%.1f GB available", json_object_get_double(avail));
+	dock_json *avail = dock_json_member(memory, "avail_gb");
+	if (dock_json_is_type(avail, DOCK_JSON_DOUBLE) || dock_json_is_type(avail, DOCK_JSON_INT))
+		ram_s = g_strdup_printf("%.1f GB available", dock_json_get_double(avail));
 	else
 		ram_s = g_strdup("--");
 	g_autofree char *disk_s = NULL;
-	json_object *free_gb = dock_json_member(storage, "free_gb");
-	if (json_object_is_type(free_gb, json_type_double) || json_object_is_type(free_gb, json_type_int))
-		disk_s = g_strdup_printf("%.1f GB free", json_object_get_double(free_gb));
+	dock_json *free_gb = dock_json_member(storage, "free_gb");
+	if (dock_json_is_type(free_gb, DOCK_JSON_DOUBLE) || dock_json_is_type(free_gb, DOCK_JSON_INT))
+		disk_s = g_strdup_printf("%.1f GB free", dock_json_get_double(free_gb));
 	else
 		disk_s = g_strdup("--");
 	g_autofree char *net_s = NULL;
-	if (json_object_get_boolean(dock_json_member(network, "available"))) {
+	if (dock_json_get_boolean(dock_json_member(network, "available"))) {
 		const char *iface = dock_json_str(network, "iface", "?");
-		json_object *rx = dock_json_member(network, "rx_kbps");
-		json_object *tx = dock_json_member(network, "tx_kbps");
-		g_autofree char *rx_s = (json_object_is_type(rx, json_type_double) ||
-			json_object_is_type(rx, json_type_int))
-			? g_strdup_printf("%.1f", json_object_get_double(rx)) : g_strdup("--");
-		g_autofree char *tx_s = (json_object_is_type(tx, json_type_double) ||
-			json_object_is_type(tx, json_type_int))
-			? g_strdup_printf("%.1f", json_object_get_double(tx)) : g_strdup("--");
+		dock_json *rx = dock_json_member(network, "rx_kbps");
+		dock_json *tx = dock_json_member(network, "tx_kbps");
+		g_autofree char *rx_s = (dock_json_is_type(rx, DOCK_JSON_DOUBLE) ||
+			dock_json_is_type(rx, DOCK_JSON_INT))
+			? g_strdup_printf("%.1f", dock_json_get_double(rx)) : g_strdup("--");
+		g_autofree char *tx_s = (dock_json_is_type(tx, DOCK_JSON_DOUBLE) ||
+			dock_json_is_type(tx, DOCK_JSON_INT))
+			? g_strdup_printf("%.1f", dock_json_get_double(tx)) : g_strdup("--");
 		net_s = g_strdup_printf("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s", iface, rx_s, tx_s);
 	} else {
 		net_s = g_strdup("net unavailable");
@@ -330,24 +330,24 @@ static char *build_tooltip(json_object *doc)
 
 /* ---------- probe ---------- */
 
-static void set_str(json_object *obj, const char *key, const char *value)
+static void set_str(dock_json *obj, const char *key, const char *value)
 {
-	json_object_object_add(obj, key, json_object_new_string(value ? value : ""));
+	dock_json_object_add(obj, key, dock_json_new_string(value ? value : ""));
 }
 
-static void set_int(json_object *obj, const char *key, int value)
+static void set_int(dock_json *obj, const char *key, int value)
 {
-	json_object_object_add(obj, key, json_object_new_int(value));
+	dock_json_object_add(obj, key, dock_json_new_int(value));
 }
 
-static void set_double(json_object *obj, const char *key, double value)
+static void set_double(dock_json *obj, const char *key, double value)
 {
-	json_object_object_add(obj, key, json_object_new_double(value));
+	dock_json_object_add(obj, key, dock_json_new_double(value));
 }
 
-static void set_null(json_object *obj, const char *key)
+static void set_null(dock_json *obj, const char *key)
 {
-	json_object_object_add(obj, key, json_object_new_null());
+	dock_json_object_add(obj, key, dock_json_new_null());
 }
 
 static void short_cpu_model(char *model)
@@ -397,9 +397,9 @@ static void collect_cache_index(const char *path, void *data)
 	g_hash_table_insert(acc->slices, g_steal_pointer(&key), g_steal_pointer(&sz));
 }
 
-static json_object *cpu_static(void)
+static dock_json *cpu_static(void)
 {
-	json_object *cpu = json_object_new_object();
+	dock_json *cpu = dock_json_new_object();
 	char full[256] = "Generic CPU";
 	int threads = 0;
 	g_autofree char *cpuinfo = NULL;
@@ -495,9 +495,9 @@ static json_object *cpu_static(void)
 	return cpu;
 }
 
-static json_object *dmi_static(void)
+static dock_json *dmi_static(void)
 {
-	json_object *sys = json_object_new_object();
+	dock_json *sys = dock_json_new_object();
 	const char *base = "/sys/class/dmi/id";
 	g_autofree char *vendor = read_child(base, "sys_vendor", "Unknown Vendor");
 	g_autofree char *product = read_child(base, "product_name", "Standard PC");
@@ -669,7 +669,7 @@ static GPtrArray *split_mm_fields(const char *line)
 	return fields;
 }
 
-static json_object *pci_static(void)
+static dock_json *pci_static(void)
 {
 	GPtrArray *eth = g_ptr_array_new_with_free_func(g_free);
 	GPtrArray *wifi = g_ptr_array_new_with_free_func(g_free);
@@ -725,7 +725,7 @@ static json_object *pci_static(void)
 	}
 	if (!eth_summary->len)
 		g_string_assign(eth_summary, "--");
-	json_object *pci = json_object_new_object();
+	dock_json *pci = dock_json_new_object();
 	set_str(pci, "ethernet", eth_summary->str);
 	set_str(pci, "wifi", wifi->len ? g_ptr_array_index(wifi, 0) : "--");
 	set_str(pci, "graphics", gpu->len ? g_ptr_array_index(gpu, 0) : "Integrated Graphics");
@@ -738,26 +738,26 @@ static json_object *pci_static(void)
 	return pci;
 }
 
-static json_object *static_data(bool force)
+static dock_json *static_data(bool force)
 {
 	if (!force) {
 		g_autoptr(GBytes) cached = read_private_file("static_cache.json", STATIC_CACHE_TTL);
 		if (cached) {
 			gsize len = 0;
 			const char *bytes = g_bytes_get_data(cached, &len);
-			json_object *doc = dock_json_parse_strict(bytes, len, json_type_object);
+			dock_json *doc = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
 			if (doc && dock_json_member(doc, "cpu") && dock_json_member(doc, "system"))
 				return doc;
-			json_object_put(doc);
+			dock_json_put(doc);
 		}
 	}
-	json_object *data = json_object_new_object();
-	json_object_object_add(data, "cpu", cpu_static());
-	json_object_object_add(data, "system", dmi_static());
+	dock_json *data = dock_json_new_object();
+	dock_json_object_add(data, "cpu", cpu_static());
+	dock_json_object_add(data, "system", dmi_static());
 	g_autofree char *disk = root_disk_model();
 	set_str(data, "storage_model", disk);
-	json_object_object_add(data, "pci", pci_static());
-	const char *dump = json_object_to_json_string_ext(data, JSON_C_TO_STRING_PLAIN);
+	dock_json_object_add(data, "pci", pci_static());
+	const char *dump = dock_json_format(data, DOCK_JSON_COMPACT);
 	if (dump)
 		write_private_file("static_cache.json", dump, strlen(dump));
 	return data;
@@ -838,11 +838,11 @@ static size_t parse_proc_stat_cpu(const char *stat, double out[7])
 	return n;
 }
 
-static json_object *dynamic_cpu(json_object *cpu_static_obj)
+static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 {
-	json_object *cpu = json_object_new_object();
-	json_object_object_foreach(cpu_static_obj, key, val) {
-		json_object_object_add(cpu, key, json_object_get(val));
+	dock_json *cpu = dock_json_new_object();
+	dock_json_object_foreach(cpu_static_obj, key, val) {
+		dock_json_object_add(cpu, key, dock_json_get(val));
 	}
 	g_autoptr(GArray) freqs = g_array_new(false, false, sizeof(double));
 	glob_foreach("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq", collect_freq, freqs);
@@ -875,19 +875,19 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 	if (cached && nvals >= 4) {
 		gsize len = 0;
 		const char *bytes = g_bytes_get_data(cached, &len);
-		json_object *old = dock_json_parse_strict(bytes, len, json_type_object);
-		json_object *vals = dock_json_member(old, "vals");
+		dock_json *old = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
+		dock_json *vals = dock_json_member(old, "vals");
 		double prev_time = dock_json_num(old, "time", 0);
 		double dt = now - prev_time;
-		if (json_object_is_type(vals, json_type_array) && dt >= 0.05 && dt <= 60.0) {
-			size_t pn = json_object_array_length(vals);
+		if (dock_json_is_type(vals, DOCK_JSON_ARRAY) && dt >= 0.05 && dt <= 60.0) {
+			size_t pn = dock_json_array_length(vals);
 			double prev[7] = {0};
 			size_t use = MIN(pn, nvals);
 			for (size_t i = 0; i < use; i++)
-				prev[i] = json_object_get_double(json_object_array_get_idx(vals, i));
+				prev[i] = dock_json_get_double(dock_json_array_get_idx(vals, i));
 			usage = cpu_usage_from_delta(prev, cur, use);
 		}
-		json_object_put(old);
+		dock_json_put(old);
 	}
 	if (usage < 0.0 && nvals >= 4) {
 		struct timespec ts = { .tv_sec = 0, .tv_nsec = 40 * 1000 * 1000 };
@@ -904,16 +904,16 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 		usage = 0.0;
 	set_double(cpu, "usage_percent", round(usage * 10.0) / 10.0);
 
-	json_object *store = json_object_new_object();
-	json_object *arr = json_object_new_array();
+	dock_json *store = dock_json_new_object();
+	dock_json *arr = dock_json_new_array();
 	for (size_t i = 0; i < nvals; i++)
-		json_object_array_add(arr, json_object_new_double(cur[i]));
-	json_object_object_add(store, "vals", arr);
+		dock_json_array_add(arr, dock_json_new_double(cur[i]));
+	dock_json_object_add(store, "vals", arr);
 	set_double(store, "time", now);
-	const char *dump = json_object_to_json_string_ext(store, JSON_C_TO_STRING_PLAIN);
+	const char *dump = dock_json_format(store, DOCK_JSON_COMPACT);
 	if (dump)
 		write_private_file("cpu_stat.json", dump, strlen(dump));
-	json_object_put(store);
+	dock_json_put(store);
 
 	struct sysinfo si;
 	g_autofree char *load_str = NULL;
@@ -930,7 +930,7 @@ static json_object *dynamic_cpu(json_object *cpu_static_obj)
 	return cpu;
 }
 
-static void scan_hwmon(json_object *temps, json_object *gpu_telem)
+static void scan_hwmon(dock_json *temps, dock_json *gpu_telem)
 {
 	set_null(temps, "cpu");
 	set_null(temps, "gpu");
@@ -1008,7 +1008,7 @@ static void scan_hwmon(json_object *temps, json_object *gpu_telem)
 			if (val > 0)
 				g_array_append_val(lan, val);
 		} else if (g_str_has_prefix(hname, "acpitz") &&
-			   !json_object_is_type(dock_json_member(temps, "cpu"), json_type_double)) {
+			   !dock_json_is_type(dock_json_member(temps, "cpu"), DOCK_JSON_DOUBLE)) {
 			g_autofree char *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
@@ -1023,7 +1023,7 @@ static void scan_hwmon(json_object *temps, json_object *gpu_telem)
 	g_array_unref(lan);
 }
 
-static void memory_storage(json_object *memory, json_object *storage, const char *model)
+static void memory_storage(dock_json *memory, dock_json *storage, const char *model)
 {
 	long mem_total = 0, mem_avail = 0, swap_total = 0, swap_free = 0;
 	g_autofree char *meminfo = NULL;
@@ -1150,55 +1150,55 @@ static bool netlink_best_iface(char best_iface[64], gint64 *best_rx, gint64 *bes
 	return best_total >= 0;
 }
 
-static json_object *dynamic_network(void)
+static dock_json *dynamic_network(void)
 {
-	json_object *net = json_object_new_object();
+	dock_json *net = dock_json_new_object();
 	set_null(net, "iface");
 	set_null(net, "rx_kbps");
 	set_null(net, "tx_kbps");
 	set_null(net, "rx_bytes");
 	set_null(net, "tx_bytes");
-	json_object_object_add(net, "available", json_object_new_boolean(false));
+	dock_json_object_add(net, "available", dock_json_new_boolean(false));
 	char best_iface[64] = "";
 	gint64 best_rx = 0, best_tx = 0;
 	if (!netlink_best_iface(best_iface, &best_rx, &best_tx) || !*best_iface)
 		return net;
 	set_str(net, "iface", best_iface);
-	json_object_object_add(net, "rx_bytes", json_object_new_int64(best_rx));
-	json_object_object_add(net, "tx_bytes", json_object_new_int64(best_tx));
-	json_object_object_add(net, "available", json_object_new_boolean(true));
+	dock_json_object_add(net, "rx_bytes", dock_json_new_int64(best_rx));
+	dock_json_object_add(net, "tx_bytes", dock_json_new_int64(best_tx));
+	dock_json_object_add(net, "available", dock_json_new_boolean(true));
 	double now = (double)g_get_real_time() / 1000000.0;
 	g_autoptr(GBytes) prev_raw = read_private_file("network-counters.json", 30);
 	if (prev_raw) {
 		gsize len = 0;
 		const char *bytes = g_bytes_get_data(prev_raw, &len);
-		json_object *prev = dock_json_parse_strict(bytes, len, json_type_object);
+		dock_json *prev = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
 		if (prev && !strcmp(dock_json_str(prev, "iface", ""), best_iface)) {
 			double dt = now - dock_json_num(prev, "t", 0);
 			if (dt < 0.05)
 				dt = 0.05;
-			gint64 prx = json_object_get_int64(dock_json_member(prev, "rx"));
-			gint64 ptx = json_object_get_int64(dock_json_member(prev, "tx"));
+			gint64 prx = dock_json_get_int64(dock_json_member(prev, "rx"));
+			gint64 ptx = dock_json_get_int64(dock_json_member(prev, "tx"));
 			set_double(net, "rx_kbps", round(MAX(best_rx - prx, 0) / 1024.0 / dt * 10.0) / 10.0);
 			set_double(net, "tx_kbps", round(MAX(best_tx - ptx, 0) / 1024.0 / dt * 10.0) / 10.0);
 		}
-		json_object_put(prev);
+		dock_json_put(prev);
 	}
-	json_object *store = json_object_new_object();
+	dock_json *store = dock_json_new_object();
 	set_str(store, "iface", best_iface);
-	json_object_object_add(store, "rx", json_object_new_int64(best_rx));
-	json_object_object_add(store, "tx", json_object_new_int64(best_tx));
+	dock_json_object_add(store, "rx", dock_json_new_int64(best_rx));
+	dock_json_object_add(store, "tx", dock_json_new_int64(best_tx));
 	set_double(store, "t", now);
-	const char *dump = json_object_to_json_string_ext(store, JSON_C_TO_STRING_PLAIN);
+	const char *dump = dock_json_format(store, DOCK_JSON_COMPACT);
 	if (dump)
 		write_private_file("network-counters.json", dump, strlen(dump));
-	json_object_put(store);
+	dock_json_put(store);
 	return net;
 }
 
-static json_object *usb_peripherals(void)
+static dock_json *usb_peripherals(void)
 {
-	json_object *arr = json_object_new_array();
+	dock_json *arr = dock_json_new_array();
 	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	g_autoptr(GDir) dir = g_dir_open("/sys/bus/usb/devices", 0, NULL);
 	GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
@@ -1228,24 +1228,24 @@ static json_object *usb_peripherals(void)
 		if (g_hash_table_contains(seen, clean))
 			continue;
 		g_hash_table_add(seen, g_strdup(clean));
-		json_object_array_add(arr, json_object_new_string(clean));
+		dock_json_array_add(arr, dock_json_new_string(clean));
 	}
 	g_ptr_array_unref(names);
 	return arr;
 }
 
-static json_object *probe_stats(bool force_static)
+static dock_json *probe_stats(bool force_static)
 {
-	json_object *stat = static_data(force_static);
-	json_object *cpu_s = dock_json_member(stat, "cpu");
-	json_object *system_s = dock_json_member(stat, "system");
-	json_object *pci = dock_json_member(stat, "pci");
+	dock_json *stat = static_data(force_static);
+	dock_json *cpu_s = dock_json_member(stat, "cpu");
+	dock_json *system_s = dock_json_member(stat, "system");
+	dock_json *pci = dock_json_member(stat, "pci");
 	const char *storage_model = dock_json_str(stat, "storage_model", "System Drive");
 
-	json_object *out = json_object_new_object();
-	json_object *system = json_object_new_object();
-	json_object_object_foreach(system_s, key, val)
-		json_object_object_add(system, key, json_object_get(val));
+	dock_json *out = dock_json_new_object();
+	dock_json *system = dock_json_new_object();
+	dock_json_object_foreach(system_s, key, val)
+		dock_json_object_add(system, key, dock_json_get(val));
 	struct sysinfo si;
 	double up_secs = (sysinfo(&si) == 0 && si.uptime >= 0) ? (double)si.uptime : 0.0;
 	g_autofree char *uptime = format_uptime(up_secs);
@@ -1258,63 +1258,63 @@ static json_object *probe_stats(bool force_static)
 		*dash = '\0';
 	g_autofree char *kernel = g_strdup_printf("Linux %s", release);
 	set_str(system, "kernel", kernel);
-	json_object_object_add(out, "system", system);
+	dock_json_object_add(out, "system", system);
 
-	json_object *cpu = dynamic_cpu(cpu_s);
-	json_object *temps = json_object_new_object();
-	json_object *gpu_telem = json_object_new_object();
+	dock_json *cpu = dynamic_cpu(cpu_s);
+	dock_json *temps = dock_json_new_object();
+	dock_json *gpu_telem = dock_json_new_object();
 	scan_hwmon(temps, gpu_telem);
-	json_object *cpu_temp = dock_json_member(temps, "cpu");
-	if (json_object_is_type(cpu_temp, json_type_double) || json_object_is_type(cpu_temp, json_type_int))
-		json_object_object_add(cpu, "temp_c", json_object_get(cpu_temp));
+	dock_json *cpu_temp = dock_json_member(temps, "cpu");
+	if (dock_json_is_type(cpu_temp, DOCK_JSON_DOUBLE) || dock_json_is_type(cpu_temp, DOCK_JSON_INT))
+		dock_json_object_add(cpu, "temp_c", dock_json_get(cpu_temp));
 	else
 		set_null(cpu, "temp_c");
-	json_object_object_add(out, "cpu", cpu);
-	json_object_object_add(out, "temperatures", temps);
+	dock_json_object_add(out, "cpu", cpu);
+	dock_json_object_add(out, "temperatures", temps);
 
-	json_object *gpu = json_object_new_object();
+	dock_json *gpu = dock_json_new_object();
 	set_str(gpu, "model", dock_json_str(pci, "graphics", "Integrated Graphics"));
-	json_object *gt = dock_json_member(temps, "gpu");
-	if (json_object_is_type(gt, json_type_double) || json_object_is_type(gt, json_type_int))
-		json_object_object_add(gpu, "temp_c", json_object_get(gt));
+	dock_json *gt = dock_json_member(temps, "gpu");
+	if (dock_json_is_type(gt, DOCK_JSON_DOUBLE) || dock_json_is_type(gt, DOCK_JSON_INT))
+		dock_json_object_add(gpu, "temp_c", dock_json_get(gt));
 	else
 		set_null(gpu, "temp_c");
-	json_object_object_foreach(gpu_telem, gk, gv)
-		json_object_object_add(gpu, gk, json_object_get(gv));
-	json_object_put(gpu_telem);
-	json_object_object_add(out, "gpu", gpu);
+	dock_json_object_foreach(gpu_telem, gk, gv)
+		dock_json_object_add(gpu, gk, dock_json_get(gv));
+	dock_json_put(gpu_telem);
+	dock_json_object_add(out, "gpu", gpu);
 
-	json_object *memory = json_object_new_object();
-	json_object *storage = json_object_new_object();
+	dock_json *memory = dock_json_new_object();
+	dock_json *storage = dock_json_new_object();
 	memory_storage(memory, storage, storage_model);
-	json_object_object_add(out, "memory", memory);
-	json_object_object_add(out, "storage", storage);
-	json_object_object_add(out, "network", dynamic_network());
+	dock_json_object_add(out, "memory", memory);
+	dock_json_object_add(out, "storage", storage);
+	dock_json_object_add(out, "network", dynamic_network());
 
-	json_object *io = json_object_new_object();
+	dock_json *io = dock_json_new_object();
 	set_str(io, "ethernet", dock_json_str(pci, "ethernet", "--"));
 	set_str(io, "wifi", dock_json_str(pci, "wifi", "--"));
 	set_str(io, "graphics", dock_json_str(pci, "graphics", "Integrated Graphics"));
 	set_str(io, "audio", dock_json_str(pci, "audio", "HD Audio"));
-	json_object_object_add(io, "usb_peripherals", usb_peripherals());
-	json_object_object_add(out, "io", io);
-	json_object_put(stat);
+	dock_json_object_add(io, "usb_peripherals", usb_peripherals());
+	dock_json_object_add(out, "io", io);
+	dock_json_put(stat);
 	return out;
 }
 
-static json_object *load_offline_fixture(void)
+static dock_json *load_offline_fixture(void)
 {
 	const char *path = g_getenv("TAMLINUX_SYSINFO_FIXTURE");
 	if (!path || !*path || !g_path_is_absolute(path))
 		return NULL;
-	return dock_json_read_file(path, MAX_CACHE_BYTES, json_type_object, NULL);
+	return dock_json_read_file(path, MAX_CACHE_BYTES, DOCK_JSON_OBJECT, NULL);
 }
 
-static void publish_stats(json_object *doc)
+static void publish_stats(dock_json *doc)
 {
 	if (!doc)
 		return;
-	json_object_put(stats);
+	dock_json_put(stats);
 	stats = doc;
 	last_probe_ms = now_ms();
 	g_free(tooltip);
@@ -1327,7 +1327,7 @@ static void refresh_internal(bool force_static)
 {
 	if (!enabled)
 		return;
-	json_object *doc = NULL;
+	dock_json *doc = NULL;
 	if (offline) {
 		doc = load_offline_fixture();
 		if (!doc && stats)
@@ -1466,15 +1466,15 @@ static void open_btop(atom_widget *button, void *unused)
 		open_panel->close_cb();
 }
 
-static char *fmt_num(json_object *obj, const char *key, const char *suffix, int digits)
+static char *fmt_num(dock_json *obj, const char *key, const char *suffix, int digits)
 {
-	json_object *v = dock_json_member(obj, key);
-	if (!json_object_is_type(v, json_type_double) && !json_object_is_type(v, json_type_int))
+	dock_json *v = dock_json_member(obj, key);
+	if (!dock_json_is_type(v, DOCK_JSON_DOUBLE) && !dock_json_is_type(v, DOCK_JSON_INT))
 		return g_strdup("--");
 	if (digits == 0)
-		return g_strdup_printf("%d%s", (int)llround(json_object_get_double(v)), suffix);
+		return g_strdup_printf("%d%s", (int)llround(dock_json_get_double(v)), suffix);
 	g_autofree char *fmt = g_strdup_printf("%%.%df%%s", digits);
-	return g_strdup_printf(fmt, json_object_get_double(v), suffix);
+	return g_strdup_printf(fmt, dock_json_get_double(v), suffix);
 }
 
 static void render_panel(void)
@@ -1500,14 +1500,14 @@ static void render_panel(void)
 	atom_box_padding_set(col, 4);
 	atom_box_spacing_set(col, 6);
 
-	json_object *system = dock_json_member(stats, "system");
-	json_object *cpu = dock_json_member(stats, "cpu");
-	json_object *temps = dock_json_member(stats, "temperatures");
-	json_object *gpu = dock_json_member(stats, "gpu");
-	json_object *memory = dock_json_member(stats, "memory");
-	json_object *storage = dock_json_member(stats, "storage");
-	json_object *network = dock_json_member(stats, "network");
-	json_object *io = dock_json_member(stats, "io");
+	dock_json *system = dock_json_member(stats, "system");
+	dock_json *cpu = dock_json_member(stats, "cpu");
+	dock_json *temps = dock_json_member(stats, "temperatures");
+	dock_json *gpu = dock_json_member(stats, "gpu");
+	dock_json *memory = dock_json_member(stats, "memory");
+	dock_json *storage = dock_json_member(stats, "storage");
+	dock_json *network = dock_json_member(stats, "network");
+	dock_json *io = dock_json_member(stats, "io");
 
 	atom_widget *hero = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(hero, 0);
@@ -1531,14 +1531,14 @@ static void render_panel(void)
 	open_panel->phrase_label = atom_label_add(hero_text, phrase);
 	atom_style(open_panel->phrase_label, "small");
 	g_autofree char *badge = NULL;
-	json_object *temp_c = dock_json_member(cpu, "temp_c");
-	json_object *avg_mhz = dock_json_member(cpu, "avg_freq_mhz");
-	if (json_object_is_type(temp_c, json_type_double) || json_object_is_type(temp_c, json_type_int)) {
-		g_autofree char *ghz = (json_object_is_type(avg_mhz, json_type_double) ||
-			json_object_is_type(avg_mhz, json_type_int))
-			? g_strdup_printf("%.1f GHz", json_object_get_double(avg_mhz) / 1000.0)
+	dock_json *temp_c = dock_json_member(cpu, "temp_c");
+	dock_json *avg_mhz = dock_json_member(cpu, "avg_freq_mhz");
+	if (dock_json_is_type(temp_c, DOCK_JSON_DOUBLE) || dock_json_is_type(temp_c, DOCK_JSON_INT)) {
+		g_autofree char *ghz = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
+			dock_json_is_type(avg_mhz, DOCK_JSON_INT))
+			? g_strdup_printf("%.1f GHz", dock_json_get_double(avg_mhz) / 1000.0)
 			: g_strdup(dock_json_str(cpu, "topology", "--"));
-		badge = g_strdup_printf("%.1f\xc2\xb0""C \xc2\xb7 %s", json_object_get_double(temp_c), ghz);
+		badge = g_strdup_printf("%.1f\xc2\xb0""C \xc2\xb7 %s", dock_json_get_double(temp_c), ghz);
 	} else {
 		badge = g_strdup(dock_json_str(cpu, "topology", "--"));
 	}
@@ -1561,27 +1561,27 @@ static void render_panel(void)
 	atom_box_spacing_set(cpu_r, 2);
 	pair(cpu_l, "Model", dock_json_str(cpu, "model", "--"), false);
 	pair(cpu_l, "Topology", dock_json_str(cpu, "topology", "--"), false);
-	g_autofree char *freq = (json_object_is_type(avg_mhz, json_type_double) ||
-		json_object_is_type(avg_mhz, json_type_int))
-		? g_strdup_printf("%.2f GHz", json_object_get_double(avg_mhz) / 1000.0) : g_strdup("--");
+	g_autofree char *freq = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
+		dock_json_is_type(avg_mhz, DOCK_JSON_INT))
+		? g_strdup_printf("%.2f GHz", dock_json_get_double(avg_mhz) / 1000.0) : g_strdup("--");
 	pair(cpu_l, "Frequency", freq, false);
-	json_object *min_lim = dock_json_member(cpu, "min_limit_mhz");
-	json_object *max_lim = dock_json_member(cpu, "max_limit_mhz");
-	g_autofree char *lim = (json_object_is_type(min_lim, json_type_int) ||
-		json_object_is_type(min_lim, json_type_double))
+	dock_json *min_lim = dock_json_member(cpu, "min_limit_mhz");
+	dock_json *max_lim = dock_json_member(cpu, "max_limit_mhz");
+	g_autofree char *lim = (dock_json_is_type(min_lim, DOCK_JSON_INT) ||
+		dock_json_is_type(min_lim, DOCK_JSON_DOUBLE))
 		? g_strdup_printf("%.2f – %.2f GHz",
-			json_object_get_double(min_lim) / 1000.0,
-			json_object_get_double(max_lim) / 1000.0)
+			dock_json_get_double(min_lim) / 1000.0,
+			dock_json_get_double(max_lim) / 1000.0)
 		: g_strdup("--");
 	pair(cpu_l, "Freq Limits", lim, false);
-	json_object *usage = dock_json_member(cpu, "usage_percent");
-	bool usage_urgent = json_object_is_type(usage, json_type_double) &&
-		json_object_get_double(usage) > 85.0;
+	dock_json *usage = dock_json_member(cpu, "usage_percent");
+	bool usage_urgent = dock_json_is_type(usage, DOCK_JSON_DOUBLE) &&
+		dock_json_get_double(usage) > 85.0;
 	g_autofree char *usage_s = fmt_num(cpu, "usage_percent", "%", 1);
 	/* fmt_num with % suffix is awkward; fix: */
 	g_free(usage_s);
-	usage_s = (json_object_is_type(usage, json_type_double) || json_object_is_type(usage, json_type_int))
-		? g_strdup_printf("%.1f%%", json_object_get_double(usage)) : g_strdup("--");
+	usage_s = (dock_json_is_type(usage, DOCK_JSON_DOUBLE) || dock_json_is_type(usage, DOCK_JSON_INT))
+		? g_strdup_printf("%.1f%%", dock_json_get_double(usage)) : g_strdup("--");
 	pair(cpu_r, "CPU Usage", usage_s, usage_urgent);
 	pair(cpu_r, "Load Avg", dock_json_str(cpu, "load_avg", "--"), false);
 	pair(cpu_r, "Governor", dock_json_str(cpu, "governor", "--"), false);
@@ -1617,8 +1617,8 @@ static void render_panel(void)
 	atom_box_padding_set(tr, 0);
 	atom_box_spacing_set(tr, 2);
 	g_autofree char *cpu_temp_s = format_temp(temps, "cpu");
-	bool temp_urgent = json_object_is_type(dock_json_member(temps, "cpu"), json_type_double) &&
-		json_object_get_double(dock_json_member(temps, "cpu")) > 80.0;
+	bool temp_urgent = dock_json_is_type(dock_json_member(temps, "cpu"), DOCK_JSON_DOUBLE) &&
+		dock_json_get_double(dock_json_member(temps, "cpu")) > 80.0;
 	pair(tl, "CPU Temp", cpu_temp_s, temp_urgent);
 	g_autofree char *nvme_s = format_temp(temps, "nvme");
 	pair(tl, "NVMe Drive", nvme_s, false);
@@ -1632,15 +1632,15 @@ static void render_panel(void)
 	pair(tr, "Wi-Fi", wifi_s, false);
 	g_autofree char *lan2_s = format_temp(temps, "lan2");
 	pair(tr, "LAN 2", lan2_s, false);
-	json_object *clk = dock_json_member(gpu, "clock_mhz");
-	json_object *volt = dock_json_member(gpu, "voltage_v");
+	dock_json *clk = dock_json_member(gpu, "clock_mhz");
+	dock_json *volt = dock_json_member(gpu, "voltage_v");
 	g_autofree char *clk_s = NULL;
-	if (json_object_is_type(clk, json_type_int) || json_object_is_type(clk, json_type_double)) {
-		if (json_object_is_type(volt, json_type_double) || json_object_is_type(volt, json_type_int))
-			clk_s = g_strdup_printf("%d MHz (%.2fV)", (int)json_object_get_double(clk),
-				json_object_get_double(volt));
+	if (dock_json_is_type(clk, DOCK_JSON_INT) || dock_json_is_type(clk, DOCK_JSON_DOUBLE)) {
+		if (dock_json_is_type(volt, DOCK_JSON_DOUBLE) || dock_json_is_type(volt, DOCK_JSON_INT))
+			clk_s = g_strdup_printf("%d MHz (%.2fV)", (int)dock_json_get_double(clk),
+				dock_json_get_double(volt));
 		else
-			clk_s = g_strdup_printf("%d MHz", (int)json_object_get_double(clk));
+			clk_s = g_strdup_printf("%d MHz", (int)dock_json_get_double(clk));
 	} else {
 		clk_s = g_strdup("--");
 	}
@@ -1718,7 +1718,7 @@ static void render_panel(void)
 	pair(il, "Ethernet", dock_json_str(io, "ethernet", "--"), false);
 	pair(il, "Wireless", dock_json_str(io, "wifi", "--"), false);
 	g_autofree char *net_s = NULL;
-	if (json_object_get_boolean(dock_json_member(network, "available"))) {
+	if (dock_json_get_boolean(dock_json_member(network, "available"))) {
 		g_autofree char *rx = fmt_num(network, "rx_kbps", "", 1);
 		g_autofree char *tx = fmt_num(network, "tx_kbps", "", 1);
 		net_s = g_strdup_printf("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s",
@@ -1729,13 +1729,13 @@ static void render_panel(void)
 	pair(il, "Net rate", net_s, false);
 	pair(ir, "Graphics", dock_json_str(io, "graphics", "--"), false);
 	pair(ir, "HD Audio", dock_json_str(io, "audio", "--"), false);
-	json_object *usb = dock_json_member(io, "usb_peripherals");
-	if (json_object_is_type(usb, json_type_array) && json_object_array_length(usb) > 0) {
+	dock_json *usb = dock_json_member(io, "usb_peripherals");
+	if (dock_json_is_type(usb, DOCK_JSON_ARRAY) && dock_json_array_length(usb) > 0) {
 		GString *joined = g_string_new(NULL);
-		for (size_t i = 0; i < json_object_array_length(usb); i++) {
+		for (size_t i = 0; i < dock_json_array_length(usb); i++) {
 			if (joined->len)
 				g_string_append(joined, ", ");
-			g_string_append(joined, json_object_get_string(json_object_array_get_idx(usb, i)));
+			g_string_append(joined, dock_json_get_string(dock_json_array_get_idx(usb, i)));
 		}
 		pair(col, "Connected USB", joined->str, false);
 		g_string_free(joined, true);
@@ -1833,7 +1833,7 @@ const char *sysinfo_tooltip(void)
 	return tooltip ? tooltip : "System Hardware\n\nfred.sysinfo v" SYSINFO_VERSION;
 }
 
-void sysinfo_update(json_object *settings, bool active)
+void sysinfo_update(dock_json *settings, bool active)
 {
 	(void)settings;
 	bool was = enabled;
@@ -1856,7 +1856,7 @@ void sysinfo_start(void (*changed)(void))
 void sysinfo_stop(void)
 {
 	g_clear_pointer(&profile_job, tam_exec_finish);
-	json_object_put(stats);
+	dock_json_put(stats);
 	stats = NULL;
 	g_clear_pointer(&tooltip, g_free);
 	g_clear_pointer(&cache_override, g_free);

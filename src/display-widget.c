@@ -185,22 +185,22 @@ static bool parse_gamma(const char *raw, unsigned *temp, bool *on)
 /* Parses `tam-toggle-nightlight --status` JSON. Returns false on garbage. */
 static bool parse_nightlight(const char *raw, bool *on, unsigned *temp)
 {
-	json_object *doc = dock_json_parse_strict(raw ? raw : "", raw ? strlen(raw) : 0,
-		json_type_object);
+	dock_json *doc = dock_json_parse_strict(raw ? raw : "", raw ? strlen(raw) : 0,
+		DOCK_JSON_OBJECT);
 	if (!doc)
 		return false;
-	json_object *flag = dock_json_member(doc, "enabled");
+	dock_json *flag = dock_json_member(doc, "enabled");
 	bool value = false;
-	if (json_object_is_type(flag, json_type_boolean))
-		value = json_object_get_boolean(flag);
-	else if (json_object_is_type(flag, json_type_int))
-		value = json_object_get_int(flag) != 0;
+	if (dock_json_is_type(flag, DOCK_JSON_BOOL))
+		value = dock_json_get_boolean(flag);
+	else if (dock_json_is_type(flag, DOCK_JSON_INT))
+		value = dock_json_get_int(flag) != 0;
 	else {
-		json_object_put(doc);
+		dock_json_put(doc);
 		return false;
 	}
 	long long v = (long long)dock_json_num(doc, "temperature", -1.0);
-	json_object_put(doc);
+	dock_json_put(doc);
 	if (v <= 0)
 		return false;
 	*on = value;
@@ -538,18 +538,18 @@ static bool load_fixture(void)
 	const char *path = g_getenv("TAMLINUX_DISPLAY_FIXTURE");
 	if (!path || !*path)
 		return false;
-	json_object *doc = dock_json_read_file(path, OUTPUT_LIMIT, json_type_object, NULL);
+	dock_json *doc = dock_json_read_file(path, OUTPUT_LIMIT, DOCK_JSON_OBJECT, NULL);
 	if (!doc)
 		return false;
 	clear_outputs();
 	if (!outputs)
 		outputs = g_ptr_array_new_with_free_func(g_free);
-	json_object *mons = dock_json_member(doc, "monitors");
-	if (json_object_is_type(mons, json_type_array)) {
-		size_t n = json_object_array_length(mons);
+	dock_json *mons = dock_json_member(doc, "monitors");
+	if (dock_json_is_type(mons, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(mons);
 		for (size_t i = 0; i < n && outputs->len < OUTPUT_MAX; i++) {
-			json_object *row = json_object_array_get_idx(mons, i);
-			if (!json_object_is_type(row, json_type_object))
+			dock_json *row = dock_json_array_get_idx(mons, i);
+			if (!dock_json_is_type(row, DOCK_JSON_OBJECT))
 				continue;
 			const char *name = dock_json_str(row, "name", "");
 			if (!name || !*name)
@@ -566,36 +566,36 @@ static bool load_fixture(void)
 			out->scale = dock_json_num(row, "scale", 1.0);
 			if (out->scale <= 0.0)
 				out->scale = 1.0;
-			json_object *flag = dock_json_member(row, "focused");
-			out->focused = json_object_is_type(flag, json_type_boolean) &&
-				json_object_get_boolean(flag);
+			dock_json *flag = dock_json_member(row, "focused");
+			out->focused = dock_json_is_type(flag, DOCK_JSON_BOOL) &&
+				dock_json_get_boolean(flag);
 			flag = dock_json_member(row, "dpms");
-			out->dpms = !json_object_is_type(flag, json_type_boolean) ||
-				json_object_get_boolean(flag);
+			out->dpms = !dock_json_is_type(flag, DOCK_JSON_BOOL) ||
+				dock_json_get_boolean(flag);
 			flag = dock_json_member(row, "enabled");
-			out->enabled = !json_object_is_type(flag, json_type_boolean) ||
-				json_object_get_boolean(flag);
+			out->enabled = !dock_json_is_type(flag, DOCK_JSON_BOOL) ||
+				dock_json_get_boolean(flag);
 			g_ptr_array_add(outputs, out);
 		}
 	}
-	json_object *gamma = dock_json_member(doc, "gamma");
-	if (json_object_is_type(gamma, json_type_object)) {
+	dock_json *gamma = dock_json_member(doc, "gamma");
+	if (dock_json_is_type(gamma, DOCK_JSON_OBJECT)) {
 		gamma_temp = (unsigned)dock_json_num(gamma, "temperature", 6500);
 	}
-	json_object *night = dock_json_member(doc, "nightlight");
-	if (json_object_is_type(night, json_type_object)) {
-		json_object *flag = dock_json_member(night, "enabled");
-		night_enabled = json_object_is_type(flag, json_type_boolean) &&
-			json_object_get_boolean(flag);
+	dock_json *night = dock_json_member(doc, "nightlight");
+	if (dock_json_is_type(night, DOCK_JSON_OBJECT)) {
+		dock_json *flag = dock_json_member(night, "enabled");
+		night_enabled = dock_json_is_type(flag, DOCK_JSON_BOOL) &&
+			dock_json_get_boolean(flag);
 		night_temp = (unsigned)dock_json_num(night, "temperature", 6500);
 	}
 	bright_supported = false;
 	bright_percent = -1;
-	json_object *bright = dock_json_member(doc, "brightness");
-	if (json_object_is_type(bright, json_type_object)) {
-		json_object *flag = dock_json_member(bright, "supported");
-		bright_supported = json_object_is_type(flag, json_type_boolean) &&
-			json_object_get_boolean(flag);
+	dock_json *bright = dock_json_member(doc, "brightness");
+	if (dock_json_is_type(bright, DOCK_JSON_OBJECT)) {
+		dock_json *flag = dock_json_member(bright, "supported");
+		bright_supported = dock_json_is_type(flag, DOCK_JSON_BOOL) &&
+			dock_json_get_boolean(flag);
 		if (bright_supported) {
 			bright_percent = (int)dock_json_num(bright, "percent", 0);
 			if (bright_percent < 0)
@@ -604,7 +604,7 @@ static bool load_fixture(void)
 				bright_percent = 100;
 		}
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	publish();
 	return true;
 }
@@ -853,7 +853,7 @@ const char *display_tooltip(void)
 	return tooltip ? tooltip : "No outputs\n\ntamlinux.display v" DISPLAY_VERSION;
 }
 
-void display_update(json_object *settings, bool active)
+void display_update(dock_json *settings, bool active)
 {
 	(void)settings;
 	bool was = enabled;

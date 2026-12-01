@@ -35,18 +35,18 @@ struct menu_prompt {
 	atom_widget *entry, *list, *left_space, *right_space, *edge_space;
 };
 
-static const char *json_text(json_object *value)
+static const char *json_text(dock_json *value)
 {
-	if (!json_object_is_type(value, json_type_string))
+	if (!dock_json_is_type(value, DOCK_JSON_STRING))
 		return NULL;
-	const char *text = json_object_get_string(value);
-	size_t len = (size_t)json_object_get_string_len(value);
+	const char *text = dock_json_get_string(value);
+	size_t len = (size_t)dock_json_get_string_len(value);
 	return strlen(text) == len && g_utf8_validate(text, len, NULL) ? text : NULL;
 }
 
-static const char *field(json_object *object, const char *key)
+static const char *field(dock_json *object, const char *key)
 {
-	return json_text(json_object_object_get(object, key));
+	return json_text(dock_json_object_get(object, key));
 }
 
 static bool destination_open(struct destination *dest, const char *path, bool done)
@@ -98,16 +98,16 @@ static void option_free(void *data)
 	g_free(row);
 }
 
-static int size_field(json_object *payload, const char *key, int fallback)
+static int size_field(dock_json *payload, const char *key, int fallback)
 {
-	json_object *value = json_object_object_get(payload, key);
-	if (!json_object_is_type(value, json_type_int))
+	dock_json *value = dock_json_object_get(payload, key);
+	if (!dock_json_is_type(value, DOCK_JSON_INT))
 		return fallback;
-	int64_t number = json_object_get_int64(value);
+	int64_t number = dock_json_get_int64(value);
 	return number > 0 ? (int)MIN(number, G_MAXINT) : fallback;
 }
 
-struct menu_prompt *menu_prompt_new(json_object *payload, const struct menu_prompt *active)
+struct menu_prompt *menu_prompt_new(dock_json *payload, const struct menu_prompt *active)
 {
 	const char *mode = field(payload, "mode");
 	if (!mode || (strcmp(mode, "input") && strcmp(mode, "select")))
@@ -122,11 +122,11 @@ struct menu_prompt *menu_prompt_new(json_object *payload, const struct menu_prom
 	prompt->options = g_ptr_array_new_with_free_func(option_free);
 	prompt->matches = g_ptr_array_new();
 	if (!prompt->input) {
-		json_object *options = json_object_object_get(payload, "options");
-		if (!json_object_is_type(options, json_type_array))
+		dock_json *options = dock_json_object_get(payload, "options");
+		if (!dock_json_is_type(options, DOCK_JSON_ARRAY))
 			goto invalid;
-		for (size_t i = 0; i < json_object_array_length(options); i++) {
-			const char *text = json_text(json_object_array_get_idx(options, i));
+		for (size_t i = 0; i < dock_json_array_length(options); i++) {
+			const char *text = json_text(dock_json_array_get_idx(options, i));
 			if (!text)
 				goto invalid;
 			g_auto(GStrv) parts = g_strsplit(text, "\t", 3);

@@ -2,7 +2,7 @@
 #ifndef DOCK_MENU_CONTROL_H
 #define DOCK_MENU_CONTROL_H
 
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -18,7 +18,7 @@ int dock_menu_send_prompt(const char *payload);
 int dock_menu_send_close(void);
 int dock_shell_send(int argc, char **argv);
 bool dock_menu_listen(dock_menu_cb menu_cmd,
-	bool (*open_prompt)(json_object *, const char *),
+	bool (*open_prompt)(dock_json *, const char *),
 	void (*close_menu)(void), dock_shell_cb shell_cmd);
 void dock_menu_stop(void);
 

@@ -102,7 +102,7 @@ static struct panel *page;
 static struct location place, choices[5];
 static char *query, *location_path, *native_cache, *stock_cache;
 static char *label, *summary, *tooltip, *notice;
-static json_object *data[2];
+static dock_json *data[2];
 static gint64 timestamps[2], due[2];
 static unsigned retries[2];
 static int refresh_minutes = 15, unit;
@@ -112,35 +112,35 @@ static void (*changed_cb)(void);
 static void publish(void);
 static void reload_location(void);
 
-static json_object *key(json_object *object, const char *name)
+static dock_json *key(dock_json *object, const char *name)
 {
-	json_object *value = NULL;
-	json_object_object_get_ex(object, name, &value);
+	dock_json *value = NULL;
+	dock_json_object_get_ex(object, name, &value);
 	return value;
 }
 
-static json_object *at(json_object *array, size_t i)
+static dock_json *at(dock_json *array, size_t i)
 {
-	return json_object_is_type(array, json_type_array) ?
-		json_object_array_get_idx(array, i) : NULL;
+	return dock_json_is_type(array, DOCK_JSON_ARRAY) ?
+		dock_json_array_get_idx(array, i) : NULL;
 }
 
-static size_t count(json_object *array, size_t limit)
+static size_t count(dock_json *array, size_t limit)
 {
-	return json_object_is_type(array, json_type_array) ?
-		MIN(json_object_array_length(array), limit) : 0;
+	return dock_json_is_type(array, DOCK_JSON_ARRAY) ?
+		MIN(dock_json_array_length(array), limit) : 0;
 }
 
-static const char *str(json_object *value)
+static const char *str(dock_json *value)
 {
-	return json_object_is_type(value, json_type_string) ? json_object_get_string(value) : "";
+	return dock_json_is_type(value, DOCK_JSON_STRING) ? dock_json_get_string(value) : "";
 }
 
-static double number(json_object *value)
+static double number(dock_json *value)
 {
-	if (json_object_is_type(value, json_type_double) ||
-	    json_object_is_type(value, json_type_int))
-		return json_object_get_double(value);
+	if (dock_json_is_type(value, DOCK_JSON_DOUBLE) ||
+	    dock_json_is_type(value, DOCK_JSON_INT))
+		return dock_json_get_double(value);
 	const char *s = str(value);
 	char *end;
 	double result = g_ascii_strtod(s, &end);
@@ -156,19 +156,15 @@ static char *plain(const char *s)
 	return g_strdup(g_strstrip(valid));
 }
 
-static json_object *parse(const char *bytes, size_t n)
+static dock_json *parse(const char *bytes, size_t n)
 {
 	if (!bytes || !n || memchr(bytes, 0, n))
 		return NULL;
-	json_tokener *tok = json_tokener_new_ex(32);
-	json_tokener_set_flags(tok, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-	json_object *result = json_tokener_parse_ex(tok, bytes, (int)n);
-	if (json_tokener_get_error(tok) != json_tokener_success ||
-	    !json_object_is_type(result, json_type_object)) {
-		json_object_put(result);
+	dock_json *result = dock_json_parse_n(bytes, n, 32);
+	if (!dock_json_is_type(result, DOCK_JSON_OBJECT)) {
+		dock_json_put(result);
 		result = NULL;
 	}
-	json_tokener_free(tok);
 	return result;
 }
 
@@ -191,13 +187,13 @@ static char *coordinate_text(double lat, double lon)
 	return g_strdup_printf("%s,%s", a, b);
 }
 
-static json_object *read_json(int dir, const char *name, size_t cap, bool private)
+static dock_json *read_json(int dir, const char *name, size_t cap, bool private)
 {
 	int fd = openat(dir, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return NULL;
 	struct stat st;
-	json_object *result = NULL;
+	dock_json *result = NULL;
 	if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
 	    !(st.st_mode & (private ? 077 : 022)) && st.st_size <= (off_t)cap) {
 		g_autofree char *buf = g_malloc(cap + 1);
@@ -228,13 +224,13 @@ static int cache_dir(const char *path)
 	return fd;
 }
 
-static bool valid_payload(enum request source, json_object *payload)
+static bool valid_payload(enum request source, dock_json *payload)
 {
 	if (source == REPORT)
 		return isfinite(number(key(at(key(payload, "current_condition"), 0), "temp_C")));
-	json_object *hourly = key(payload, "hourly");
+	dock_json *hourly = key(payload, "hourly");
 	double offset = number(key(payload, "utc_offset_seconds"));
-	return !json_object_get_boolean(key(payload, "error")) &&
+	return !dock_json_get_boolean(key(payload, "error")) &&
 		fabs(offset) <= 86400 && count(key(hourly, "time"), 1) &&
 		count(key(hourly, "temperature_2m"), 1);
 }
@@ -244,24 +240,24 @@ static void load_cache(const char *path)
 	int dir = cache_dir(path);
 	if (dir < 0)
 		return;
-	json_object *cache = read_json(dir, CACHE_FILE, CACHE_LIMIT, true);
+	dock_json *cache = read_json(dir, CACHE_FILE, CACHE_LIMIT, true);
 	close(dir);
 	if (number(key(cache, "version")) == 1 &&
-	    json_object_is_type(key(cache, "locationQuery"), json_type_string) &&
+	    dock_json_is_type(key(cache, "locationQuery"), DOCK_JSON_STRING) &&
 	    !strcmp(str(key(cache, "locationQuery")), query)) {
 		for (int i = REPORT; i <= FORECAST; i++) {
-			json_object *entry = key(cache, cache_keys[i]);
-			json_object *payload = key(entry, "data");
+			dock_json *entry = key(cache, cache_keys[i]);
+			dock_json *payload = key(entry, "data");
 			double stamp = number(key(entry, "updatedAt"));
 			if (stamp > timestamps[i] && stamp < (double)G_MAXINT64 &&
 			    stamp <= g_get_real_time() / 1000.0 + 60000 && valid_payload(i, payload)) {
-				json_object_put(data[i]);
-				data[i] = json_object_get(payload);
+				dock_json_put(data[i]);
+				data[i] = dock_json_get(payload);
 				timestamps[i] = (gint64)stamp;
 			}
 		}
 	}
-	json_object_put(cache);
+	dock_json_put(cache);
 }
 
 static void save_cache(void)
@@ -279,18 +275,18 @@ static void save_cache(void)
 		return;
 	}
 
-	json_object *cache = json_object_new_object();
-	json_object_object_add(cache, "version", json_object_new_int(1));
-	json_object_object_add(cache, "locationQuery", json_object_new_string(query));
+	dock_json *cache = dock_json_new_object();
+	dock_json_object_add(cache, "version", dock_json_new_int(1));
+	dock_json_object_add(cache, "locationQuery", dock_json_new_string(query));
 	for (int i = REPORT; i <= FORECAST; i++) {
-		json_object *entry = data[i] ? json_object_new_object() : NULL;
+		dock_json *entry = data[i] ? dock_json_new_object() : NULL;
 		if (entry) {
-			json_object_object_add(entry, "data", json_object_get(data[i]));
-			json_object_object_add(entry, "updatedAt", json_object_new_int64(timestamps[i]));
+			dock_json_object_add(entry, "data", dock_json_get(data[i]));
+			dock_json_object_add(entry, "updatedAt", dock_json_new_int64(timestamps[i]));
 		}
-		json_object_object_add(cache, cache_keys[i], entry);
+		dock_json_object_add(cache, cache_keys[i], entry);
 	}
-	const char *bytes = json_object_to_json_string_ext(cache, JSON_C_TO_STRING_PLAIN);
+	const char *bytes = dock_json_format(cache, DOCK_JSON_COMPACT);
 	size_t length = strlen(bytes);
 	g_autofree char *uuid = g_uuid_string_random();
 	g_autofree char *tmp = g_strdup_printf(".weather-%s", uuid);
@@ -310,11 +306,11 @@ static void save_cache(void)
 		else
 			unlinkat(dir, tmp, 0);
 	}
-	json_object_put(cache);
+	dock_json_put(cache);
 	close(dir);
 }
 
-static json_object *area(void)
+static dock_json *area(void)
 {
 	return at(key(data[REPORT], "nearest_area"), 0);
 }
@@ -466,7 +462,7 @@ static char *place_label(void)
 	return g_strdup(*city ? city : "Weather");
 }
 
-static json_object *daily(const char *field, size_t index)
+static dock_json *daily(const char *field, size_t index)
 {
 	return at(key(key(data[FORECAST], "daily"), field), index);
 }
@@ -489,10 +485,10 @@ struct conditions {
 
 static struct conditions current(void)
 {
-	json_object *meteo = key(data[FORECAST], "current");
-	json_object *wttr = at(key(data[REPORT], "current_condition"), 0);
+	dock_json *meteo = key(data[FORECAST], "current");
+	dock_json *wttr = at(key(data[REPORT], "current_condition"), 0);
 	bool use_meteo = isfinite(number(key(meteo, "temperature_2m"))) && (place.pinned || !wttr);
-	json_object *source = use_meteo ? meteo : wttr;
+	dock_json *source = use_meteo ? meteo : wttr;
 	struct conditions result = {
 		.weather = condition(number(key(source, use_meteo ? "weather_code" : "weatherCode")), use_meteo),
 		.temp = number(key(source, use_meteo ? "temperature_2m" : "temp_C")),
@@ -565,8 +561,8 @@ static size_t hourly_rows(struct forecast_row rows[260], gint64 now)
 {
 	g_autofree char *start = local_iso(now);
 	g_autofree char *end = local_iso(now + FORECAST_HOURS * 3600);
-	json_object *hourly = key(data[FORECAST], "hourly");
-	json_object *times = key(hourly, "time");
+	dock_json *hourly = key(data[FORECAST], "hourly");
+	dock_json *times = key(hourly, "time");
 	size_t used = 0;
 	for (size_t i = 0; i < count(times, 240); i++) {
 		const char *time = str(at(times, i));
@@ -599,7 +595,7 @@ static gint64 forecast_hour(const char *time)
 }
 
 G_GNUC_UNUSED static struct temperature_curve hourly_curve(const struct forecast_row *rows, size_t used,
-	json_object *temperatures, gint64 now)
+	dock_json *temperatures, gint64 now)
 {
 	struct temperature_curve curve = {.low = INFINITY, .high = -INFINITY};
 	for (size_t i = 0; i < G_N_ELEMENTS(curve.values); i++)
@@ -1244,7 +1240,7 @@ static void populate_panel_data(gint64 now_sec)
 		g_snprintf(page->hero.temp_num, sizeof(page->hero.temp_num), "%.0f", round(t));
 		g_snprintf(page->hero.temp_unit, sizeof(page->hero.temp_unit), "%s", use_f ? "°F" : "°C");
 		/* Prefer specific WMO description when Open-Meteo current code is available */
-		json_object *meteo = key(data[FORECAST], "current");
+		dock_json *meteo = key(data[FORECAST], "current");
 		double mcode = number(key(meteo, "weather_code"));
 		const char *desc = isfinite(mcode) ? wmo_description(mcode) : cur.description;
 		g_strlcpy(page->hero.desc, desc && *desc ? desc : "Weather", sizeof(page->hero.desc));
@@ -1288,7 +1284,7 @@ static void populate_panel_data(gint64 now_sec)
 	/* 2. Hourly strip items */
 	struct forecast_row rows[260];
 	size_t used = hourly_rows(rows, now_sec);
-	json_object *hourly = key(data[FORECAST], "hourly");
+	dock_json *hourly = key(data[FORECAST], "hourly");
 	page->hourly_count = 0;
 	page->hourly_low = INFINITY;
 	page->hourly_high = -INFINITY;
@@ -1551,11 +1547,11 @@ void weather_refresh(void)
 
 static void reload_location(void)
 {
-	json_object *config = location_path ? read_json(AT_FDCWD, location_path, 4096, false) : NULL;
+	dock_json *config = location_path ? read_json(AT_FDCWD, location_path, 4096, false) : NULL;
 	g_autofree char *name = plain(str(key(config, "name")));
 	double lat = number(key(config, "latitude")), lon = number(key(config, "longitude"));
 	bool pinned = coordinates(lat, lon);
-	json_object_put(config);
+	dock_json_put(config);
 	g_autofree char *next = pinned ? coordinate_text(lat, lon) :
 		g_uri_escape_string(name, "!'()*", false);
 	bool location_changed = g_strcmp0(query, next) != 0;
@@ -1567,7 +1563,7 @@ static void reload_location(void)
 		query = g_steal_pointer(&next);
 		for (int i = REPORT; i <= FORECAST; i++) {
 			cancel(i);
-			g_clear_pointer(&data[i], json_object_put);
+			g_clear_pointer(&data[i], dock_json_put);
 			timestamps[i] = due[i] = 0;
 			failed[i] = false;
 		}
@@ -1578,24 +1574,24 @@ static void reload_location(void)
 	publish();
 }
 
-static void request_finished(enum request kind, json_object *payload)
+static void request_finished(enum request kind, dock_json *payload)
 {
 	bool ok = valid_payload(kind, payload);
 	gint64 delay = refresh_minutes * 60LL;
 	if (ok) {
 		if (kind == REPORT && !*query && data[REPORT]) {
-			json_object *new_area = at(key(payload, "nearest_area"), 0);
+			dock_json *new_area = at(key(payload, "nearest_area"), 0);
 			double lat = number(key(new_area, "latitude")), lon = number(key(new_area, "longitude"));
 			if (coordinates(lat, lon) && (lat != number(key(area(), "latitude")) ||
 			    lon != number(key(area(), "longitude")))) {
 				cancel(FORECAST);
-				g_clear_pointer(&data[FORECAST], json_object_put);
+				g_clear_pointer(&data[FORECAST], dock_json_put);
 				timestamps[FORECAST] = 0;
 				due[FORECAST] = g_get_monotonic_time();
 			}
 		}
-		json_object_put(data[kind]);
-		data[kind] = json_object_get(payload);
+		dock_json_put(data[kind]);
+		data[kind] = dock_json_get(payload);
 		timestamps[kind] = g_get_real_time() / 1000;
 		save_cache();
 		retries[kind] = 0;
@@ -1659,15 +1655,15 @@ static void result_choice(size_t n, const char *name, double lat, double lon)
 	button(page->choices, choices[n].name, save_choice, &choices[n]);
 }
 
-static void search_results(json_object *response)
+static void search_results(dock_json *response)
 {
 	const char *input = atom_entry_text_get(page->entry);
 	g_autofree char *text = g_strdup(input);
 	bool zip = zip_code(g_strstrip(text));
-	json_object *items = key(response, zip ? "places" : "results");
+	dock_json *items = key(response, zip ? "places" : "results");
 	size_t n = count(items, G_N_ELEMENTS(choices)), shown = 0;
 	for (size_t i = 0; i < n; i++) {
-		json_object *item = at(items, i);
+		dock_json *item = at(items, i);
 		const char *name = str(key(item, zip ? "place name" : "name"));
 		if (!*name) continue;
 		const char *region = str(key(item, zip ? "state abbreviation" : "admin1"));
@@ -1685,7 +1681,7 @@ static void finished(tam_exec_result_t *result, void *arg)
 {
 	enum request kind = GPOINTER_TO_INT(arg);
 	bool ok = result->exit_code == 0 && !result->timed_out && !result->truncated;
-	json_object *payload = ok && kind <= SEARCH ? parse(result->stdout_buf, result->stdout_len) : NULL;
+	dock_json *payload = ok && kind <= SEARCH ? parse(result->stdout_buf, result->stdout_len) : NULL;
 	cancel(kind);
 	if (kind <= FORECAST) request_finished(kind, payload);
 	if (kind == SEARCH && page) search_results(payload);
@@ -1696,7 +1692,7 @@ static void finished(tam_exec_result_t *result, void *arg)
 			if (ok) reset_choices();
 		}
 	}
-	json_object_put(payload);
+	dock_json_put(payload);
 }
 
 static void search_changed(atom_widget *widget, void *arg)
@@ -1906,7 +1902,7 @@ bool weather_panel(atom_widget *parent, void (*close_cb)(void))
 
 bool weather_area(const char **name, const char **region, double *lat, double *lon)
 {
-	json_object *nearest = area();
+	dock_json *nearest = area();
 	if (!nearest) return false;
 	*name = area_text("areaName");
 	*region = area_text("region");
@@ -1918,7 +1914,7 @@ bool weather_area(const char **name, const char **region, double *lat, double *l
 const char *weather_label(void) { return label ? label : "\uf185"; }
 const char *weather_tooltip(void) { return tooltip ? tooltip : "Weather"; }
 
-void weather_update(json_object *settings, bool active)
+void weather_update(dock_json *settings, bool active)
 {
 	g_autofree char *raw_unit = g_strdup(str(key(settings, "unit")));
 	const char *value = g_strstrip(raw_unit);
@@ -1965,7 +1961,7 @@ void weather_stop(void)
 	}
 	g_clear_pointer(&loop, tam_loop_free);
 	for (int i = REPORT; i <= FORECAST; i++)
-		g_clear_pointer(&data[i], json_object_put);
+		g_clear_pointer(&data[i], dock_json_put);
 	for (size_t i = 0; i < G_N_ELEMENTS(choices); i++)
 		g_clear_pointer(&choices[i].name, g_free);
 	g_clear_pointer(&query, g_free);

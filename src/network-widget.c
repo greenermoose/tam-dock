@@ -698,7 +698,7 @@ static bool load_fixture(void)
 	const char *path = g_getenv("TAMLINUX_NETWORK_FIXTURE");
 	if (!path || !*path)
 		return false;
-	json_object *doc = dock_json_read_file(path, OUTPUT_LIMIT, json_type_object, NULL);
+	dock_json *doc = dock_json_read_file(path, OUTPUT_LIMIT, DOCK_JSON_OBJECT, NULL);
 	if (!doc)
 		return false;
 	memset(&status, 0, sizeof(status));
@@ -720,77 +720,77 @@ static bool load_fixture(void)
 		details.has_rx = dock_json_member(doc, "rx_bytes") != NULL;
 		details.rx_bytes = dock_json_num(doc, "rx_bytes", 0);
 		details.tx_bytes = dock_json_num(doc, "tx_bytes", 0);
-		json_object *rp = dock_json_member(doc, "router_ping_ms");
+		dock_json *rp = dock_json_member(doc, "router_ping_ms");
 		if (rp) {
 			details.has_router_key = true;
-			if (json_object_is_type(rp, json_type_string))
-				g_strlcpy(details.router_ping_raw, json_object_get_string(rp),
+			if (dock_json_is_type(rp, DOCK_JSON_STRING))
+				g_strlcpy(details.router_ping_raw, dock_json_get_string(rp),
 					sizeof(details.router_ping_raw));
-			else if (json_object_is_type(rp, json_type_double) ||
-				 json_object_is_type(rp, json_type_int))
+			else if (dock_json_is_type(rp, DOCK_JSON_DOUBLE) ||
+				 dock_json_is_type(rp, DOCK_JSON_INT))
 				g_snprintf(details.router_ping_raw, sizeof(details.router_ping_raw),
-					"%g", json_object_get_double(rp));
+					"%g", dock_json_get_double(rp));
 		}
-		json_object *ip = dock_json_member(doc, "internet_ping_ms");
+		dock_json *ip = dock_json_member(doc, "internet_ping_ms");
 		if (ip) {
 			details.has_internet_key = true;
-			if (json_object_is_type(ip, json_type_null))
+			if (dock_json_is_type(ip, DOCK_JSON_NULL))
 				details.internet_ping_raw[0] = '\0';
-			else if (json_object_is_type(ip, json_type_string))
-				g_strlcpy(details.internet_ping_raw, json_object_get_string(ip),
+			else if (dock_json_is_type(ip, DOCK_JSON_STRING))
+				g_strlcpy(details.internet_ping_raw, dock_json_get_string(ip),
 					sizeof(details.internet_ping_raw));
 			else
 				g_snprintf(details.internet_ping_raw, sizeof(details.internet_ping_raw),
-					"%g", json_object_get_double(ip));
+					"%g", dock_json_get_double(ip));
 		}
 	}
-	json_object *b = dock_json_member(doc, "band");
-	if (json_object_is_type(b, json_type_object)) {
+	dock_json *b = dock_json_member(doc, "band");
+	if (dock_json_is_type(b, DOCK_JSON_OBJECT)) {
 		g_strlcpy(band.band, dock_json_str(b, "current", ""), sizeof(band.band));
 		g_strlcpy(band.selected, dock_json_str(b, "selected", "auto"), sizeof(band.selected));
-		json_object *av = dock_json_member(b, "available");
-		if (json_object_is_type(av, json_type_array)) {
-			size_t n = json_object_array_length(av);
+		dock_json *av = dock_json_member(b, "available");
+		if (dock_json_is_type(av, DOCK_JSON_ARRAY)) {
+			size_t n = dock_json_array_length(av);
 			for (size_t i = 0; i < n && band.available_count < G_N_ELEMENTS(band.available); i++) {
-				json_object *item = json_object_array_get_idx(av, i);
-				if (!json_object_is_type(item, json_type_string))
+				dock_json *item = dock_json_array_get_idx(av, i);
+				if (!dock_json_is_type(item, DOCK_JSON_STRING))
 					continue;
 				g_strlcpy(band.available[band.available_count],
-					json_object_get_string(item), sizeof(band.available[0]));
+					dock_json_get_string(item), sizeof(band.available[0]));
 				band.available_count++;
 			}
 		}
 	}
 	g_strlcpy(dns_provider, dock_json_str(doc, "dns", "DHCP"), sizeof(dns_provider));
-	wifi_station = json_object_get_boolean(dock_json_member(doc, "wifi_station")) ||
+	wifi_station = dock_json_get_boolean(dock_json_member(doc, "wifi_station")) ||
 		dock_json_member(doc, "wifi_station") == NULL;
-	json_object *we = dock_json_member(doc, "wifi_enabled");
-	wifi_enabled = we ? json_object_get_boolean(we) : true;
-	json_object *nm = dock_json_member(doc, "nm_available");
-	nm_available = nm ? json_object_get_boolean(nm) : true;
+	dock_json *we = dock_json_member(doc, "wifi_enabled");
+	wifi_enabled = we ? dock_json_get_boolean(we) : true;
+	dock_json *nm = dock_json_member(doc, "nm_available");
+	nm_available = nm ? dock_json_get_boolean(nm) : true;
 	clear_wifi();
 	if (!wifi_nets)
 		wifi_nets = g_ptr_array_new_with_free_func(free_wifi_net);
-	json_object *nets = dock_json_member(doc, "networks");
-	if (json_object_is_type(nets, json_type_array)) {
-		size_t n = json_object_array_length(nets);
+	dock_json *nets = dock_json_member(doc, "networks");
+	if (dock_json_is_type(nets, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(nets);
 		for (size_t i = 0; i < n && i < WIFI_LIST_LIMIT; i++) {
-			json_object *row = json_object_array_get_idx(nets, i);
-			if (!json_object_is_type(row, json_type_object))
+			dock_json *row = dock_json_array_get_idx(nets, i);
+			if (!dock_json_is_type(row, DOCK_JSON_OBJECT))
 				continue;
 			struct wifi_net *net = g_new0(struct wifi_net, 1);
 			g_strlcpy(net->ssid, dock_json_str(row, "ssid", ""), sizeof(net->ssid));
 			net->strength = (int)dock_json_num(row, "signal", 0);
 			g_strlcpy(net->security, dock_json_str(row, "security", ""), sizeof(net->security));
-			net->connected = json_object_get_boolean(dock_json_member(row, "connected"));
-			net->known = json_object_get_boolean(dock_json_member(row, "known"));
+			net->connected = dock_json_get_boolean(dock_json_member(row, "connected"));
+			net->known = dock_json_get_boolean(dock_json_member(row, "known"));
 			g_ptr_array_add(wifi_nets, net);
 		}
 		g_ptr_array_sort(wifi_nets, cmp_wifi);
 	}
 	apply_throughput(&details);
 	apply_ping(&details);
-	json_object_put(doc);
+	dock_json_put(doc);
 	publish();
 	return true;
 }
@@ -1899,7 +1899,7 @@ const char *network_tooltip(void)
 	return tooltip ? tooltip : "Disconnected\n\ntamlinux.network v" NETWORK_VERSION;
 }
 
-void network_update(json_object *settings, bool active)
+void network_update(dock_json *settings, bool active)
 {
 	(void)settings;
 	bool was = enabled;

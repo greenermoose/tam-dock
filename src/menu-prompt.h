@@ -3,10 +3,10 @@
 #define DOCK_MENU_PROMPT_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 
 struct menu_prompt;
-struct menu_prompt *menu_prompt_new(json_object *payload, const struct menu_prompt *active);
+struct menu_prompt *menu_prompt_new(dock_json *payload, const struct menu_prompt *active);
 void menu_prompt_free(struct menu_prompt *prompt);
 bool menu_prompt_show(struct menu_prompt *prompt, atom_widget *window,
 	atom_widget **card, bool bottom, int inset);

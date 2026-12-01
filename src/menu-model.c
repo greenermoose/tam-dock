@@ -16,25 +16,25 @@ struct source {
 	char *path;
 	struct stat stamp;
 	bool seen, missing;
-	json_object *rows;
+	dock_json *rows;
 };
 
 struct menu_model {
 	struct source defaults, extension;
-	json_object *rows;
+	dock_json *rows;
 };
 
-json_object *menu_member(json_object *object, const char *key)
+dock_json *menu_member(dock_json *object, const char *key)
 {
-	json_object *value = NULL;
-	json_object_object_get_ex(object, key, &value);
+	dock_json *value = NULL;
+	dock_json_object_get_ex(object, key, &value);
 	return value;
 }
 
-const char *menu_string(json_object *object, const char *key)
+const char *menu_string(dock_json *object, const char *key)
 {
-	json_object *value = menu_member(object, key);
-	return json_object_is_type(value, json_type_string) ? json_object_get_string(value) : "";
+	dock_json *value = menu_member(object, key);
+	return dock_json_is_type(value, DOCK_JSON_STRING) ? dock_json_get_string(value) : "";
 }
 
 static bool same_stamp(const struct stat *a, const struct stat *b)
@@ -110,28 +110,28 @@ static bool valid_id(const char *id)
 	}
 }
 
-static bool valid_string(json_object *value, size_t limit)
+static bool valid_string(dock_json *value, size_t limit)
 {
-	return json_object_is_type(value, json_type_string) &&
-		(size_t)json_object_get_string_len(value) <= limit &&
-		strlen(json_object_get_string(value)) == (size_t)json_object_get_string_len(value);
+	return dock_json_is_type(value, DOCK_JSON_STRING) &&
+		(size_t)dock_json_get_string_len(value) <= limit &&
+		strlen(dock_json_get_string(value)) == (size_t)dock_json_get_string_len(value);
 }
 
-static bool valid_row(const char *id, json_object *row)
+static bool valid_row(const char *id, dock_json *row)
 {
 	static const char *const fields[] = {
 		"parent", "icon", "iconFont", "label", "title", "target", "description",
 		"action", "provider", "when", "checked", NULL
 	};
-	if (!valid_id(id) || !json_object_is_type(row, json_type_object))
+	if (!valid_id(id) || !dock_json_is_type(row, DOCK_JSON_OBJECT))
 		return false;
-	json_object_object_foreach(row, field, value) {
-		if (strcmp(field, "aliases") == 0 && json_object_is_type(value, json_type_array)) {
-			size_t count = json_object_array_length(value);
+	dock_json_object_foreach(row, field, value) {
+		if (strcmp(field, "aliases") == 0 && dock_json_is_type(value, DOCK_JSON_ARRAY)) {
+			size_t count = dock_json_array_length(value);
 			if (count > 32)
 				return false;
 			for (size_t i = 0; i < count; i++)
-				if (!valid_string(json_object_array_get_idx(value, i), 256))
+				if (!valid_string(dock_json_array_get_idx(value, i), 256))
 					return false;
 		} else if (strcmp(field, "aliases") == 0) {
 			if (!valid_string(value, 256))
@@ -146,24 +146,19 @@ static bool valid_row(const char *id, json_object *row)
 		(*menu_string(row, "provider") != 0) <= 1;
 }
 
-static json_object *parse_rows(char *bytes, size_t len)
+static dock_json *parse_rows(char *bytes, size_t len)
 {
 	if (memchr(bytes, 0, len) || !strip_jsonc(bytes))
 		return NULL;
-	struct json_tokener *parser = json_tokener_new_ex(MAX_DEPTH + 1);
-	if (!parser)
-		return NULL;
-	json_tokener_set_flags(parser, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-	json_object *doc = json_tokener_parse_ex(parser, bytes, (int)len + 1);
-	bool valid = json_tokener_get_error(parser) == json_tokener_success;
-	json_tokener_free(parser);
-	json_object *rows;
-	if (!json_object_object_get_ex(doc, "items", &rows))
+	dock_json *doc = dock_json_parse_n(bytes, len, MAX_DEPTH + 1);
+	bool valid = doc != NULL;
+	dock_json *rows;
+	if (!dock_json_object_get_ex(doc, "items", &rows))
 		rows = doc;
-	valid = valid && json_object_is_type(rows, json_type_object) &&
-		json_object_object_length(rows) <= MAX_ROWS;
+	valid = valid && dock_json_is_type(rows, DOCK_JSON_OBJECT) &&
+		dock_json_object_length(rows) <= MAX_ROWS;
 	if (valid) {
-		json_object_object_foreach(rows, id, row) {
+		dock_json_object_foreach(rows, id, row) {
 			if (!valid_row(id, row)) {
 				valid = false;
 				break;
@@ -171,8 +166,8 @@ static json_object *parse_rows(char *bytes, size_t len)
 		}
 	}
 	if (valid)
-		json_object_get(rows);
-	json_object_put(doc);
+		dock_json_get(rows);
+	dock_json_put(doc);
 	return valid ? rows : NULL;
 }
 
@@ -213,46 +208,46 @@ static bool refresh_source(struct source *source)
 	valid = valid && len <= FILE_BYTES && fstat(fd, &after) == 0 && same_stamp(&stamp, &after);
 	close(fd);
 	bytes[len] = 0;
-	json_object *rows = valid ? parse_rows(bytes, len) : NULL;
+	dock_json *rows = valid ? parse_rows(bytes, len) : NULL;
 	if (!rows) {
 		fprintf(stderr, "tam-dock: retaining last valid menu source after invalid read of %s\n",
 			source->path);
 		return false;
 	}
-	json_object_put(source->rows);
+	dock_json_put(source->rows);
 	source->rows = rows;
 	return true;
 }
 
-static void copy_rows(json_object *dst, json_object *src, bool skip_quicklaunch)
+static void copy_rows(dock_json *dst, dock_json *src, bool skip_quicklaunch)
 {
 	if (!src)
 		return;
-	json_object_object_foreach(src, id, row) {
+	dock_json_object_foreach(src, id, row) {
 		if (skip_quicklaunch && g_str_has_prefix(id, "quicklaunch."))
 			continue;
-		json_object *entry = menu_member(dst, id);
+		dock_json *entry = menu_member(dst, id);
 		if (!entry) {
-			entry = json_object_new_object();
-			json_object_object_add(dst, id, entry);
+			entry = dock_json_new_object();
+			dock_json_object_add(dst, id, entry);
 		}
-		json_object_object_foreach(row, key, value) {
-			json_object_object_add(entry, key, json_object_get(value));
+		dock_json_object_foreach(row, key, value) {
+			dock_json_object_add(entry, key, dock_json_get(value));
 		}
 	}
 }
 
-static bool is_menu(json_object *row)
+static bool is_menu(dock_json *row)
 {
 	return row && !*menu_string(row, "action") && !*menu_string(row, "target");
 }
 
-static bool valid_tree(json_object *rows)
+static bool valid_tree(dock_json *rows)
 {
-	if (json_object_object_length(rows) > MAX_ROWS ||
+	if (dock_json_object_length(rows) > MAX_ROWS ||
 	    !is_menu(menu_member(rows, "root")) || *menu_string(menu_member(rows, "root"), "provider"))
 		return false;
-	json_object_object_foreach(rows, id, row) {
+	dock_json_object_foreach(rows, id, row) {
 		if (!valid_row(id, row))
 			return false;
 		if (strcmp(id, "root") == 0)
@@ -264,7 +259,7 @@ static bool valid_tree(json_object *rows)
 		for (int follow_links = 0; follow_links <= 1; follow_links++) {
 			const char *node = id;
 			for (int depth = 0; strcmp(node, "root") != 0; depth++) {
-				json_object *entry = menu_member(rows, node);
+				dock_json *entry = menu_member(rows, node);
 				if (!entry || depth >= MAX_DEPTH)
 					return false;
 				const char *link = menu_string(entry, "target");
@@ -287,9 +282,9 @@ void menu_model_free(struct menu_model *model)
 {
 	if (!model)
 		return;
-	json_object_put(model->rows);
-	json_object_put(model->defaults.rows);
-	json_object_put(model->extension.rows);
+	dock_json_put(model->rows);
+	dock_json_put(model->defaults.rows);
+	dock_json_put(model->extension.rows);
 	g_free(model->defaults.path);
 	g_free(model->extension.path);
 	g_free(model);
@@ -301,32 +296,32 @@ bool menu_model_refresh(struct menu_model *model)
 	changed |= refresh_source(&model->extension);
 	if (!changed || !model->defaults.rows)
 		return false;
-	json_object *next = json_object_new_object();
+	dock_json *next = dock_json_new_object();
 	copy_rows(next, model->defaults.rows, menu_member(model->extension.rows, "quicklaunch") != NULL);
 	copy_rows(next, model->extension.rows, false);
 	if (!menu_member(next, "root"))
-		json_object_object_add(next, "root", json_object_new_object());
-	json_object_object_foreach(next, id, row) {
+		dock_json_object_add(next, "root", dock_json_new_object());
+	dock_json_object_foreach(next, id, row) {
 		bool root = strcmp(id, "root") == 0;
 		if (root || !menu_member(row, "parent")) {
 			const char *dot = strrchr(id, '.');
 			g_autofree char *parent = dot ? g_strndup(id, (size_t)(dot - id)) : NULL;
-			json_object_object_add(row, "parent", json_object_new_string(root ? "" : parent ? parent : "root"));
+			dock_json_object_add(row, "parent", dock_json_new_string(root ? "" : parent ? parent : "root"));
 		}
 		if (!*menu_string(row, "label"))
-			json_object_object_add(row, "label", json_object_new_string(root ? "Go" : id));
+			dock_json_object_add(row, "label", dock_json_new_string(root ? "Go" : id));
 	}
 	if (!valid_tree(next)) {
 		fputs("tam-dock: retaining last valid merged menu after invalid edit\n", stderr);
-		json_object_put(next);
+		dock_json_put(next);
 		return false;
 	}
-	json_object_put(model->rows);
+	dock_json_put(model->rows);
 	model->rows = next;
 	return true;
 }
 
-json_object *menu_model_rows(const struct menu_model *model)
+dock_json *menu_model_rows(const struct menu_model *model)
 {
 	return model->rows;
 }
@@ -340,23 +335,23 @@ static char *route_key(const char *value)
 	return key;
 }
 
-static bool alias_matches(json_object *aliases, const char *key)
+static bool alias_matches(dock_json *aliases, const char *key)
 {
-	if (json_object_is_type(aliases, json_type_string)) {
-		g_autofree char *alias = route_key(json_object_get_string(aliases));
+	if (dock_json_is_type(aliases, DOCK_JSON_STRING)) {
+		g_autofree char *alias = route_key(dock_json_get_string(aliases));
 		return *alias && strcmp(alias, key) == 0;
 	}
-	if (!json_object_is_type(aliases, json_type_array))
+	if (!dock_json_is_type(aliases, DOCK_JSON_ARRAY))
 		return false;
-	for (size_t i = 0; i < json_object_array_length(aliases); i++) {
-		g_autofree char *alias = route_key(json_object_get_string(json_object_array_get_idx(aliases, i)));
+	for (size_t i = 0; i < dock_json_array_length(aliases); i++) {
+		g_autofree char *alias = route_key(dock_json_get_string(dock_json_array_get_idx(aliases, i)));
 		if (*alias && strcmp(alias, key) == 0)
 			return true;
 	}
 	return false;
 }
 
-const char *menu_resolve(json_object *rows, const char *input)
+const char *menu_resolve(dock_json *rows, const char *input)
 {
 	g_autofree char *key = route_key(input);
 	if (!*key || !strcmp(key, "go") || !strcmp(key, "menu"))
@@ -373,20 +368,20 @@ const char *menu_resolve(json_object *rows, const char *input)
 	/* Resolve real IDs before aliases. Return keys owned by the catalog. */
 	{
 		const char *exact = menu_member(rows, input) ? input : key;
-		json_object_object_foreach(rows, id, row) {
+		dock_json_object_foreach(rows, id, row) {
 			(void)row;
 			if (strcmp(id, exact) == 0)
 				return id;
 		}
 	}
-	json_object_object_foreach(rows, id, row) {
+	dock_json_object_foreach(rows, id, row) {
 		if (alias_matches(menu_member(row, "aliases"), key))
 			return id;
 	}
 	return "root";
 }
 
-bool menu_descendant(json_object *rows, const char *id, const char *parent)
+bool menu_descendant(dock_json *rows, const char *id, const char *parent)
 {
 	for (int depth = 0; depth < MAX_DEPTH; depth++) {
 		id = menu_string(menu_member(rows, id), "parent");
@@ -405,19 +400,19 @@ static void append_search_token(GString *text, const char *value)
 		g_string_append_c(text, strchr("._-", *p) ? ' ' : *p);
 }
 
-bool menu_matches(json_object *row, const char *id, const char *label, const char *query)
+bool menu_matches(dock_json *row, const char *id, const char *label, const char *query)
 {
 	if (!*query)
 		return true;
 	GString *name = g_string_new(label);
 	const char *leaf = strrchr(id, '.');
 	append_search_token(name, leaf ? leaf + 1 : id);
-	json_object *aliases = menu_member(row, "aliases");
-	if (json_object_is_type(aliases, json_type_string))
-		append_search_token(name, json_object_get_string(aliases));
-	else if (json_object_is_type(aliases, json_type_array))
-		for (size_t i = 0; i < json_object_array_length(aliases); i++)
-			append_search_token(name, json_object_get_string(json_object_array_get_idx(aliases, i)));
+	dock_json *aliases = menu_member(row, "aliases");
+	if (dock_json_is_type(aliases, DOCK_JSON_STRING))
+		append_search_token(name, dock_json_get_string(aliases));
+	else if (dock_json_is_type(aliases, DOCK_JSON_ARRAY))
+		for (size_t i = 0; i < dock_json_array_length(aliases); i++)
+			append_search_token(name, dock_json_get_string(dock_json_array_get_idx(aliases, i)));
 	g_autofree char *joined = g_string_free(name, FALSE);
 	g_autofree char *folded = g_utf8_casefold(joined, -1);
 	g_autofree char *description = g_utf8_casefold(menu_string(row, "description"), -1);
@@ -430,11 +425,11 @@ bool menu_matches(json_object *row, const char *id, const char *label, const cha
 	return true;
 }
 
-static bool visible(json_object *rows, json_object *guards, const char *id, int depth, GHashTable *seen)
+static bool visible(dock_json *rows, dock_json *guards, const char *id, int depth, GHashTable *seen)
 {
-	json_object *row = menu_member(rows, id);
-	json_object *result = menu_member(guards, id);
-	if (!row || (result && !json_object_get_boolean(result)))
+	dock_json *row = menu_member(rows, id);
+	dock_json *result = menu_member(guards, id);
+	if (!row || (result && !dock_json_get_boolean(result)))
 		return false;
 	if (*menu_string(row, "action") || *menu_string(row, "provider") || !strcmp(id, "start"))
 		return true;
@@ -443,14 +438,14 @@ static bool visible(json_object *rows, json_object *guards, const char *id, int 
 	const char *target = menu_string(row, "target");
 	if (!*target)
 		target = id;
-	json_object_object_foreach(rows, child, item) {
+	dock_json_object_foreach(rows, child, item) {
 		if (!strcmp(menu_string(item, "parent"), target) && visible(rows, guards, child, depth + 1, seen))
 			return true;
 	}
 	return false;
 }
 
-bool menu_visible(json_object *rows, json_object *guards, const char *id)
+bool menu_visible(dock_json *rows, dock_json *guards, const char *id)
 {
 	g_autoptr(GHashTable) seen = g_hash_table_new(g_str_hash, g_str_equal);
 	return rows && visible(rows, guards, id, 0, seen);

@@ -26,7 +26,7 @@ static char *socket_path;
 static int listener = -1;
 static struct peer peers[PEER_LIMIT];
 static dock_menu_cb menu_handler;
-static bool (*open_prompt)(json_object *, const char *);
+static bool (*open_prompt)(dock_json *, const char *);
 static void (*close_menu)(void);
 static dock_shell_cb shell_handler;
 
@@ -119,22 +119,16 @@ out:
 	close(fd);
 }
 
-static json_object *parse_prompt(const char *text)
+static dock_json *parse_prompt(const char *text)
 {
 	size_t size = strlen(text);
 	if (size >= PAYLOAD_LIMIT)
 		return NULL;
-	struct json_tokener *tok = json_tokener_new();
-	if (!tok)
-		return NULL;
-	json_tokener_set_flags(tok, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-	json_object *doc = json_tokener_parse_ex(tok, text, (int)size + 1);
-	bool ok = json_tokener_get_error(tok) == json_tokener_success &&
-		json_object_is_type(doc, json_type_object);
-	json_tokener_free(tok);
+	dock_json *doc = dock_json_parse_n(text, size, 0);
+	bool ok = dock_json_is_type(doc, DOCK_JSON_OBJECT);
 	if (ok)
 		return doc;
-	json_object_put(doc);
+	dock_json_put(doc);
 	return NULL;
 }
 
@@ -217,22 +211,21 @@ int dock_menu_send_verb(const char *verb, const char *route)
 
 int dock_menu_send_prompt(const char *payload)
 {
-	json_object *doc = parse_prompt(payload);
+	dock_json *doc = parse_prompt(payload);
 	if (!doc) {
 		fputs("tam-dock: invalid menu prompt JSON\n", stderr);
 		return 2;
 	}
-	const char *compact = json_object_to_json_string_ext(doc,
-		JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+	const char *compact = dock_json_format(doc, DOCK_JSON_COMPACT);
 	if (!compact || strlen(compact) >= PAYLOAD_LIMIT) {
-		json_object_put(doc);
+		dock_json_put(doc);
 		fputs("tam-dock: menu prompt is too large\n", stderr);
 		return 2;
 	}
 	char focused[64] = "";
 	compositor_output(false, focused);
 	g_autofree char *request = g_strdup_printf("\topen\t%s\t%s\n", focused, compact);
-	json_object_put(doc);
+	dock_json_put(doc);
 	return send_request(request, "could not open menu prompt");
 }
 
@@ -325,9 +318,9 @@ static bool dispatch_request(char *request, char *reply, size_t reply_size)
 		*payload++ = 0;
 		if (!output_name_valid(output))
 			return false;
-		json_object *doc = parse_prompt(payload);
+		dock_json *doc = parse_prompt(payload);
 		bool ok = doc && open_prompt(doc, output);
-		json_object_put(doc);
+		dock_json_put(doc);
 		return ok;
 	}
 	char *output = strchr(request, '\t');
@@ -428,7 +421,7 @@ static void accept_peers(int fd, unsigned events, void *data)
 }
 
 bool dock_menu_listen(dock_menu_cb menu_cmd,
-	bool (*prompt)(json_object *, const char *),
+	bool (*prompt)(dock_json *, const char *),
 	void (*close_current)(void), dock_shell_cb shell_cmd)
 {
 	for (size_t i = 0; i < G_N_ELEMENTS(peers); i++)

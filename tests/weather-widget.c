@@ -3,9 +3,9 @@
 #include "../src/weather-widget.c"
 #include <assert.h>
 
-static json_object *fixture(const char *text)
+static dock_json *fixture(const char *text)
 {
-	json_object *object = parse(text, strlen(text));
+	dock_json *object = parse(text, strlen(text));
 	assert(object);
 	return object;
 }
@@ -53,10 +53,10 @@ int main(void)
 		key(key(data[FORECAST], "hourly"), "temperature_2m"), 1767226800);
 	assert(curve.low == 2 && curve.high == 3);
 	assert(curve.values[0] == 3 && curve.values[1] == 2 && isnan(curve.values[2]));
-	json_object *flat = json_tokener_parse("[null,null,5]");
+	dock_json *flat = dock_json_parse("[null,null,5]");
 	assert(flat);
 	curve = hourly_curve(rows, 3, flat, 1767226800);
-	json_object_put(flat);
+	dock_json_put(flat);
 	assert(curve.low == 5 && curve.high == 5);
 	assert(curve.values[0] == 5 && isnan(curve.values[1]));
 	curve = hourly_curve(rows, 3, NULL, 1767226800);
@@ -82,17 +82,17 @@ int main(void)
 	timestamps[REPORT] = timestamps[FORECAST] = g_get_real_time() / 1000 - 3600000;
 	assert(strstr(forecast_status(g_get_real_time()), "outdated"));
 	save_cache();
-	json_object *old = data[REPORT];
+	dock_json *old = data[REPORT];
 	request_finished(REPORT, NULL);
 	assert(data[REPORT] == old && failed[REPORT] && retries[REPORT] == 1);
 
-	g_clear_pointer(&data[REPORT], json_object_put);
-	g_clear_pointer(&data[FORECAST], json_object_put);
+	g_clear_pointer(&data[REPORT], dock_json_put);
+	g_clear_pointer(&data[FORECAST], dock_json_put);
 	timestamps[REPORT] = timestamps[FORECAST] = 0;
 	load_cache(dir);
 	assert(data[REPORT] && data[FORECAST]);
 	assert(chmod(saved, 0644) == 0);
-	g_clear_pointer(&data[REPORT], json_object_put);
+	g_clear_pointer(&data[REPORT], dock_json_put);
 	timestamps[REPORT] = 0;
 	load_cache(dir);
 	assert(!data[REPORT]);

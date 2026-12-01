@@ -506,18 +506,18 @@ static bool load_fixture(void)
 	const char *path = g_getenv("TAMLINUX_POWER_FIXTURE");
 	if (!path || !*path)
 		return false;
-	json_object *doc = dock_json_read_file(path, OUTPUT_LIMIT,
-		json_type_object, NULL);
+	dock_json *doc = dock_json_read_file(path, OUTPUT_LIMIT,
+		DOCK_JSON_OBJECT, NULL);
 	if (!doc)
 		return false;
 	/* No "battery" member means no battery on the fixture machine. */
-	json_object *bat = dock_json_member(doc, "battery");
-	if (!json_object_is_type(bat, json_type_object)) {
+	dock_json *bat = dock_json_member(doc, "battery");
+	if (!dock_json_is_type(bat, DOCK_JSON_OBJECT)) {
 		present = false;
 		state = POWER_UNKNOWN;
 		percentage = -1;
 		clear_profiles();
-		json_object_put(doc);
+		dock_json_put(doc);
 		publish();
 		return true;
 	}
@@ -532,14 +532,14 @@ static bool load_fixture(void)
 		dock_json_str(bat, "cycles", ""),
 		dock_json_str(bat, "threshold", ""));
 	parse_battery(raw);
-	json_object *profs = dock_json_member(doc, "profiles");
+	dock_json *profs = dock_json_member(doc, "profiles");
 	long previous = profile_cursor;
 	clear_profiles();
-	if (json_object_is_type(profs, json_type_array)) {
-		size_t n = json_object_array_length(profs);
+	if (dock_json_is_type(profs, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(profs);
 		for (size_t i = 0; i < n && i < PROFILE_LIMIT; i++) {
-			const char *name = json_object_get_string(
-				json_object_array_get_idx(profs, i));
+			const char *name = dock_json_get_string(
+				dock_json_array_get_idx(profs, i));
 			if (!name || !*name)
 				continue;
 			profiles[profile_count++] = g_strdup(name);
@@ -549,7 +549,7 @@ static bool load_fixture(void)
 			sizeof(active_profile));
 		profile_cursor = clamp_index((int)previous, profile_count);
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	publish();
 	return true;
 }
@@ -627,45 +627,44 @@ static void toggle_clicked(atom_widget *button, void *data)
 
 /* ---------- settings persistence ---------- */
 
-json_object *power_settings_values(void)
+dock_json *power_settings_values(void)
 {
-	json_object *values = json_object_new_object();
-	json_object_object_add(values, "showPercentage",
-		json_object_new_boolean(show_percentage));
+	dock_json *values = dock_json_new_object();
+	dock_json_object_add(values, "showPercentage",
+		dock_json_new_boolean(show_percentage));
 	return values;
 }
 
 /* Mirrors tray_save_settings: deep-copy the settings doc, replace the
  * power entry keys, and write atomically. */
-bool power_save_settings(const char *path, json_object *doc,
-	json_object *values)
+bool power_save_settings(const char *path, dock_json *doc,
+	dock_json *values)
 {
-	json_object *next = NULL;
-	if (!json_object_is_type(values, json_type_object) ||
-	    (doc ? json_object_deep_copy(doc, &next, NULL) != 0 :
-	    !(next = json_object_new_object())))
+	dock_json *next = NULL;
+	if (!dock_json_is_type(values, DOCK_JSON_OBJECT) ||
+	    (doc ? !(next = dock_json_clone(doc)) :
+	    !(next = dock_json_new_object())))
 		return false;
-	json_object *entries = dock_json_member(next, "entries");
-	if (!json_object_is_type(entries, json_type_object)) {
-		json_object_object_add(next, "version", json_object_new_int(1));
-		entries = json_object_new_object();
-		json_object_object_add(next, "entries", entries);
+	dock_json *entries = dock_json_member(next, "entries");
+	if (!dock_json_is_type(entries, DOCK_JSON_OBJECT)) {
+		dock_json_object_add(next, "version", dock_json_new_int(1));
+		entries = dock_json_new_object();
+		dock_json_object_add(next, "entries", entries);
 	}
-	json_object *entry = dock_json_member(entries, POWER_ID);
-	if (!json_object_is_type(entry, json_type_object)) {
-		entry = json_object_new_object();
-		json_object_object_add(entries, POWER_ID, entry);
-		json_object_object_add(entry, "id",
-			json_object_new_string(POWER_ID));
+	dock_json *entry = dock_json_member(entries, POWER_ID);
+	if (!dock_json_is_type(entry, DOCK_JSON_OBJECT)) {
+		entry = dock_json_new_object();
+		dock_json_object_add(entries, POWER_ID, entry);
+		dock_json_object_add(entry, "id",
+			dock_json_new_string(POWER_ID));
 	}
-	json_object_object_foreach(values, key, value) {
+	dock_json_object_foreach(values, key, value) {
 		if (!strcmp(key, "id"))
 			continue;
-		json_object_object_add(entry, key, json_object_get(value));
+		dock_json_object_add(entry, key, dock_json_get(value));
 	}
-	g_autofree char *bytes = g_strconcat(json_object_to_json_string_ext(next,
-		JSON_C_TO_STRING_PRETTY), "\n", NULL);
-	json_object_put(next);
+	g_autofree char *bytes = g_strconcat(dock_json_format(next, DOCK_JSON_PRETTY), "\n", NULL);
+	dock_json_put(next);
 	if (!bytes)
 		return false;
 	return tam_fs_write_atomic(path, bytes, strlen(bytes), TAM_FS_KEEP_MODE,
@@ -854,11 +853,11 @@ void power_refresh(void)
 		render_panel();
 }
 
-void power_update(json_object *settings, bool active)
+void power_update(dock_json *settings, bool active)
 {
-	json_object *show = dock_json_member(settings, "showPercentage");
-	if (json_object_is_type(show, json_type_boolean))
-		show_percentage = json_object_get_boolean(show);
+	dock_json *show = dock_json_member(settings, "showPercentage");
+	if (dock_json_is_type(show, DOCK_JSON_BOOL))
+		show_percentage = dock_json_get_boolean(show);
 	bool was = enabled;
 	enabled = active;
 	offline = g_strcmp0(g_getenv("TAMLINUX_POWER_OFFLINE"), "1") == 0;

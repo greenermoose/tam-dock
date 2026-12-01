@@ -18,26 +18,26 @@ static void test_formatters(void)
 	assert(usage > 80.0 && usage < 85.0);
 	assert(cpu_usage_from_delta(prev, prev, 5) < 0.0);
 
-	json_object *doc = json_object_new_object();
-	json_object *system = json_object_new_object();
+	dock_json *doc = dock_json_new_object();
+	dock_json *system = dock_json_new_object();
 	set_str(system, "vendor", "ASRock");
 	set_str(system, "product", "B550M");
-	json_object_object_add(doc, "system", system);
-	json_object *cpu = json_object_new_object();
+	dock_json_object_add(doc, "system", system);
+	dock_json *cpu = dock_json_new_object();
 	set_double(cpu, "usage_percent", 12.5);
-	json_object_object_add(doc, "cpu", cpu);
-	json_object *memory = json_object_new_object();
+	dock_json_object_add(doc, "cpu", cpu);
+	dock_json *memory = dock_json_new_object();
 	set_double(memory, "avail_gb", 8.0);
-	json_object_object_add(doc, "memory", memory);
-	json_object *storage = json_object_new_object();
+	dock_json_object_add(doc, "memory", memory);
+	dock_json *storage = dock_json_new_object();
 	set_double(storage, "free_gb", 120.5);
-	json_object_object_add(doc, "storage", storage);
-	json_object *network = json_object_new_object();
-	json_object_object_add(network, "available", json_object_new_boolean(true));
+	dock_json_object_add(doc, "storage", storage);
+	dock_json *network = dock_json_new_object();
+	dock_json_object_add(network, "available", dock_json_new_boolean(true));
 	set_str(network, "iface", "enp1s0");
 	set_double(network, "rx_kbps", 1.5);
 	set_double(network, "tx_kbps", 0.5);
-	json_object_object_add(doc, "network", network);
+	dock_json_object_add(doc, "network", network);
 	g_autofree char *tip = build_tooltip(doc);
 	assert(strstr(tip, "ASRock B550M"));
 	assert(strstr(tip, "CPU 12.5%"));
@@ -45,7 +45,7 @@ static void test_formatters(void)
 	assert(strstr(tip, "120.5 GB free"));
 	assert(strstr(tip, "enp1s0"));
 	assert(strstr(tip, "fred.sysinfo v" SYSINFO_VERSION));
-	json_object_put(doc);
+	dock_json_put(doc);
 }
 
 static void test_secure_cache(void)

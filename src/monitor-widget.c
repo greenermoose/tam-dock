@@ -207,23 +207,23 @@ static struct mon_display *active_mons(size_t *out_n)
 
 static char *serialize_layout_json(const struct mon_display *mons, size_t n)
 {
-	json_object *arr = json_object_new_array();
+	dock_json *arr = dock_json_new_array();
 	for (size_t i = 0; i < n; i++) {
-		json_object *o = json_object_new_object();
-		json_object_object_add(o, "name", json_object_new_string(mons[i].name));
-		json_object_object_add(o, "enabled", json_object_new_boolean(mons[i].enabled));
-		json_object_object_add(o, "width", json_object_new_int(mons[i].width));
-		json_object_object_add(o, "height", json_object_new_int(mons[i].height));
-		json_object_object_add(o, "refreshRate", json_object_new_double(mons[i].refresh_rate));
-		json_object_object_add(o, "x", json_object_new_int(mons[i].x));
-		json_object_object_add(o, "y", json_object_new_int(mons[i].y));
-		json_object_object_add(o, "scale", json_object_new_double(mons[i].scale));
-		json_object_object_add(o, "transform", json_object_new_int(mons[i].transform));
-		json_object_array_add(arr, o);
+		dock_json *o = dock_json_new_object();
+		dock_json_object_add(o, "name", dock_json_new_string(mons[i].name));
+		dock_json_object_add(o, "enabled", dock_json_new_boolean(mons[i].enabled));
+		dock_json_object_add(o, "width", dock_json_new_int(mons[i].width));
+		dock_json_object_add(o, "height", dock_json_new_int(mons[i].height));
+		dock_json_object_add(o, "refreshRate", dock_json_new_double(mons[i].refresh_rate));
+		dock_json_object_add(o, "x", dock_json_new_int(mons[i].x));
+		dock_json_object_add(o, "y", dock_json_new_int(mons[i].y));
+		dock_json_object_add(o, "scale", dock_json_new_double(mons[i].scale));
+		dock_json_object_add(o, "transform", dock_json_new_int(mons[i].transform));
+		dock_json_array_add(arr, o);
 	}
-	const char *s = json_object_to_json_string_ext(arr, JSON_C_TO_STRING_PLAIN);
+	const char *s = dock_json_format(arr, DOCK_JSON_COMPACT);
 	char *out = g_strdup(s ? s : "[]");
-	json_object_put(arr);
+	dock_json_put(arr);
 	return out;
 }
 
@@ -231,19 +231,19 @@ static char *serialize_layout_json(const struct mon_display *mons, size_t n)
 
 static bool parse_state_json(const char *raw, size_t len)
 {
-	json_object *doc = dock_json_parse_strict(raw, len, json_type_object);
+	dock_json *doc = dock_json_parse_strict(raw, len, DOCK_JSON_OBJECT);
 	if (!doc)
 		return false;
-	json_object *arr = dock_json_member(doc, "displays");
-	if (!json_object_is_type(arr, json_type_array)) {
-		json_object_put(doc);
+	dock_json *arr = dock_json_member(doc, "displays");
+	if (!dock_json_is_type(arr, DOCK_JSON_ARRAY)) {
+		dock_json_put(doc);
 		return false;
 	}
-	size_t n = json_object_array_length(arr);
+	size_t n = dock_json_array_length(arr);
 	live_count = 0;
 	for (size_t i = 0; i < n && live_count < MON_MAX; i++) {
-		json_object *d = json_object_array_get_idx(arr, i);
-		if (!json_object_is_type(d, json_type_object))
+		dock_json *d = dock_json_array_get_idx(arr, i);
+		if (!dock_json_is_type(d, DOCK_JSON_OBJECT))
 			continue;
 		const char *name = dock_json_str(d, "name", "");
 		if (!*name)
@@ -262,17 +262,17 @@ static bool parse_state_json(const char *raw, size_t len)
 		if (m.scale <= 0.1)
 			m.scale = 1.0;
 		m.transform = (int)dock_json_num(d, "transform", 0);
-		m.enabled = json_object_get_boolean(dock_json_member(d, "enabled"));
-		m.focused = json_object_get_boolean(dock_json_member(d, "focused"));
-		m.dpms = json_object_get_boolean(dock_json_member(d, "dpmsStatus"));
-		m.vrr = json_object_get_boolean(dock_json_member(d, "vrr"));
-		m.brightness_avail = json_object_get_boolean(dock_json_member(d, "brightnessAvailable"));
+		m.enabled = dock_json_get_boolean(dock_json_member(d, "enabled"));
+		m.focused = dock_json_get_boolean(dock_json_member(d, "focused"));
+		m.dpms = dock_json_get_boolean(dock_json_member(d, "dpmsStatus"));
+		m.vrr = dock_json_get_boolean(dock_json_member(d, "vrr"));
+		m.brightness_avail = dock_json_get_boolean(dock_json_member(d, "brightnessAvailable"));
 		m.brightness = (int)dock_json_num(d, "brightness", 100);
 		live_mons[live_count++] = m;
 	}
 	if (live_count > 1)
 		qsort(live_mons, live_count, sizeof(live_mons[0]), cmp_mon_x);
-	json_object_put(doc);
+	dock_json_put(doc);
 
 	GString *tip = g_string_new(NULL);
 	for (size_t i = 0; i < live_count; i++) {
@@ -295,15 +295,15 @@ static bool parse_state_json(const char *raw, size_t len)
 
 static bool parse_profiles_json(const char *raw, size_t len)
 {
-	json_object *doc = dock_json_parse_strict(raw, len, json_type_object);
+	dock_json *doc = dock_json_parse_strict(raw, len, DOCK_JSON_OBJECT);
 	if (!doc)
 		return false;
-	json_object *arr = dock_json_member(doc, "profiles");
+	dock_json *arr = dock_json_member(doc, "profiles");
 	profile_count = 0;
-	if (json_object_is_type(arr, json_type_array)) {
-		size_t n = json_object_array_length(arr);
+	if (dock_json_is_type(arr, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(arr);
 		for (size_t i = 0; i < n && profile_count < MON_MAX_PROFILES; i++) {
-			json_object *p = json_object_array_get_idx(arr, i);
+			dock_json *p = dock_json_array_get_idx(arr, i);
 			const char *id = dock_json_str(p, "id", "");
 			const char *name = dock_json_str(p, "name", id);
 			if (!*id)
@@ -315,7 +315,7 @@ static bool parse_profiles_json(const char *raw, size_t len)
 	}
 	if (selected_profile >= profile_count)
 		selected_profile = 0;
-	json_object_put(doc);
+	dock_json_put(doc);
 	return true;
 }
 
@@ -595,9 +595,9 @@ static void layout_done(tam_exec_result_t *res, void *data)
 	g_autofree char *op = data;
 	g_clear_pointer(&layout_job, tam_exec_finish);
 	if (res && res->stdout_buf && res->stdout_len > 0) {
-		json_object *doc = dock_json_parse_strict(res->stdout_buf, res->stdout_len, json_type_object);
+		dock_json *doc = dock_json_parse_strict(res->stdout_buf, res->stdout_len, DOCK_JSON_OBJECT);
 		if (doc) {
-			bool ok = json_object_get_boolean(dock_json_member(doc, "ok"));
+			bool ok = dock_json_get_boolean(dock_json_member(doc, "ok"));
 			if (!ok) {
 				snprintf(status_msg, sizeof(status_msg), "%s",
 					dock_json_str(doc, "error", "Layout action failed"));
@@ -629,12 +629,12 @@ static void layout_done(tam_exec_result_t *res, void *data)
 				g_strlcpy(status_msg, "Deleted saved layout.", sizeof(status_msg));
 				poll_profiles();
 			} else if (!g_strcmp0(op, "profile-load")) {
-				json_object *lay = dock_json_member(doc, "layout");
-				if (json_object_is_type(lay, json_type_array)) {
+				dock_json *lay = dock_json_member(doc, "layout");
+				if (dock_json_is_type(lay, DOCK_JSON_ARRAY)) {
 					ensure_staged();
-					size_t ln = json_object_array_length(lay);
+					size_t ln = dock_json_array_length(lay);
 					for (size_t i = 0; i < ln; i++) {
-						json_object *s = json_object_array_get_idx(lay, i);
+						dock_json *s = dock_json_array_get_idx(lay, i);
 						const char *nm = dock_json_str(s, "name", "");
 						for (size_t j = 0; j < staged_count; j++) {
 							if (strcmp(staged_mons[j].name, nm) != 0)
@@ -650,7 +650,7 @@ static void layout_done(tam_exec_result_t *res, void *data)
 					g_strlcpy(status_msg, "Saved layout staged. Click Apply to preview.", sizeof(status_msg));
 				}
 			}
-			json_object_put(doc);
+			dock_json_put(doc);
 		}
 	}
 	if (open_panel)
@@ -1232,7 +1232,7 @@ void monitor_stop(void)
 	open_panel = NULL;
 }
 
-void monitor_update(json_object *settings, bool active)
+void monitor_update(dock_json *settings, bool active)
 {
 	(void)settings;
 	bool was = enabled;

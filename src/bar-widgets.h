@@ -3,11 +3,11 @@
 #define DOCK_BAR_WIDGETS_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 
 void bar_widgets_start(void);
 void bar_widgets_stop(void);
-void bar_widgets_settings(json_object *settings);
+void bar_widgets_settings(dock_json *settings);
 void bar_widgets_refresh(bool indicators_now);
 void bar_widgets_update(void);
 bool bar_widgets_supported(const char *id);

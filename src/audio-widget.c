@@ -307,12 +307,12 @@ static struct audio_device *default_source_dev(void)
 	return find_by_name(sources, default_source);
 }
 
-static double channel_volume(json_object *volume)
+static double channel_volume(dock_json *volume)
 {
-	if (!json_object_is_type(volume, json_type_object))
+	if (!dock_json_is_type(volume, DOCK_JSON_OBJECT))
 		return 0.0;
 	double best = 0.0;
-	json_object_object_foreach(volume, key, val) {
+	dock_json_object_foreach(volume, key, val) {
 		(void)key;
 		const char *pct = dock_json_str(val, "value_percent", NULL);
 		if (!pct || !*pct)
@@ -324,14 +324,14 @@ static double channel_volume(json_object *volume)
 	return clamp01(best);
 }
 
-static void fill_device_from_json(struct audio_device *dev, json_object *row)
+static void fill_device_from_json(struct audio_device *dev, dock_json *row)
 {
 	dev->index = (uint32_t)dock_json_num(row, "index", 0);
 	g_strlcpy(dev->name, dock_json_str(row, "name", ""), sizeof(dev->name));
 	g_strlcpy(dev->description, dock_json_str(row, "description", ""),
 		sizeof(dev->description));
-	json_object *props = dock_json_member(row, "properties");
-	if (json_object_is_type(props, json_type_object)) {
+	dock_json *props = dock_json_member(row, "properties");
+	if (dock_json_is_type(props, DOCK_JSON_OBJECT)) {
 		g_strlcpy(dev->nick, dock_json_str(props, "node.nick",
 			dock_json_str(props, "device.profile.description", "")),
 			sizeof(dev->nick));
@@ -346,19 +346,19 @@ static void fill_device_from_json(struct audio_device *dev, json_object *row)
 				sizeof(dev->description));
 	}
 	dev->volume = channel_volume(dock_json_member(row, "volume"));
-	json_object *mute = dock_json_member(row, "mute");
-	dev->muted = json_object_is_type(mute, json_type_boolean) &&
-		json_object_get_boolean(mute);
+	dock_json *mute = dock_json_member(row, "mute");
+	dev->muted = dock_json_is_type(mute, DOCK_JSON_BOOL) &&
+		dock_json_get_boolean(mute);
 }
 
-static void load_devices_array(GPtrArray *list, json_object *arr, bool sources_mode)
+static void load_devices_array(GPtrArray *list, dock_json *arr, bool sources_mode)
 {
-	if (!json_object_is_type(arr, json_type_array))
+	if (!dock_json_is_type(arr, DOCK_JSON_ARRAY))
 		return;
-	size_t n = json_object_array_length(arr);
+	size_t n = dock_json_array_length(arr);
 	for (size_t i = 0; i < n && list->len < DEVICE_LIMIT; i++) {
-		json_object *row = json_object_array_get_idx(arr, i);
-		if (!json_object_is_type(row, json_type_object))
+		dock_json *row = dock_json_array_get_idx(arr, i);
+		if (!dock_json_is_type(row, DOCK_JSON_OBJECT))
 			continue;
 		const char *name = dock_json_str(row, "name", "");
 		if (!name || !*name)
@@ -515,10 +515,10 @@ static void parse_status_payload(const char *raw)
 		while (len > 0 && (json[len - 1] == '\n' || json[len - 1] == '\r'))
 			len--;
 		g_autofree char *copy = g_strndup(json, len);
-		json_object *arr = dock_json_parse_strict(copy, strlen(copy), json_type_array);
+		dock_json *arr = dock_json_parse_strict(copy, strlen(copy), DOCK_JSON_ARRAY);
 		if (arr) {
 			load_devices_array(sinks, arr, false);
-			json_object_put(arr);
+			dock_json_put(arr);
 		}
 	}
 	if (sources_mark) {
@@ -527,10 +527,10 @@ static void parse_status_payload(const char *raw)
 		while (len > 0 && (json[len - 1] == '\n' || json[len - 1] == '\r'))
 			len--;
 		g_autofree char *copy = g_strndup(json, len);
-		json_object *arr = dock_json_parse_strict(copy, strlen(copy), json_type_array);
+		dock_json *arr = dock_json_parse_strict(copy, strlen(copy), DOCK_JSON_ARRAY);
 		if (arr) {
 			load_devices_array(sources, arr, true);
-			json_object_put(arr);
+			dock_json_put(arr);
 		}
 	}
 }
@@ -540,7 +540,7 @@ static bool load_fixture(void)
 	const char *path = g_getenv("TAMLINUX_AUDIO_FIXTURE");
 	if (!path || !*path)
 		return false;
-	json_object *doc = dock_json_read_file(path, OUTPUT_LIMIT, json_type_object, NULL);
+	dock_json *doc = dock_json_read_file(path, OUTPUT_LIMIT, DOCK_JSON_OBJECT, NULL);
 	if (!doc)
 		return false;
 	g_strlcpy(default_sink, dock_json_str(doc, "default_sink", ""), sizeof(default_sink));
@@ -559,21 +559,21 @@ static bool load_fixture(void)
 	g_hash_table_remove_all(sink_available);
 	load_devices_array(sinks, dock_json_member(doc, "sinks"), false);
 	load_devices_array(sources, dock_json_member(doc, "sources"), true);
-	json_object *avail = dock_json_member(doc, "availability");
-	if (json_object_is_type(avail, json_type_object)) {
-		json_object_object_foreach(avail, key, val) {
+	dock_json *avail = dock_json_member(doc, "availability");
+	if (dock_json_is_type(avail, DOCK_JSON_OBJECT)) {
+		dock_json_object_foreach(avail, key, val) {
 			gboolean ok = true;
-			if (json_object_is_type(val, json_type_boolean))
-				ok = json_object_get_boolean(val);
-			else if (json_object_is_type(val, json_type_int))
-				ok = json_object_get_int(val) != 0;
-			else if (json_object_is_type(val, json_type_string))
-				ok = strcmp(json_object_get_string(val), "0") != 0;
+			if (dock_json_is_type(val, DOCK_JSON_BOOL))
+				ok = dock_json_get_boolean(val);
+			else if (dock_json_is_type(val, DOCK_JSON_INT))
+				ok = dock_json_get_int(val) != 0;
+			else if (dock_json_is_type(val, DOCK_JSON_STRING))
+				ok = strcmp(dock_json_get_string(val), "0") != 0;
 			g_hash_table_insert(sink_available, g_strdup(key),
 				GINT_TO_POINTER(ok ? 1 : 0));
 		}
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	publish();
 	return true;
 }
@@ -1145,7 +1145,7 @@ const char *audio_tooltip(void)
 	return tooltip ? tooltip : "No audio\n\ntamlinux.audio v" AUDIO_VERSION;
 }
 
-void audio_update(json_object *settings, bool active)
+void audio_update(dock_json *settings, bool active)
 {
 	(void)settings;
 	bool was = enabled;

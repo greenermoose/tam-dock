@@ -47,13 +47,13 @@ static void test_owned_by_shell(void)
 
 static void test_layout_has_widget(void)
 {
-	json_object *doc = json_tokener_parse(
+	dock_json *doc = dock_json_parse(
 		"{\"layout\":{\"left\":[\"fred.workspaces\"],"
 		"\"center\":[],\"right\":[{\"id\":\"tamlinux.dropbox\"}]}}");
 	assert(layout_has_widget(doc, "tamlinux.dropbox"));
 	assert(!layout_has_widget(doc, "tamlinux.tray"));
 	assert(!layout_has_widget(NULL, "tamlinux.tray"));
-	json_object_put(doc);
+	dock_json_put(doc);
 }
 
 static GVariant *pixmap_variant(void)
@@ -129,7 +129,7 @@ static void test_settings_buckets(void)
 {
 	g_setenv("TAMLINUX_TRAY_OFFLINE", "1", true);
 	tray_start(NULL);
-	json_object *settings = json_tokener_parse(
+	dock_json *settings = dock_json_parse(
 		"{\"pinned\":[\"net\"],\"hidden\":[\"quiet\"]}");
 	tray_update(settings, NULL, true);
 	g_autoptr(GArray) want_pinned = bucket(true, false);
@@ -137,7 +137,7 @@ static void test_settings_buckets(void)
 	/* Fixture comes from TAMLINUX_TRAY_FIXTURE; without it, empty. */
 	assert(want_pinned->len == 0 && drawer->len == 0);
 	assert(!tray_visible());
-	json_object_put(settings);
+	dock_json_put(settings);
 	tray_stop();
 	g_unsetenv("TAMLINUX_TRAY_OFFLINE");
 }
@@ -163,7 +163,7 @@ static void test_offline_lifecycle(void)
 	write_fixture_env(tmp);
 	g_setenv("TAMLINUX_TRAY_OFFLINE", "1", true);
 	tray_start(NULL);
-	json_object *settings = json_tokener_parse(
+	dock_json *settings = dock_json_parse(
 		"{\"pinned\":[\"net\"],\"hidden\":[]}");
 	tray_update(settings, NULL, true);
 	assert(tray_visible());
@@ -188,24 +188,24 @@ static void test_offline_lifecycle(void)
 	assert(nodrawer->len == 0);
 	g_autoptr(GArray) all = bucket(false, true);
 	assert(all->len == 2);
-	json_object *values = tray_settings_values();
-	assert(json_object_array_length(dock_json_member(values, "pinned")) == 1);
-	assert(json_object_array_length(dock_json_member(values, "hidden")) == 1);
-	json_object_put(values);
+	dock_json *values = tray_settings_values();
+	assert(dock_json_array_length(dock_json_member(values, "pinned")) == 1);
+	assert(dock_json_array_length(dock_json_member(values, "hidden")) == 1);
+	dock_json_put(values);
 	/* Settings save round-trips the entry. */
 	g_autofree char *save = g_build_filename(tmp, "settings.json", NULL);
 	values = tray_settings_values();
 	assert(tray_save_settings(save, NULL, values));
-	json_object_put(values);
-	json_object *doc = dock_json_read_file(save, 1 << 20,
-		json_type_object, NULL);
+	dock_json_put(values);
+	dock_json *doc = dock_json_read_file(save, 1 << 20,
+		DOCK_JSON_OBJECT, NULL);
 	assert(doc);
-	json_object *entry = dock_json_member(dock_json_member(doc, "entries"),
+	dock_json *entry = dock_json_member(dock_json_member(doc, "entries"),
 		"tamlinux.tray");
-	assert(json_object_is_type(entry, json_type_object));
-	assert(json_object_array_length(dock_json_member(entry, "pinned")) == 1);
-	json_object_put(doc);
-	json_object_put(settings);
+	assert(dock_json_is_type(entry, DOCK_JSON_OBJECT));
+	assert(dock_json_array_length(dock_json_member(entry, "pinned")) == 1);
+	dock_json_put(doc);
+	dock_json_put(settings);
 	tray_stop();
 	g_unsetenv("TAMLINUX_TRAY_OFFLINE");
 	g_unsetenv("TAMLINUX_TRAY_FIXTURE");

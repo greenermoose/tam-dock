@@ -3,7 +3,7 @@
 #define DOCK_TRAY_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -23,7 +23,7 @@ struct tray_actions {
 
 void tray_start(void (*changed)(void));
 void tray_stop(void);
-void tray_update(json_object *settings, json_object *layout, bool enabled);
+void tray_update(dock_json *settings, dock_json *layout, bool enabled);
 bool tray_visible(void);
 const char *tray_label(void);
 const char *tray_tooltip(void);
@@ -32,9 +32,9 @@ void tray_refresh(void);
  * the id is unknown. */
 bool tray_toggle_pin(const char *id);
 bool tray_toggle_hide(const char *id);
-bool tray_save_settings(const char *path, json_object *doc,
-	json_object *values);
-json_object *tray_settings_values(void);
+bool tray_save_settings(const char *path, dock_json *doc,
+	dock_json *values);
+dock_json *tray_settings_values(void);
 /* Bar canvas showing pinned icons plus a drawer chevron. Input is handled
  * inside through actions; main.c only creates and syncs it. */
 atom_widget *tray_bar_add(atom_widget *row, const struct tray_actions *actions);

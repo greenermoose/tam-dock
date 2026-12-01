@@ -1,6 +1,6 @@
 WHATNOW
 
-Updated: 2026-12-01, with W38
+Updated: 2026-12-01, with W39
 
 STATE
 
@@ -12,17 +12,16 @@ STATE
   session-rehearsal.sh, and rollback-rehearsal.sh pass. tam-dock 0.4.3
   is pinned in tamlinux/components.lock.
 
+  Dock JSON uses libtam. GIO and GLib remain in the dock. The installed
+  session continues to use Quickshell for background services.
+
 NEXT
 
-  1. Fred's desktop parity trial for the 0.3.x/0.4.x panels plus
-     progressive rows on Fred's hardware (battery machine, live tray
-     items, disk-speedtest) and live quickshell <-> tam-dock switching
-     via ~/.config/tamlinux/shell/owner + tam-restart-shell.
-     Shrink ./playpen/widgets through full, prog, compact, Overflow-only;
-     anchor stays centered, Overflow at the bar end, both edges.
-     TAMLINUX_DOCK_ROW_LOG=/tmp/rows.log shows each switch.
-  2. Once Fred accepts the PH02 parity trial, begin PH03 (0.5.0 grouped
-     app switching) per plans/P03-grouped-app-switching.md.
+  1. Add the native D-Bus transport in libtam and port tray and device
+     integrations. Replace remaining GLib helpers with libtam and Ta.
+  2. Port the remaining Quickshell services and prove the native
+     graphical session before freezing a Tamlinux candidate.
+  3. Continue the on-device dock parity trial when Fred is ready.
 
 WAITING FOR FRED
 

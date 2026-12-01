@@ -155,28 +155,20 @@ static enum state indicator_state(struct indicator *indicator, tam_exec_result_t
 		g_strstrip(value);
 		return !strcmp(value, "on") ? ACTIVE : !strcmp(value, "off") ? INACTIVE : UNAVAILABLE;
 	}
-	json_tokener *parser = json_tokener_new();
-	if (!parser)
+	dock_json *doc = dock_json_parse_n(text, res->stdout_len, 0);
+	if (!doc)
 		return UNAVAILABLE;
-	json_tokener_set_flags(parser, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-	json_object *doc = json_tokener_parse_ex(parser, text, (int)res->stdout_len + 1);
-	bool parsed = json_tokener_get_error(parser) == json_tokener_success;
-	json_tokener_free(parser);
-	if (!parsed) {
-		json_object_put(doc);
-		return UNAVAILABLE;
-	}
-	json_object *value = NULL;
+	dock_json *value = NULL;
 	enum state state = UNAVAILABLE;
 	if (indicator == &indicators[REMINDER]) {
-		if (json_object_object_get_ex(doc, "count", &value) &&
-		    json_object_is_type(value, json_type_int) && json_object_get_int64(value) >= 0)
-			state = json_object_get_int64(value) ? ACTIVE : INACTIVE;
-	} else if (json_object_object_get_ex(doc, "enabled", &value) &&
-	    json_object_is_type(value, json_type_boolean)) {
-		state = json_object_get_boolean(value) ? ACTIVE : INACTIVE;
+		if (dock_json_object_get_ex(doc, "count", &value) &&
+		    dock_json_is_type(value, DOCK_JSON_INT) && dock_json_get_int64(value) >= 0)
+			state = dock_json_get_int64(value) ? ACTIVE : INACTIVE;
+	} else if (dock_json_object_get_ex(doc, "enabled", &value) &&
+	    dock_json_is_type(value, DOCK_JSON_BOOL)) {
+		state = dock_json_get_boolean(value) ? ACTIVE : INACTIVE;
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	return state;
 }
 
@@ -279,24 +271,24 @@ void bar_widgets_stop(void)
 	g_clear_pointer(&views, g_ptr_array_unref);
 }
 
-void bar_widgets_settings(json_object *settings)
+void bar_widgets_settings(dock_json *settings)
 {
-	json_object *items = NULL, *always = NULL;
-	json_object_object_get_ex(settings, "items", &items);
-	if (!json_object_is_type(items, json_type_array) || !json_object_array_length(items))
-		json_object_object_get_ex(settings, "indicators", &items);
-	size_t count = json_object_is_type(items, json_type_array) ? json_object_array_length(items) : 0;
-	json_object_object_get_ex(settings, "alwaysShow", &always);
+	dock_json *items = NULL, *always = NULL;
+	dock_json_object_get_ex(settings, "items", &items);
+	if (!dock_json_is_type(items, DOCK_JSON_ARRAY) || !dock_json_array_length(items))
+		dock_json_object_get_ex(settings, "indicators", &items);
+	size_t count = dock_json_is_type(items, DOCK_JSON_ARRAY) ? dock_json_array_length(items) : 0;
+	dock_json_object_get_ex(settings, "alwaysShow", &always);
 	next_probe = 0;
-	always_show = json_object_is_type(always, json_type_boolean) && json_object_get_boolean(always);
+	always_show = dock_json_is_type(always, DOCK_JSON_BOOL) && dock_json_get_boolean(always);
 	order_count = 0;
 	unsigned seen = 0;
 	for (size_t i = 0; i < (count ? count : INDICATOR_COUNT); i++) {
-		json_object *entry = count ? json_object_array_get_idx(items, i) : NULL;
-		if (json_object_is_type(entry, json_type_object))
-			json_object_object_get_ex(entry, "id", &entry);
+		dock_json *entry = count ? dock_json_array_get_idx(items, i) : NULL;
+		if (dock_json_is_type(entry, DOCK_JSON_OBJECT))
+			dock_json_object_get_ex(entry, "id", &entry);
 		const char *id = count ?
-			(json_object_is_type(entry, json_type_string) ? json_object_get_string(entry) : "") :
+			(dock_json_is_type(entry, DOCK_JSON_STRING) ? dock_json_get_string(entry) : "") :
 			indicators[i].id;
 		for (unsigned j = 0; j < INDICATOR_COUNT; j++) {
 			if (!(seen & (1u << j)) && !strcmp(id, indicators[j].id)) {

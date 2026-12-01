@@ -3,11 +3,11 @@
 #define DOCK_VERSION_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 
 void version_widget_start(void);
 void version_widget_stop(void);
-void version_widget_settings(json_object *settings);
+void version_widget_settings(dock_json *settings);
 void version_widget_refresh(void);
 atom_widget *version_widget_add(atom_widget *parent, atom_cb action, void *data,
 	bool hover);

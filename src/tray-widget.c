@@ -110,30 +110,30 @@ static bool item_named(const char *id, const char *title, const char *name)
 	return str_has(id, name) || str_has(title, name);
 }
 
-static bool entry_has_id(json_object *entry, const char *id)
+static bool entry_has_id(dock_json *entry, const char *id)
 {
-	if (!json_object_is_type(entry, json_type_object) || !id)
+	if (!dock_json_is_type(entry, DOCK_JSON_OBJECT) || !id)
 		return false;
 	const char *eid = dock_json_str(entry, "id", "");
 	return eid[0] && !strcmp(eid, id);
 }
 
 /* Mirrors TrayModel.js layoutHasWidget over the layout document. */
-static bool layout_has_widget(json_object *layout, const char *id)
+static bool layout_has_widget(dock_json *layout, const char *id)
 {
-	json_object *sections = dock_json_member(layout, "layout");
-	if (!json_object_is_type(sections, json_type_object))
+	dock_json *sections = dock_json_member(layout, "layout");
+	if (!dock_json_is_type(sections, DOCK_JSON_OBJECT))
 		return false;
 	static const char *const names[] = {"left", "center", "right", NULL};
 	for (size_t s = 0; names[s]; s++) {
-		json_object *list = dock_json_member(sections, names[s]);
-		if (!json_object_is_type(list, json_type_array))
+		dock_json *list = dock_json_member(sections, names[s]);
+		if (!dock_json_is_type(list, DOCK_JSON_ARRAY))
 			continue;
-		size_t n = json_object_array_length(list);
+		size_t n = dock_json_array_length(list);
 		for (size_t i = 0; i < n; i++) {
-			json_object *entry = json_object_array_get_idx(list, i);
-			if (json_object_is_type(entry, json_type_string)) {
-				const char *str = json_object_get_string(entry);
+			dock_json *entry = dock_json_array_get_idx(list, i);
+			if (dock_json_is_type(entry, DOCK_JSON_STRING)) {
+				const char *str = dock_json_get_string(entry);
 				if (str && !strcmp(str, id))
 					return true;
 			} else if (entry_has_id(entry, id)) {
@@ -378,32 +378,32 @@ static void publish(void)
 
 /* ---------- settings ---------- */
 
-static void parse_settings(json_object *settings)
+static void parse_settings(dock_json *settings)
 {
 	g_ptr_array_set_size(pinned, 0);
 	g_ptr_array_set_size(hidden, 0);
-	if (!json_object_is_type(settings, json_type_object))
+	if (!dock_json_is_type(settings, DOCK_JSON_OBJECT))
 		return;
-	json_object *list = dock_json_member(settings, "pinned");
-	if (json_object_is_type(list, json_type_array)) {
-		size_t n = json_object_array_length(list);
+	dock_json *list = dock_json_member(settings, "pinned");
+	if (dock_json_is_type(list, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(list);
 		for (size_t i = 0; i < n; i++) {
-			json_object *row = json_object_array_get_idx(list, i);
-			if (!json_object_is_type(row, json_type_string))
+			dock_json *row = dock_json_array_get_idx(list, i);
+			if (!dock_json_is_type(row, DOCK_JSON_STRING))
 				continue;
-			const char *str = json_object_get_string(row);
+			const char *str = dock_json_get_string(row);
 			if (str && *str)
 				g_ptr_array_add(pinned, g_strdup(str));
 		}
 	}
 	list = dock_json_member(settings, "hidden");
-	if (json_object_is_type(list, json_type_array)) {
-		size_t n = json_object_array_length(list);
+	if (dock_json_is_type(list, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(list);
 		for (size_t i = 0; i < n; i++) {
-			json_object *row = json_object_array_get_idx(list, i);
-			if (!json_object_is_type(row, json_type_string))
+			dock_json *row = dock_json_array_get_idx(list, i);
+			if (!dock_json_is_type(row, DOCK_JSON_STRING))
 				continue;
-			const char *str = json_object_get_string(row);
+			const char *str = dock_json_get_string(row);
 			if (str && *str)
 				g_ptr_array_add(hidden, g_strdup(str));
 		}
@@ -730,18 +730,18 @@ static void load_fixture(void)
 		publish();
 		return;
 	}
-	json_object *doc = dock_json_read_file(path, 1 << 20, json_type_object,
+	dock_json *doc = dock_json_read_file(path, 1 << 20, DOCK_JSON_OBJECT,
 		NULL);
 	if (!doc) {
 		publish();
 		return;
 	}
-	json_object *list = dock_json_member(doc, "items");
-	if (json_object_is_type(list, json_type_array)) {
-		size_t n = json_object_array_length(list);
+	dock_json *list = dock_json_member(doc, "items");
+	if (dock_json_is_type(list, DOCK_JSON_ARRAY)) {
+		size_t n = dock_json_array_length(list);
 		for (size_t i = 0; i < n && items->len < ITEM_LIMIT; i++) {
-			json_object *row = json_object_array_get_idx(list, i);
-			if (!json_object_is_type(row, json_type_object))
+			dock_json *row = dock_json_array_get_idx(list, i);
+			if (!dock_json_is_type(row, DOCK_JSON_OBJECT))
 				continue;
 			const char *id = dock_json_str(row, "id", "");
 			if (!id || !*id)
@@ -753,9 +753,9 @@ static void load_fixture(void)
 			item->title = g_strdup(dock_json_str(row, "title", id));
 			item->status = g_strdup(dock_json_str(row, "status", "Active"));
 			item->category = g_strdup("ApplicationStatus");
-			item->item_is_menu = json_object_is_type(
-				dock_json_member(row, "menu"), json_type_boolean) &&
-				json_object_get_boolean(dock_json_member(row, "menu"));
+			item->item_is_menu = dock_json_is_type(
+				dock_json_member(row, "menu"), DOCK_JSON_BOOL) &&
+				dock_json_get_boolean(dock_json_member(row, "menu"));
 			if (item->item_is_menu)
 				item->menu_path = g_strdup("/FixtureMenu");
 			placeholder_icon(id, &item->icon);
@@ -763,7 +763,7 @@ static void load_fixture(void)
 			g_ptr_array_add(items, item);
 		}
 	}
-	json_object_put(doc);
+	dock_json_put(doc);
 	publish();
 }
 
@@ -1650,56 +1650,55 @@ bool tray_toggle_hide(const char *id)
 	return true;
 }
 
-json_object *tray_settings_values(void)
+dock_json *tray_settings_values(void)
 {
-	json_object *values = json_object_new_object();
-	json_object *pin = json_object_new_array();
-	json_object *hide = json_object_new_array();
+	dock_json *values = dock_json_new_object();
+	dock_json *pin = dock_json_new_array();
+	dock_json *hide = dock_json_new_array();
 	if (pinned) {
 		for (guint i = 0; i < pinned->len; i++)
-			json_object_array_add(pin,
-				json_object_new_string(g_ptr_array_index(pinned, i)));
+			dock_json_array_add(pin,
+				dock_json_new_string(g_ptr_array_index(pinned, i)));
 	}
 	if (hidden) {
 		for (guint i = 0; i < hidden->len; i++)
-			json_object_array_add(hide,
-				json_object_new_string(g_ptr_array_index(hidden, i)));
+			dock_json_array_add(hide,
+				dock_json_new_string(g_ptr_array_index(hidden, i)));
 	}
-	json_object_object_add(values, "pinned", pin);
-	json_object_object_add(values, "hidden", hide);
+	dock_json_object_add(values, "pinned", pin);
+	dock_json_object_add(values, "hidden", hide);
 	return values;
 }
 
 /* Mirrors clock_save_settings: deep-copy the settings doc, replace the
  * tray entry keys, and write atomically. */
-bool tray_save_settings(const char *path, json_object *doc,
-	json_object *values)
+bool tray_save_settings(const char *path, dock_json *doc,
+	dock_json *values)
 {
-	json_object *next = NULL;
-	if (!json_object_is_type(values, json_type_object) ||
-	    (doc ? json_object_deep_copy(doc, &next, NULL) != 0 :
-	    !(next = json_object_new_object())))
+	dock_json *next = NULL;
+	if (!dock_json_is_type(values, DOCK_JSON_OBJECT) ||
+	    (doc ? !(next = dock_json_clone(doc)) :
+	    !(next = dock_json_new_object())))
 		return false;
-	json_object *entries = dock_json_member(next, "entries");
-	if (!json_object_is_type(entries, json_type_object)) {
-		json_object_object_add(next, "version", json_object_new_int(1));
-		entries = json_object_new_object();
-		json_object_object_add(next, "entries", entries);
+	dock_json *entries = dock_json_member(next, "entries");
+	if (!dock_json_is_type(entries, DOCK_JSON_OBJECT)) {
+		dock_json_object_add(next, "version", dock_json_new_int(1));
+		entries = dock_json_new_object();
+		dock_json_object_add(next, "entries", entries);
 	}
-	json_object *entry = dock_json_member(entries, TRAY_ID);
-	if (!json_object_is_type(entry, json_type_object)) {
-		entry = json_object_new_object();
-		json_object_object_add(entries, TRAY_ID, entry);
-		json_object_object_add(entry, "id", json_object_new_string(TRAY_ID));
+	dock_json *entry = dock_json_member(entries, TRAY_ID);
+	if (!dock_json_is_type(entry, DOCK_JSON_OBJECT)) {
+		entry = dock_json_new_object();
+		dock_json_object_add(entries, TRAY_ID, entry);
+		dock_json_object_add(entry, "id", dock_json_new_string(TRAY_ID));
 	}
-	json_object_object_foreach(values, key, value) {
+	dock_json_object_foreach(values, key, value) {
 		if (!strcmp(key, "id"))
 			continue;
-		json_object_object_add(entry, key, json_object_get(value));
+		dock_json_object_add(entry, key, dock_json_get(value));
 	}
-	g_autofree char *bytes = g_strconcat(json_object_to_json_string_ext(next,
-		JSON_C_TO_STRING_PRETTY), "\n", NULL);
-	json_object_put(next);
+	g_autofree char *bytes = g_strconcat(dock_json_format(next, DOCK_JSON_PRETTY), "\n", NULL);
+	dock_json_put(next);
 	return tam_fs_write_atomic(path, bytes, strlen(bytes), TAM_FS_KEEP_MODE,
 		0600) >= 0;
 }
@@ -1850,7 +1849,7 @@ const char *tray_tooltip(void)
 	return tooltip ? tooltip : "No tray items\n\ntamlinux.tray v" TRAY_VERSION;
 }
 
-void tray_update(json_object *settings, json_object *layout, bool active)
+void tray_update(dock_json *settings, dock_json *layout, bool active)
 {
 	bool was = enabled;
 	enabled = active;

@@ -3,7 +3,7 @@
 #define DOCK_AUDIO_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 
 #define AUDIO_ID "tamlinux.audio"
@@ -21,7 +21,7 @@
 
 void audio_start(void (*changed)(void));
 void audio_stop(void);
-void audio_update(json_object *settings, bool enabled);
+void audio_update(dock_json *settings, bool enabled);
 bool audio_visible(void);
 const char *audio_label(void);
 const char *audio_tooltip(void);

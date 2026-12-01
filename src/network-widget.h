@@ -3,7 +3,7 @@
 #define DOCK_NETWORK_WIDGET_H
 
 #include <atom/atom.h>
-#include <json-c/json.h>
+#include "dock-json.h"
 #include <stdbool.h>
 
 #define NETWORK_ID "tamlinux.network"
@@ -12,7 +12,7 @@
 
 void network_start(void (*changed)(void));
 void network_stop(void);
-void network_update(json_object *settings, bool enabled);
+void network_update(dock_json *settings, bool enabled);
 const char *network_label(void);
 const char *network_tooltip(void);
 void network_refresh(void);

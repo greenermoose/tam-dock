@@ -1,0 +1,31 @@
+W39 USE LIBTAM FOR DOCK JSON
+
+Date: 2026-12-01
+AI harness: Codex 0.172.0
+AI model: gpt-6.2-sol
+Continues: W38
+
+GUIDANCE
+
+  Fred: "The goal is to reduce dependencies, not take on a whole variety
+  of additional ones."
+  Fred: "Implement the plan."
+
+DONE
+
+  Replaced json-c across the dock with a private, ordered JSON tree.
+  libtam validates input, decodes strings, escapes output, and indexes
+  object keys. Layout, menu, settings, and widget callers share the
+  implementation. The dock's ELF no longer needs libjson-c.
+  The full dock suite and the JSON sanitizer check passed.
+
+FAILED
+
+  The first headless run was sandboxed and could not bind Wayland. A
+  retry caught a layout formatting regression, fixed by preserving the
+  two existing pretty-print styles.
+
+HANDOFF
+
+  Remove GIO and GLib and migrate session services into the dock.
+  The installed desktop still uses Quickshell for those services.

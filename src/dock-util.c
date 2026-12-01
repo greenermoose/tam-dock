@@ -9,37 +9,31 @@
 #include <string.h>
 #include <unistd.h>
 
-double dock_json_num(json_object *obj, const char *key, double fallback)
+double dock_json_num(dock_json *obj, const char *key, double fallback)
 {
-	json_object *value = dock_json_member(obj, key);
-	if (!json_object_is_type(value, json_type_double) &&
-	    !json_object_is_type(value, json_type_int))
+	dock_json *value = dock_json_member(obj, key);
+	if (!dock_json_is_type(value, DOCK_JSON_DOUBLE) &&
+	    !dock_json_is_type(value, DOCK_JSON_INT))
 		return fallback;
-	double n = json_object_get_double(value);
+	double n = dock_json_get_double(value);
 	return isfinite(n) ? n : fallback;
 }
 
-json_object *dock_json_parse_strict(const char *bytes, size_t len, enum json_type expected)
+dock_json *dock_json_parse_strict(const char *bytes, size_t len, enum dock_json_kind expected)
 {
 	if (!bytes || memchr(bytes, 0, len) || len >= (size_t)INT_MAX)
 		return NULL;
-	json_tokener *parser = json_tokener_new();
-	if (!parser)
-		return NULL;
-	json_tokener_set_flags(parser, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-	json_object *doc = json_tokener_parse_ex(parser, bytes, (int)len + 1);
-	bool ok = json_tokener_get_error(parser) == json_tokener_success &&
-		(expected == json_type_null || json_object_is_type(doc, expected));
-	json_tokener_free(parser);
+	dock_json *doc = dock_json_parse_n(bytes, len, 0);
+	bool ok = doc && (expected == DOCK_JSON_NULL || dock_json_is_type(doc, expected));
 	if (!ok) {
-		json_object_put(doc);
+		dock_json_put(doc);
 		return NULL;
 	}
 	return doc;
 }
 
-json_object *dock_json_read_file(const char *path, size_t limit,
-	enum json_type expected, struct stat *stamp)
+dock_json *dock_json_read_file(const char *path, size_t limit,
+	enum dock_json_kind expected, struct stat *stamp)
 {
 	if (!path || !*path)
 		return NULL;
@@ -48,7 +42,7 @@ json_object *dock_json_read_file(const char *path, size_t limit,
 		return NULL;
 	struct stat info;
 	char *bytes = NULL;
-	json_object *doc = NULL;
+	dock_json *doc = NULL;
 	if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > (off_t)limit)
 		goto out;
 	if (stamp && dock_same_file(stamp, &info))

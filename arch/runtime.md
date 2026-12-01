@@ -23,8 +23,8 @@ The same listener accepts select and input JSON requests for the preview.
 It acknowledges prompt creation and records completion separately in
 the caller's result files. Catalog reloads do not rebuild prompt rows.
 
-json-c reads bounded configuration, the installed menu catalog and
-user menu overrides. The periodic refresh publishes a validated merged
+The libtam JSON reader loads bounded configuration, the installed menu
+catalog and user menu overrides. The periodic refresh publishes a validated merged
 catalog and keeps the last valid one on read or validation failure.
 libtam runs guard and provider queries with deadlines and output caps
 while tam-atom continues handling input. Catalog changes discard jobs
