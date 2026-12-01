@@ -963,10 +963,10 @@ static void show_weather(struct dock *dock)
 		atom_widget *back = atom_button_add(col, "Back to Overflow");
 		atom_on(back, ATOM_CLICKED, back_from_weather, dock);
 	}
-	if (!col || !weather_panel(col))
+	if (!col || !weather_panel(col, close_menu))
 		close_menu();
 	else {
-		fit_popup(dock, MENU_WIDTH);
+		fit_popup(dock, 540);
 		weather_refresh();
 	}
 }

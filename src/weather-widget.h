@@ -13,7 +13,7 @@ void weather_refresh(void);
 void weather_notify(void);
 const char *weather_label(void);
 const char *weather_tooltip(void);
-bool weather_panel(atom_widget *parent);
+bool weather_panel(atom_widget *parent, void (*close_cb)(void));
 /* The reported area: name and region point into the current report and
  * stay valid until the next weather change; copy them. Coordinates may be
  * NAN. False when there is no report. */
