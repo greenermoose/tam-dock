@@ -12,16 +12,32 @@ STATE
   session-rehearsal.sh, and rollback-rehearsal.sh pass. tam-dock 0.4.3
   is pinned in tamlinux/components.lock.
 
-  Dock JSON uses libtam. GIO and GLib remain in the dock. The installed
+  Dock JSON uses libtam (68d9e4e, local dev). The full dock suite and JSON
+  sanitizer check passed. GIO and GLib remain in the dock. The installed
   session continues to use Quickshell for background services.
 
 NEXT
 
-  1. Add the native D-Bus transport in libtam and port tray and device
-     integrations. Replace remaining GLib helpers with libtam and Ta.
-  2. Port the remaining Quickshell services and prove the native
-     graphical session before freezing a Tamlinux candidate.
-  3. Continue the on-device dock parity trial when Fred is ready.
+  1. Add bounded, nonblocking Unix D-Bus transport in libtam. Port the
+     dock's tray and device integrations. Replace the remaining GIO and
+     GLib calls with libtam, Ta, and standard C.
+  2. Port notifications and history, OSD, the graphical polkit prompt,
+     clipboard and pickers, reminders, wallpaper and theme, idle and
+     pre-suspend lock, media, battery, night light, and keybinding
+     routes. Keep notification ownership and authorization alive across
+     bar restart through supervised modes of the same binary. Preserve
+     shipped and selected widgets, user settings, and command behavior.
+  3. Switch the installed session only after native desktop tests pass
+     with Quickshell absent and present. Both runs must show zero
+     Quickshell launches. Keep 0.7.11 unfrozen until then. Its first
+     live Test is on slowhp, with 0.7.10 as the rollback target.
+
+DEPENDENCIES
+
+  Work in tam-dock, libtam, tam-atom, tam-pane, and tamlinux. The dock
+  links only libc, libm, libtam, and tam-atom. Speak to tam-pane and
+  existing OS services through native interfaces. Add no provider
+  programs or repository. Defer a general third-party plugin API.
 
 WAITING FOR FRED
 
