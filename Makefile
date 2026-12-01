@@ -109,6 +109,7 @@ test: all build/test-menu build/test-version build/test-clock build/test-weather
 	tests/smoke.sh build/tam-dock
 	tests/control-routing.sh build/tam-dock
 	tests/session-rehearsal.sh build/tam-dock
+	tests/rollback-rehearsal.sh build/tam-dock
 
 install: all
 	install -Dm755 build/tam-dock "$(DESTDIR)$(PREFIX)/bin/tam-dock"

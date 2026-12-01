@@ -1,30 +1,28 @@
 WHATNOW
 
-Updated: 2026-12-01, with W37
+Updated: 2026-12-01, with W38
 
 STATE
 
-  0.4.2 on dev: adds clean SIGTERM/SIGINT self-pipe teardown (exit 0,
-  unlinks control socket, releases bar reservation), puts tam-keys in a
-  uwsm-app graphical scope, updates tam-restart-shell to restart both
-  shell and dock units when either is active (so live quickshell <->
-  tam-dock switches work cleanly), adds tests/session-rehearsal.sh, and
-  completes the isolated pinned source-install rehearsal (4,160 cultivar
-  files, 52 integration files, verify.py and installed session-rehearsal
-  all green). Updating tamlinux/components.lock to pin c96c0e7 was
-  deferred while another session holds a claim on components.lock.
+  0.4.3 on dev: adds tests/rollback-rehearsal.sh (wired into make test)
+  rehearsing a full tam-dock -> quickshell -> tam-dock round-trip on
+  headless tam-pane with the exact same layout.json, settings.json, and
+  bar-off state, repeating bar/menu/panel IPC checks under both owners.
+  All 16 C unit binaries plus prog-rows.sh, smoke.sh, control-routing.sh,
+  session-rehearsal.sh, and rollback-rehearsal.sh pass. tam-dock 0.4.3
+  is pinned in tamlinux/components.lock.
 
 NEXT
 
-  1. Pin tam-dock 0.4.2 (c96c0e7) in tamlinux/components.lock once the
-     neighbor claim on components.lock clears.
-  2. 0.4.3: rehearse rollback to Quickshell on tam-pane with the same
-     settings and repeat desktop checks.
-  3. Desktop trial for the 0.3.x/0.4.x panels plus progressive rows on
-     Fred's hardware (battery machine, live tray items, disk-speedtest).
+  1. Fred's desktop parity trial for the 0.3.x/0.4.x panels plus
+     progressive rows on Fred's hardware (battery machine, live tray
+     items, disk-speedtest) and live quickshell <-> tam-dock switching
+     via ~/.config/tamlinux/shell/owner + tam-restart-shell.
      Shrink ./playpen/widgets through full, prog, compact, Overflow-only;
      anchor stays centered, Overflow at the bar end, both edges.
      TAMLINUX_DOCK_ROW_LOG=/tmp/rows.log shows each switch.
+  2. Once Fred accepts the PH02 parity trial, begin PH03 (0.5.0 grouped
+     app switching) per plans/P03-grouped-app-switching.md.
 
 WAITING FOR FRED
 

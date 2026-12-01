@@ -50,3 +50,4 @@ describes:
 | 0.3.5 Native audio widget | Cursor | composer | [W28](work/W28-native-audio) |
 | 0.3.6 Overflow icon grid | Cursor | composer | [W29](work/W29-overflow-grid) |
 | 0.4.2 Source-install and session rehearsal | Antigravity CLI (agy) | Gemini 4 Neon (Medium) | [W37](work/W37-source-install-rehearsal) |
+| 0.4.3 Quickshell rollback rehearsal on tam-pane | Antigravity CLI (agy) | Gemini 4 Neon (Medium) | [W38](work/W38-rollback-rehearsal) |

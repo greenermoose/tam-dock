@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.4.2.
+**Status:** In progress on dev at 0.4.3 (development rehearsed, Fred's desktop parity trial pending).
 
 ## Goal
 
@@ -160,6 +160,14 @@ as the behavior baseline.
   `make preflight`, `make install SOURCE_ROOT=...`, `verify.py`, and
   installed-tree `session-rehearsal.sh`). See
   [W37](../work/W37-source-install-rehearsal).
+- **0.4.3** adds `tests/rollback-rehearsal.sh` (wired into `make test`)
+  rehearsing a full `tam-dock` → `quickshell` → `tam-dock` round-trip on
+  headless `tam-pane` with the exact same `layout.json`, `settings.json`,
+  and `bar-off` state, repeating bar, menu, and panel IPC checks under
+  both owners, and pins `tam-dock 0.4.3` in `tamlinux/components.lock`.
+  Fred's desktop parity trial remains the gate before replacement and
+  before starting PH03 (`0.5.0`). See
+  [W38](../work/W38-rollback-rehearsal).
 
 ## Acceptance
 

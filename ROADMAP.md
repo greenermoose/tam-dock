@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.4.2 on dev. Fixes clean `SIGTERM`/`SIGINT` teardown (unlinking the control socket and releasing the bar reservation on exit 0), launches `tam-keys` in a `uwsm-app` graphical scope, fixes `tam-restart-shell` for live `quickshell` ↔ `tam-dock` switching, adds `tests/session-rehearsal.sh`, and completes the isolated pinned source-install rehearsal.
-- **Next** — Rehearse `0.4.3` (pin `0.4.2` in `tamlinux/components.lock` once its claim clears, rehearse rollback to Quickshell on `tam-pane` with the same settings, and run Fred's desktop parity trial). [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.4.3 on dev. Adds `tests/rollback-rehearsal.sh` proving a full `tam-dock` → `quickshell` → `tam-dock` round-trip on headless `tam-pane` with the same `layout.json`, `settings.json`, and `bar-off` state, repeating bar, menu, and panel IPC checks under both owners; pins `tam-dock 0.4.3` in `tamlinux/components.lock`.
+- **Next** — Fred's desktop parity trial (gates native replacement and starting PH03 `0.5.0` grouped app switching). [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -82,7 +82,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | **0.4.0** | Pin tam-atom, tam-dock, and native tam-keys in the Tamlinux source assembly. Start the selected surface owner through the existing UWSM user session. [Work record](work/W35-session-integration) | Development, desktop trial pending |
 | **0.4.1** | Port `tamlinux.disk-speedtest` natively, extend `tam-dock` control socket/CLI (`menu` + `shell`), route `tam-menu` and `tam-shell` bar/menu/panel calls to the selected owner, and suppress Quickshell bar, `menu`, and `panels` under native ownership. [Work record](work/W36-owner-routing) | Development, desktop trial pending |
 | **0.4.2** | Rehearse the pinned source install. Check login, logout, readiness, restart, graphical app launch scope, one owner per command, and a single reservation where requested. [Work record](work/W37-source-install-rehearsal) | Development rehearsed, desktop trial pending |
-| **0.4.3** | Rehearse rollback to Quickshell on tam-pane with the same settings and repeat the desktop checks. Record Fred's parity trial before replacement and before starting the app strip. | Planned |
+| **0.4.3** | Rehearse rollback to Quickshell on tam-pane with the same settings and repeat the desktop checks. Record Fred's parity trial before replacement and before starting the app strip. [Work record](work/W38-rollback-rehearsal) | Development rehearsed, desktop trial pending |
 
 ### Phase PH03 — Grouped app switching (0.5.x) — [P03](plans/P03-grouped-app-switching.md)
 

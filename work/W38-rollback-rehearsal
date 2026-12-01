@@ -1,0 +1,76 @@
+W38 QUICKSHELL ROLLBACK REHEARSAL ON TAM-PANE (0.4.3)
+
+Date: 2026-12-01
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W37
+
+GUIDANCE
+
+  Fred reviewed and approved the 0.4.3 implementation plan: rehearse
+  rollback from tam-dock back to Quickshell on tam-pane with the same
+  layout.json and settings.json, repeat the bar/menu/panel checks
+  across both owners, and pin tam-dock 0.4.3 in tamlinux/components.lock
+  now that the earlier claim on components.lock has cleared.
+
+DONE
+
+  - tam-dock (0.4.3):
+    - Added tests/rollback-rehearsal.sh wired into `make test`. Exercises
+      a full round-trip on headless tam-pane (`WLR_BACKENDS=headless`,
+      `WLR_RENDERER=pixman`) using the exact same `layout.json`,
+      `settings.json`, and `bar-off` state across owners:
+      1. `owner=tam-dock` via `dock_start.py`: seeds shared files,
+         verifies `tam-menu ping/status/summon/close` and
+         `tam-shell tamlinux.panels toggle/hide`, mutates shared state
+         (`setBarPosition bottom`, `toggleBarTransparency` -> `true`,
+         `setBar off` / `toggleBar`), and tears down cleanly on `SIGTERM`
+         (exit 0, socket unlinked, full work area restored).
+      2. Rollback to `owner=quickshell`: verifies `dock_start.py` logs
+         standby and exits 0 with no socket, starts Quickshell 0.3.2 via
+         `session_start.py` on the same display and config directory,
+         confirms Quickshell parses the shared `layout.json` and
+         `settings.json` with zero `bar-layout-unreadable` or
+         `settings-unreadable` errors and honors `position=bottom` and
+         `transparent=true`, then repeats `tam-menu` (`ping`, `status`,
+         `summon root`, `close`), panel (`tamlinux-shell toggle/hide
+         tamlinux.audio`), and bar (`setBarPosition top`,
+         `toggleBarTransparency` -> `false`, `setBar off` / `toggleBar`)
+         checks.
+      3. Round-trip back to `owner=tam-dock`: confirms `dock_start.py`
+         reads Quickshell's updated `layout.json` (`position=top`),
+         reserves the top bar, answers `tam-menu` and panel IPC, and
+         exits 0 cleanly on `SIGTERM`.
+    - Full `make test` passes (all 16 C unit binaries, prog-rows.sh,
+      smoke.sh, control-routing.sh, session-rehearsal.sh, and
+      rollback-rehearsal.sh).
+  - Notes from the rollback rehearsal:
+    - Under Quickshell 0.3.2 on headless tam-pane, `setBar off` releases
+      the exclusive zone and writes `bar-off`, and `toggleBar` removes
+      `bar-off` and logs `bar-hidden false`, while keeping the layer
+      surface mapped (`ExclusionMode.Auto` does not re-send the exclusive
+      zone without a remap). `tam-dock` restores its 34px exclusive zone
+      immediately on `toggleBar`.
+  - tamlinux:
+    - Pinned `tam-dock` to the 0.4.3 commit in `tamlinux/components.lock`
+      and ran `test_session_launcher.py` and `test_product_install.py`.
+
+WAITING FOR FRED
+
+  Fred's desktop parity trial gates native replacement and starting
+  PH03 (0.5.0 grouped app switching):
+  - Run `./playpen/widgets` (top and bottom) and shrink through full ->
+    prog -> compact -> Overflow-only widths.
+  - Exercise live hardware states (battery machine for tamlinux.power,
+    live StatusNotifier items for tamlinux.tray, live disk-speedtest,
+    and pending 0.3.x panels listed in WHATNOW).
+  - Switch `~/.config/tamlinux/shell/owner` between `tam-dock` and
+    `quickshell` with `tam-restart-shell` on a live tam-pane session
+    and confirm bar, menu, and panels work under both owners.
+
+HANDOFF
+
+  PH02 dev work (0.2.1–0.4.3) is complete and rehearsed, and
+  tamlinux/components.lock pins 0.4.3. Next is Fred's desktop parity
+  trial; once accepted, start PH03 (0.5.0 foreign-toplevel management
+  and opt-in running-apps strip) per plans/P03-grouped-app-switching.md.
