@@ -1,24 +1,23 @@
 WHATNOW
 
-Updated: 2026-12-01, with W36
+Updated: 2026-12-01, with W37
 
 STATE
 
-  0.4.1 on dev: adds native tamlinux.disk-speedtest panel (streaming
-  tam-disk-speedtest with read/write gauges and SIGTERM cleanup),
-  extends tam-dock's control socket and CLI (tam-dock menu + tam-dock
-  shell) for all menu, bar, and panel IPC calls, routes tam-menu and
-  tam-shell (menu, tamlinux.panels, and dock-owned tamlinux-shell
-  methods) to the selected surface owner, and suppresses Quickshell's
-  bar (TAMLINUX_BAR=0), menu, and panels services completely under
-  native ownership while keeping all other Quickshell session services
-  active.
+  0.4.2 on dev: adds clean SIGTERM/SIGINT self-pipe teardown (exit 0,
+  unlinks control socket, releases bar reservation), puts tam-keys in a
+  uwsm-app graphical scope, updates tam-restart-shell to restart both
+  shell and dock units when either is active (so live quickshell <->
+  tam-dock switches work cleanly), adds tests/session-rehearsal.sh, and
+  completes the isolated pinned source-install rehearsal (4,160 cultivar
+  files, 52 integration files, verify.py and installed session-rehearsal
+  all green). Updating tamlinux/components.lock to pin c96c0e7 was
+  deferred while another session holds a claim on components.lock.
 
 NEXT
 
-  1. 0.4.2: rehearse the pinned source install and check login, logout,
-     readiness, restart, graphical app launch scope, one owner per
-     command, and a single bar reservation.
+  1. Pin tam-dock 0.4.2 (c96c0e7) in tamlinux/components.lock once the
+     neighbor claim on components.lock clears.
   2. 0.4.3: rehearse rollback to Quickshell on tam-pane with the same
      settings and repeat desktop checks.
   3. Desktop trial for the 0.3.x/0.4.x panels plus progressive rows on
@@ -35,7 +34,8 @@ WAITING FOR FRED
   audio panel, the display panel, the tray panel, the power panel,
   the disk-speedtest panel, the Overflow grid, and the progressive rows.
   (W33 did the dev half at 0.3.9; W34 re-ran every dev gate against
-  0.3.11; W36 added disk-speedtest and control-routing.sh, all green.)
+  0.3.11; W36 added disk-speedtest and control-routing.sh; W37 added
+  session-rehearsal.sh and rehearsed the isolated pinned source install.)
 
 WATCH OUT
 

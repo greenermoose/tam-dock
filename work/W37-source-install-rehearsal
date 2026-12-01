@@ -1,0 +1,68 @@
+W37 SOURCE-INSTALL AND SESSION-LIFECYCLE REHEARSAL (0.4.2)
+
+Date: 2026-12-01
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W36
+
+GUIDANCE
+
+  Fred reviewed and approved the 0.4.2 implementation plan: fix three
+  session-lifecycle defects found during audit, add a headless session
+  rehearsal test, and rehearse the pinned source install into an
+  isolated SOURCE_ROOT.
+
+DONE
+
+  - tam-dock (0.4.2, commit c96c0e7):
+    - Added a self-pipe SIGTERM/SIGINT handler watched on atom_main_loop
+      so logout/stop/restart exits 0 cleanly, unlinks the per-display
+      control socket (dock_menu_stop), terminates any in-flight
+      tam-disk-speedtest, and releases the bar reservation.
+    - Updated launch_keyboard_explorer() to spawn tam-keys via
+      /usr/bin/uwsm-app -- tam-keys when available, keeping tam-keys in
+      its own graphical app scope across tamlinux-dock.service restarts.
+    - Added tests/session-rehearsal.sh wired into `make test`. Covers
+      standby under quickshell, Quickshell bar/menu/panels suppression
+      while preserving unrelated services, dock_start.py login/seeding/
+      readiness, single 34px bar reservation, one-owner tam-shell
+      routing (including top/bottom reservation moves), SIGTERM clean
+      exit 0 + socket unlink + reservation release, and clean restart.
+    - Full `make test` passes (16 C unit binaries, prog-rows.sh,
+      smoke.sh, control-routing.sh, session-rehearsal.sh).
+  - tamlinux (commit 016334f):
+    - Updated tam-restart-shell to check if either tamlinux-shell.service
+      or tamlinux-dock.service is active and restart both when active,
+      so live quickshell <-> tam-dock switches activate or park
+      tamlinux-dock.service cleanly without starting units outside a
+      graphical session.
+    - Updated test_desktop_helpers.py (all 63 tests in
+      test_desktop_helpers.py, test_session_launcher.py, and
+      test_product_install.py pass).
+  - Isolated pinned source-install rehearsal:
+    - Built all 20 pinned components from a throwaway clone of tamlinux
+      HEAD (016334f) with tam-dock pinned to c96c0e7 (stage digest
+      fd56b876590298968290dd5dfe8f4c9c37cb96525ac99f32fa8926e3d1d2638f).
+    - `make preflight` passed (native build/runtime prerequisites and
+      destination ownership checks).
+    - `make install SOURCE_ROOT=<tmp>` installed 4,160 cultivar files
+      and 52 integration files cleanly; verified installed tam-dock
+      0.4.2, executable native tam-keys, and 50-tamlinux-services.conf
+      wiring tamlinux-dock.service under graphical-session.target.
+    - verify.py checks (permissions, version notes, man, session) passed.
+    - tests/session-rehearsal.sh passed directly against the installed
+      SOURCE_ROOT binary and scripts.
+
+NOT DONE HERE
+
+  - Updating tamlinux/components.lock in the shared tamlinux checkout
+    to pin tam-dock 0.4.2 (c96c0e7) was deferred because another active
+    session held a tam-work claim on tamlinux/components.lock. Pin it
+    once that claim clears.
+
+HANDOFF
+
+  Next slice is 0.4.3: pin tam-dock 0.4.2 in tamlinux/components.lock
+  once the claim clears, rehearse rollback to Quickshell on tam-pane
+  with the same settings, and repeat the desktop checks alongside
+  Fred's desktop parity trial.

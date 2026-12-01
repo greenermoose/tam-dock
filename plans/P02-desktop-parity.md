@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.4.1.
+**Status:** In progress on dev at 0.4.2.
 
 ## Goal
 
@@ -151,6 +151,15 @@ as the behavior baseline.
   `tamlinux-shell` methods) to the selected owner. Keeps Quickshell
   selectable on `tam-pane` for rollback using the same layout and
   settings. See [W36](../work/W36-owner-routing).
+- **0.4.2** fixes three session-lifecycle defects found during audit
+  (self-pipe `SIGTERM`/`SIGINT` teardown unlinking the control socket
+  and exiting `0`, `uwsm-app` graphical scope for `tam-keys`, and
+  `tam-restart-shell` restarting both units when either is active for
+  live owner switching), adds `tests/session-rehearsal.sh`, and
+  completes the isolated pinned source-install rehearsal (`make source`,
+  `make preflight`, `make install SOURCE_ROOT=...`, `verify.py`, and
+  installed-tree `session-rehearsal.sh`). See
+  [W37](../work/W37-source-install-rehearsal).
 
 ## Acceptance
 
