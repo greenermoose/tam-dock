@@ -269,7 +269,11 @@ struct agenda {
 	clock_save_fn save;
 	void (*close)(void);
 	enum { EDIT_NONE, EDIT_LIFE, EDIT_EVENT, EDIT_SETTINGS } editing;
-	enum { PENDING_NONE, PENDING_LIFE, PENDING_CLEAR, PENDING_DAY, PENDING_SETTINGS, PENDING_TODAY, PENDING_CLOSE } pending;
+	enum {
+		PENDING_NONE, PENDING_LIFE, PENDING_CLEAR, PENDING_DAY,
+		PENDING_SETTINGS, PENDING_TODAY, PENDING_CLOSE,
+		PENDING_TOGGLE_YEAR, PENDING_TOGGLE_LIFE, PENDING_TOGGLE_WEEKS
+	} pending;
 	int pending_day_offset;
 	enum { PICK_NONE, PICK_MONTH, PICK_YEAR } picker;
 	int year_page_start;
@@ -642,6 +646,9 @@ static void clear_life_button(atom_widget *widget, void *data)
 
 static void toggle_settings(struct agenda *agenda);
 static void go_today(struct agenda *agenda);
+static void toggle_year_bar(struct agenda *agenda);
+static void toggle_life_bar(struct agenda *agenda);
+static void toggle_week_numbers(struct agenda *agenda);
 
 /* Canvas presses cannot delete the canvas they arrive on; act after them. */
 static void run_pending(void *unused)
@@ -664,24 +671,40 @@ static void run_pending(void *unused)
 		go_today(agenda);
 	else if (pending == PENDING_CLOSE && agenda->close)
 		agenda->close();
+	else if (pending == PENDING_TOGGLE_YEAR)
+		toggle_year_bar(agenda);
+	else if (pending == PENDING_TOGGLE_LIFE)
+		toggle_life_bar(agenda);
+	else if (pending == PENDING_TOGGLE_WEEKS)
+		toggle_week_numbers(agenda);
 }
 
-struct bar_data { struct agenda *agenda; bool life; };
+static atom_color cal_with_alpha(atom_color c, uint8_t a)
+{
+	return ((atom_color)a << 24) | (c & 0x00ffffffu);
+}
+
+struct bar_data { struct agenda *agenda; bool life; bool active; };
 
 static void draw_progress(atom_widget *canvas, struct atom_surface *s, struct atom_rect a, void *data)
 {
 	struct bar_data *bar = data;
 	struct agenda *agenda = bar->agenda;
 	double done = bar->life ?
-		clock_life_progress(current_year(agenda) - agenda->birth_year, agenda->expectancy) :
+		(agenda->birth_year > 0
+			? clock_life_progress(current_year(agenda) - agenda->birth_year, agenda->expectancy)
+			: 0.0) :
 		clock_year_progress(current_year(agenda), g_date_time_get_month(agenda->today),
 			g_date_time_get_day_of_month(agenda->today));
 	int h = MIN(a.h, atom_widget_px(canvas, 6));
 	struct atom_rect track = { a.x, a.y + (a.h - h) / 2, a.w, h };
-	atom_draw_rrect(s, track, h / 2, atom_widget_color(canvas, "grid"));
+	atom_color fg = atom_widget_color(canvas, "fg");
+	atom_color track_col = bar->active ? atom_widget_color(canvas, "grid") : cal_with_alpha(fg, 24);
+	atom_color fill_col = bar->active ? atom_widget_color(canvas, "accent") : cal_with_alpha(fg, 72);
+	atom_draw_rrect(s, track, h / 2, track_col);
 	track.w = (int)(a.w * done + 0.5);
 	if (track.w > 0)
-		atom_draw_rrect(s, track, h / 2, atom_widget_color(canvas, "accent"));
+		atom_draw_rrect(s, track, h / 2, fill_col);
 }
 
 static bool progress_input(atom_widget *canvas, const struct atom_canvas_input *in, void *data)
@@ -707,19 +730,20 @@ static void free_bar(atom_widget *widget, void *data)
 	g_free(data);
 }
 
-static void progress_row(atom_widget *parent, struct agenda *agenda, bool life)
+static void progress_row(atom_widget *parent, struct agenda *agenda, bool life, bool active)
 {
 	atom_widget *row = atom_box_add(parent, ATOM_HORIZONTAL);
 	if (!row)
 		return;
 	atom_box_spacing_set(row, 8);
 	atom_widget *name = button_add(row, life ? "LIFE" : "YEAR", edit_life_button, agenda);
-	atom_style(name, "flat");
+	atom_style(name, active ? "flat" : "muted");
 	atom_tooltip_set(name, life ? "Memento Mori. Click to change or hide" :
 		"Year progress. Click to add a life bar");
 	struct bar_data *bar = g_new0(struct bar_data, 1);
 	bar->agenda = agenda;
 	bar->life = life;
+	bar->active = active;
 	atom_widget *canvas = atom_canvas_add(row, draw_progress, bar);
 	if (!canvas || atom_on(canvas, ATOM_DESTROY, free_bar, bar) != 0) {
 		atom_del(canvas);
@@ -732,11 +756,17 @@ static void progress_row(atom_widget *parent, struct agenda *agenda, bool life)
 	if (life)
 		atom_tooltip_set(canvas, "Memento Mori");
 	double done = life ?
-		clock_life_progress(current_year(agenda) - agenda->birth_year, agenda->expectancy) :
+		(agenda->birth_year > 0
+			? clock_life_progress(current_year(agenda) - agenda->birth_year, agenda->expectancy)
+			: 0.0) :
 		clock_year_progress(current_year(agenda), g_date_time_get_month(agenda->today),
 			g_date_time_get_day_of_month(agenda->today));
-	g_autofree char *percent = g_strdup_printf("%d%%", (int)(done * 100 + 0.5));
-	atom_label_add(row, percent);
+	g_autofree char *percent = (life && agenda->birth_year <= 0)
+		? g_strdup("—")
+		: g_strdup_printf("%d%%", (int)(done * 100 + 0.5));
+	atom_widget *pl = atom_label_add(row, percent);
+	if (pl && !active)
+		atom_style(pl, "muted");
 }
 
 static atom_widget *labeled_entry(atom_widget *parent, const char *label, const char *text,
@@ -1001,11 +1031,6 @@ struct cal_grid {
 	struct cal_cell cells[6][7];
 	struct atom_rect last_area;
 };
-
-static atom_color cal_with_alpha(atom_color c, uint8_t a)
-{
-	return ((atom_color)a << 24) | (c & 0x00ffffffu);
-}
 
 static void cal_grid_metrics(const struct cal_grid *g, const atom_widget *canvas,
 	struct atom_rect area, int *hdr_h, int *w_area, double *day_w, double *row_h)
@@ -1627,19 +1652,15 @@ static void save_bool_setting(struct agenda *agenda, const char *key, bool val)
 	save_values(agenda, values);
 }
 
-static void toggle_year_bar_cb(atom_widget *button, void *data)
+static void toggle_year_bar(struct agenda *agenda)
 {
-	(void)button;
-	struct agenda *agenda = data;
 	agenda->show_year_bar = !agenda->show_year_bar;
 	save_bool_setting(agenda, "showYearBar", agenda->show_year_bar);
 	render_agenda(agenda);
 }
 
-static void toggle_life_bar_cb(atom_widget *button, void *data)
+static void toggle_life_bar(struct agenda *agenda)
 {
-	(void)button;
-	struct agenda *agenda = data;
 	if (agenda->show_life_bar && agenda->birth_year > 0) {
 		agenda->show_life_bar = false;
 		save_bool_setting(agenda, "showLifeBar", false);
@@ -1654,13 +1675,129 @@ static void toggle_life_bar_cb(atom_widget *button, void *data)
 	render_agenda(agenda);
 }
 
-static void toggle_week_numbers_cb(atom_widget *button, void *data)
+static void toggle_week_numbers(struct agenda *agenda)
 {
-	(void)button;
-	struct agenda *agenda = data;
 	agenda->show_week_numbers = !agenda->show_week_numbers;
 	save_bool_setting(agenda, "showWeekNumbers", agenda->show_week_numbers);
 	render_agenda(agenda);
+}
+
+struct pill_toggle {
+	struct agenda *agenda;
+	bool on;
+	bool hovered;
+	int pending_action;
+};
+
+static void free_pill_toggle(atom_widget *w, void *data)
+{
+	(void)w;
+	g_free(data);
+}
+
+static void draw_pill_toggle(atom_widget *canvas, struct atom_surface *s,
+	struct atom_rect area, void *data)
+{
+	struct pill_toggle *t = data;
+	atom_color bg = atom_widget_color(canvas, "bg");
+	atom_color fg = atom_widget_color(canvas, "fg");
+	atom_color accent = atom_widget_color(canvas, "accent");
+
+	struct atom_font *f = atom_widget_font(canvas, ATOM_FONT_SANS, 11);
+	int pw = atom_widget_px(canvas, 36);
+	int ph = atom_widget_px(canvas, 18);
+	int gap = atom_widget_px(canvas, 6);
+	int px = area.x + (area.w - pw) / 2;
+	int py = area.y + (area.h - ph) / 2;
+	int rad = ph / 2;
+	int bw = atom_widget_px(canvas, 1);
+	if (bw < 1)
+		bw = 1;
+
+	/* "On" left of pill, "Off" right of pill */
+	if (f) {
+		int ty = area.y + (area.h - f->line_h) / 2 + f->ascent;
+		int on_w = atom_text_width(f, "On", 2);
+		int on_x = px - gap - on_w;
+		atom_color on_c = t->on ? accent : cal_with_alpha(fg, 100);
+		atom_text_draw_fit(s, f, on_x, ty, "On", 2, on_w + 4, on_c);
+
+		int off_w = atom_text_width(f, "Off", 3);
+		int off_x = px + pw + gap;
+		atom_color off_c = !t->on ? cal_with_alpha(fg, 220) : cal_with_alpha(fg, 100);
+		atom_text_draw_fit(s, f, off_x, ty, "Off", 3, off_w + 4, off_c);
+	}
+
+	/* Pill track + border */
+	struct atom_rect pill = { px, py, pw, ph };
+	atom_color track_fill = t->on
+		? accent
+		: cal_with_alpha(fg, t->hovered ? 48 : 30);
+	atom_color track_border = t->on
+		? accent
+		: cal_with_alpha(fg, t->hovered ? 120 : 80);
+	atom_draw_rrect(s, pill, rad, track_fill);
+	atom_draw_rrect_border(s, pill, rad, bw, track_border);
+
+	/* Knob: left when On (On (*  ) Off), right when Off (On (  *) Off) */
+	int pad = atom_widget_px(canvas, 3);
+	int knob = ph - 2 * pad;
+	if (knob < 6)
+		knob = 6;
+	int kx = t->on ? (px + pad) : (px + pw - pad - knob);
+	struct atom_rect kr = { kx, py + pad, knob, knob };
+	atom_draw_rrect(s, kr, knob / 2, t->on ? bg : cal_with_alpha(fg, 210));
+}
+
+static bool input_pill_toggle(atom_widget *canvas, const struct atom_canvas_input *in, void *data)
+{
+	struct pill_toggle *t = data;
+	struct agenda *agenda = t->agenda;
+	if (!agenda)
+		return false;
+
+	if (in->type == ATOM_CANVAS_MOTION) {
+		atom_canvas_cursor_set(canvas, ATOM_CANVAS_CURSOR_POINTER);
+		if (!t->hovered) {
+			t->hovered = true;
+			atom_canvas_redraw(canvas);
+		}
+		return false;
+	}
+	if (in->type == ATOM_CANVAS_LEAVE) {
+		if (t->hovered) {
+			t->hovered = false;
+			atom_canvas_redraw(canvas);
+		}
+		return false;
+	}
+	if (in->type == ATOM_CANVAS_PRESS && in->button == ATOM_POINTER_LEFT) {
+		if (agenda->pending == PENDING_NONE) {
+			agenda->pending = t->pending_action;
+			atom_loop_defer(atom_main_loop(), run_pending, NULL);
+		}
+		return true;
+	}
+	return false;
+}
+
+static atom_widget *add_pill_toggle(atom_widget *parent, struct agenda *agenda,
+	bool on, int pending_action)
+{
+	struct pill_toggle *t = g_new0(struct pill_toggle, 1);
+	t->agenda = agenda;
+	t->on = on;
+	t->pending_action = pending_action;
+	atom_widget *c = atom_canvas_add(parent, draw_pill_toggle, t);
+	if (!c || atom_on(c, ATOM_DESTROY, free_pill_toggle, t) != 0) {
+		atom_del(c);
+		g_free(t);
+		return NULL;
+	}
+	atom_min_size(c, 96, 24);
+	atom_canvas_input_set(c, input_pill_toggle, t);
+	atom_canvas_cursor_set(c, ATOM_CANVAS_CURSOR_POINTER);
+	return c;
 }
 
 static void week_sunday_cb(atom_widget *button, void *data)
@@ -1689,32 +1826,21 @@ static void settings_modal(atom_widget *parent, struct agenda *agenda)
 	atom_box_spacing_set(r1, 8);
 	atom_widget *l1 = atom_label_add(r1, "Year bar");
 	atom_expand(l1, 1, 0);
-	atom_widget *b1 = button_add(r1, agenda->show_year_bar ? "On" : "Off",
-		toggle_year_bar_cb, agenda);
-	if (b1 && agenda->show_year_bar)
-		atom_style(b1, "accent");
+	add_pill_toggle(r1, agenda, agenda->show_year_bar, PENDING_TOGGLE_YEAR);
 
 	atom_widget *r2 = atom_box_add(box, ATOM_HORIZONTAL);
 	atom_box_spacing_set(r2, 8);
 	atom_widget *l2 = atom_label_add(r2, "Life bar");
 	atom_expand(l2, 1, 0);
-	atom_widget *e2 = button_add(r2, "Edit…", edit_life_button, agenda);
-	if (e2)
-		atom_style(e2, "flat");
+	button_add(r2, "Edit…", edit_life_button, agenda);
 	bool life_on = agenda->show_life_bar && agenda->birth_year > 0;
-	atom_widget *b2 = button_add(r2, life_on ? "On" : "Off",
-		toggle_life_bar_cb, agenda);
-	if (b2 && life_on)
-		atom_style(b2, "accent");
+	add_pill_toggle(r2, agenda, life_on, PENDING_TOGGLE_LIFE);
 
 	atom_widget *r3 = atom_box_add(box, ATOM_HORIZONTAL);
 	atom_box_spacing_set(r3, 8);
 	atom_widget *l3 = atom_label_add(r3, "Week numbers");
 	atom_expand(l3, 1, 0);
-	atom_widget *b3 = button_add(r3, agenda->show_week_numbers ? "Show" : "Hide",
-		toggle_week_numbers_cb, agenda);
-	if (b3 && agenda->show_week_numbers)
-		atom_style(b3, "accent");
+	add_pill_toggle(r3, agenda, agenda->show_week_numbers, PENDING_TOGGLE_WEEKS);
 
 	atom_widget *r4 = atom_box_add(box, ATOM_HORIZONTAL);
 	atom_box_spacing_set(r4, 6);
@@ -1728,13 +1854,15 @@ static void settings_modal(atom_widget *parent, struct agenda *agenda)
 		atom_style(mon, "accent");
 
 	atom_widget *done_row = atom_box_add(box, ATOM_HORIZONTAL);
-	atom_widget *sp = atom_label_add(done_row, "");
-	atom_expand(sp, 1, 0);
+	atom_widget *sp_l = atom_label_add(done_row, "");
+	atom_expand(sp_l, 1, 0);
 	atom_widget *done = button_add(done_row, "Done", cancel_editing, agenda);
 	if (done) {
 		atom_style(done, "accent");
 		atom_focus(done);
 	}
+	atom_widget *sp_r = atom_label_add(done_row, "");
+	atom_expand(sp_r, 1, 0);
 }
 
 static void render_month_picker(atom_widget *parent, struct agenda *agenda)
@@ -1828,10 +1956,15 @@ static bool render_agenda(struct agenda *agenda)
 	add_hdr_widget(hdr, agenda, HDR_CLOSE, NULL, false, "Close");
 	atom_separator_add(top);
 
-	if (agenda->show_year_bar)
-		progress_row(top, agenda, false);
-	if (agenda->show_life_bar && agenda->birth_year > 0)
-		progress_row(top, agenda, true);
+	if (agenda->editing == EDIT_SETTINGS) {
+		progress_row(top, agenda, false, agenda->show_year_bar);
+		progress_row(top, agenda, true, agenda->show_life_bar && agenda->birth_year > 0);
+	} else {
+		if (agenda->show_year_bar)
+			progress_row(top, agenda, false, true);
+		if (agenda->show_life_bar && agenda->birth_year > 0)
+			progress_row(top, agenda, true, true);
+	}
 
 	/* Modal editors: sit under the header/bars while the month and day wait. */
 	if (agenda->editing == EDIT_SETTINGS) {
