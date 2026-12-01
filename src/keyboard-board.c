@@ -91,6 +91,7 @@ struct kb_panel_view {
 	int hover_idx;
 	int selected_idx;
 	int pressed_code;
+	double last_unit;
 	char query[128];
 };
 
@@ -727,7 +728,18 @@ static void draw_board(atom_widget *canvas, struct atom_surface *s,
 	atom_color accent = atom_widget_color(canvas, "accent");
 	atom_draw_fill(s, area, bg);
 
-	int unit = atom_widget_px(canvas, KB_UNIT);
+	double unit = atom_widget_px(canvas, KB_UNIT);
+	if (cur_board.width_units > 0 && area.w > 0) {
+		double ux = (double)area.w / cur_board.width_units;
+		if (ux < unit)
+			unit = ux;
+	}
+	if (cur_board.height_units > 0 && area.h > 0) {
+		double uy = (double)area.h / cur_board.height_units;
+		if (uy < unit)
+			unit = uy;
+	}
+	open_panel->last_unit = unit;
 	int gutter = atom_widget_px(canvas, KB_GUTTER);
 	if (gutter < 2)
 		gutter = 2;
@@ -803,8 +815,9 @@ static void draw_board(atom_widget *canvas, struct atom_surface *s,
 
 static int hit_cell(atom_widget *canvas, int px, int py)
 {
-	int unit = atom_widget_px(canvas, KB_UNIT);
-	if (unit <= 0)
+	double unit = (open_panel && open_panel->last_unit > 0.0)
+		? open_panel->last_unit : (double)atom_widget_px(canvas, KB_UNIT);
+	if (unit <= 0.0)
 		return -1;
 	for (size_t i = 0; i < cur_board.cell_count; i++) {
 		const struct kb_cell *c = &cur_board.cells[i];
