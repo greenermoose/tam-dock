@@ -1,0 +1,62 @@
+#!/bin/sh
+# Seed offline Display sample data for the nested widget preview.
+set -eu
+root=${1:?usage: display-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/display-fixture.json" <<'JSON'
+{
+  "monitors": [
+    {
+      "name": "DP-2",
+      "description": "MSI MP161",
+      "w": 2560,
+      "h": 1440,
+      "phys_w": 2560,
+      "phys_h": 1440,
+      "refresh": 165000,
+      "scale": 1.5,
+      "focused": true,
+      "dpms": true,
+      "enabled": true
+    },
+    {
+      "name": "HDMI-A-1",
+      "description": "",
+      "w": 1920,
+      "h": 1080,
+      "phys_w": 1920,
+      "phys_h": 1080,
+      "refresh": 60000,
+      "scale": 1.0,
+      "focused": false,
+      "dpms": true,
+      "enabled": true
+    }
+  ],
+  "gamma": {"temperature": 4500, "enabled": true},
+  "nightlight": {"enabled": true, "temperature": 4500},
+  "brightness": {"supported": true, "percent": 60, "device": "intel_backlight"}
+}
+JSON
+cat > "$root/display-no-brightness.json" <<'JSON'
+{
+  "monitors": [
+    {
+      "name": "DP-2",
+      "description": "MSI MP161",
+      "w": 2560,
+      "h": 1440,
+      "phys_w": 2560,
+      "phys_h": 1440,
+      "refresh": 165000,
+      "scale": 1.5,
+      "focused": true,
+      "dpms": true,
+      "enabled": true
+    }
+  ],
+  "gamma": {"temperature": 6500, "enabled": false},
+  "nightlight": {"enabled": false, "temperature": 6500},
+  "brightness": {"supported": false}
+}
+JSON

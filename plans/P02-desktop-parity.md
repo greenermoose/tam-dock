@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.6.
+**Status:** In progress on dev at 0.3.7.
 
 ## Goal
 
@@ -93,7 +93,13 @@ as the behavior baseline.
   full-width Go button, matching a launcher-style layout. Progressive
   “keep more bar icons when there is room” is deferred until a
   seat-safe path exists. See [W29](../work/W29-overflow-grid).
-- The rest of **0.3.x** covers display, tray, power, and their panels.
+- **0.3.7** ports `tamlinux.display` with output rows from `tam-pane msg
+  monitors`, color temperature from `tam-pane msg gamma`, night-light
+  state and toggle through `tam-toggle-nightlight`, and brightness steps
+  through `brightnessctl` where a backlight device exists. Offline
+  fixtures cover no-outputs and brightness-unsupported states. Fred
+  passed the desktop trial on 2026-12-01. See [W30](../work/W30-native-display).
+- The rest of **0.3.x** covers tray, power, and their panels.
   Preserve widget IDs, settings and helper contracts. Keep per-output
   workspace state, tray pins and menus, and panels opening inward from
   either edge.

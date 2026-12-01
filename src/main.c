@@ -11,6 +11,7 @@
 #include "network-widget.h"
 #include "bluetooth-widget.h"
 #include "audio-widget.h"
+#include "display-widget.h"
 #include "menu-control.h"
 #include "menu-model.h"
 #include "menu-prompt.h"
@@ -72,6 +73,8 @@ struct dock {
 	size_t bluetooth_count, bluetooth_index;
 	atom_widget *audio[CONTROL_LIMIT + 1];
 	size_t audio_count, audio_index;
+	atom_widget *display[CONTROL_LIMIT + 1];
+	size_t display_count, display_index;
 	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
 	char *menu_route;
@@ -191,7 +194,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
 	dock->clock_index = dock->weather_index = dock->tides_index = dock->agents_index =
 		dock->sysinfo_index = dock->network_index = dock->bluetooth_index =
-		dock->audio_index = SIZE_MAX;
+		dock->audio_index = dock->display_index = SIZE_MAX;
 	dock->menu_search = dock->menu_back = NULL;
 	g_clear_pointer(&dock->menu_route, g_free);
 	g_clear_pointer(&dock->menu_history, g_ptr_array_unref);
@@ -543,7 +546,7 @@ static bool register_menu(struct dock *dock)
 	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
 	dock->clock_index = dock->weather_index = dock->tides_index = dock->agents_index =
 		dock->sysinfo_index = dock->network_index = dock->bluetooth_index =
-		dock->audio_index = SIZE_MAX;
+		dock->audio_index = dock->display_index = SIZE_MAX;
 	dock->menu_output = dock->output;
 	for (size_t i = 0; i < count; i++)
 		if (outputs[i].id == dock->output.id) {
@@ -1057,6 +1060,34 @@ static void overflow_audio(atom_widget *button, void *data)
 	show_audio(dock);
 }
 
+static void back_from_display(atom_widget *button, void *data)
+{
+	(void)button;
+	struct dock *dock = data;
+	atom_del(dock->menu_body);
+	show_overflow(dock, dock->display_index);
+}
+
+static void show_display(struct dock *dock)
+{
+	atom_widget *col = replace_popup_body(dock);
+	if (col)
+		atom_expand(col, 1, 1);
+	if (col && dock->display_index != SIZE_MAX) {
+		atom_widget *back = atom_button_add(col, "Back to Overflow");
+		atom_on(back, ATOM_CLICKED, back_from_display, dock);
+	}
+	if (!col || !display_panel(col, close_menu))
+		close_menu();
+}
+
+static void overflow_display(atom_widget *button, void *data)
+{
+	struct dock *dock = data;
+	dock->display_index = GPOINTER_TO_UINT(atom_data_get(button));
+	show_display(dock);
+}
+
 static void launch_keyboard_explorer(atom_widget *button, void *unused)
 {
 	(void)unused;
@@ -1111,6 +1142,8 @@ static const char *overflow_glyph_for(const char *id)
 		return bluetooth_label();
 	if (!strcmp(id, AUDIO_ID))
 		return audio_label();
+	if (!strcmp(id, DISPLAY_ID))
+		return display_label();
 	if (!strcmp(id, KEYBOARD_LAYOUT_ID))
 		return "\xf3\xb0\x8c\x8c"; /* 󰌌 */
 	if (!strcmp(id, KEYBOARD_EXPLORER_ID))
@@ -1220,6 +1253,9 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 		} else if (!strcmp(id, AUDIO_ID)) {
 			button = overflow_tile_add(cell, audio_label(), "Audio",
 				overflow_audio, dock);
+		} else if (!strcmp(id, DISPLAY_ID)) {
+			button = overflow_tile_add(cell, display_label(), "Display",
+				overflow_display, dock);
 		} else if (!strcmp(id, KEYBOARD_LAYOUT_ID)) {
 			button = keyboard_layout_add(cell, true);
 		} else if (!strcmp(id, KEYBOARD_EXPLORER_ID)) {
@@ -1345,6 +1381,17 @@ static bool bar_press(atom_widget *hit, int x, int y,
 			show_audio(dock);
 		return true;
 	}
+	for (size_t i = 0; i < dock->display_count; i++) {
+		if (hit != dock->display[i])
+			continue;
+		if (button == ATOM_POINTER_RIGHT)
+			display_toggle_nightlight();
+		else if (button == ATOM_POINTER_MIDDLE)
+			display_refresh();
+		else if (open_popup(dock, dock->window, &anchor))
+			show_display(dock);
+		return true;
+	}
 	if (button == ATOM_POINTER_MIDDLE)
 		return false;
 	if (hit == dock->compact_button || hit == dock->only_button) {
@@ -1461,6 +1508,15 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 			dock->audio[dock->audio_count++] = audio;
 		}
 		return audio;
+	}
+	if (!strcmp(id, DISPLAY_ID)) {
+		atom_widget *display = atom_button_add(row, display_label());
+		if (display) {
+			atom_style(display, "flat");
+			atom_tooltip_set(display, display_tooltip());
+			dock->display[dock->display_count++] = display;
+		}
+		return display;
 	}
 	if (bar_widgets_supported(id)) {
 		atom_widget *group = bar_widgets_add(row, id, dock->output.name,
@@ -1664,6 +1720,21 @@ static void audio_changed(void)
 	}
 }
 
+static void display_changed(void)
+{
+	const char *label = display_label();
+	const char *tip = display_tooltip();
+	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+		struct dock *dock = &docks[i];
+		for (size_t j = 0; j < dock->display_count; j++) {
+			bool show = !control_is_displaced(dock, dock->display[j]);
+			atom_visible_set(dock->display[j], show);
+			atom_button_text_set(dock->display[j], label);
+			atom_tooltip_set(dock->display[j], tip);
+		}
+	}
+}
+
 static void dock_closed(atom_widget *widget, void *data)
 {
 	struct dock *dock = data;
@@ -1675,7 +1746,7 @@ static void dock_closed(atom_widget *widget, void *data)
 	dock->revealed = false;
 	dock->clock_count = dock->weather_count = dock->tides_count = dock->agents_count =
 		dock->sysinfo_count = dock->network_count = dock->bluetooth_count =
-		dock->audio_count = dock->control_count = 0;
+		dock->audio_count = dock->display_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -1721,7 +1792,7 @@ static bool has_center_anchor(void)
 			    !strcmp(id, WEATHER_ID) || !strcmp(id, TIDES_ID) ||
 			    !strcmp(id, AGENTS_ID) || !strcmp(id, SYSINFO_ID) ||
 			    !strcmp(id, NETWORK_ID) || !strcmp(id, BLUETOOTH_ID) ||
-			    !strcmp(id, AUDIO_ID) ||
+			    !strcmp(id, AUDIO_ID) || !strcmp(id, DISPLAY_ID) ||
 			    !strcmp(id, KEYBOARD_LAYOUT_ID) || !strcmp(id, KEYBOARD_EXPLORER_ID))
 				return true;
 			GDesktopAppInfo *app = pin_info(id);
@@ -2055,6 +2126,10 @@ static bool refresh_outputs(void *unused)
 	for (size_t i = 0; i < MAX_OUTPUTS; i++)
 		has_audio |= docks[i].window && docks[i].audio_count > 0;
 	audio_update(member(member(settings, "entries"), AUDIO_ID), has_audio);
+	bool has_display = false;
+	for (size_t i = 0; i < MAX_OUTPUTS; i++)
+		has_display |= docks[i].window && docks[i].display_count > 0;
+	display_update(member(member(settings, "entries"), DISPLAY_ID), has_display);
 	return true;
 }
 
@@ -2140,6 +2215,7 @@ int main(int argc, char **argv)
 			network_start(network_changed);
 			bluetooth_start(bluetooth_changed);
 			audio_start(audio_changed);
+		display_start(display_changed);
 			atom_keep_running_set(true);
 			refresh_outputs(NULL);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
@@ -2161,6 +2237,7 @@ int main(int argc, char **argv)
 		network_stop();
 		bluetooth_stop();
 		audio_stop();
+		display_stop();
 		keyboard_layout_stop();
 		atom_shutdown();
 		bar_widgets_stop();

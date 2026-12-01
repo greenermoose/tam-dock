@@ -1,18 +1,19 @@
 WHATNOW
 
-Updated: 2026-11-30, with W29
+Updated: 2026-12-01, with W30
 
 STATE
 
-  0.3.6 on dev: Overflow is a Google-style three-column icon grid with a
+  0.3.7 on dev: Display ports outputs, night light, and brightness where
+  supported. Overflow is a Google-style three-column icon grid with a
   full-width Go entry. Compact / Overflow-only bar rows stay for solid
-  Overflow targeting. 0.3.5 audio (W28) is in the same uncommitted tree.
-  Progressive "show more bar icons when there is room" did not land yet;
-  seat proofs reject the progressive paths tried so far.
+  Overflow targeting. Progressive "show more bar icons when there is
+  room" did not land yet; seat proofs reject the progressive paths
+  tried so far.
 
 NEXT
 
-  1. Port the display widget in 0.3.7. See ROADMAP.md.
+  1. Port the tray widget in 0.3.8. See ROADMAP.md.
   2. Seat-safe progressive bar icons (keep more than the center anchor
      when the bar is only somewhat narrow).
   3. Follow the native physical keyboard board in tam-keys.
@@ -22,8 +23,10 @@ WAITING FOR FRED
   Desktop trials for the weather curve and forecast, the keyboard
   controls, the agents widget and panel, the version widget, the
   system-info panel, the network panel, the Bluetooth panel, the audio
-  panel, and the new Overflow grid. playpen/widgets opens them together
-  with sample data. Shrink the playpen window to try Overflow.
+  panel, and the new Overflow grid. (Display panel trial passed
+  2026-12-01.)
+  playpen/widgets opens them together with sample data. Shrink the
+  playpen window to try Overflow.
 
 WATCH OUT
 

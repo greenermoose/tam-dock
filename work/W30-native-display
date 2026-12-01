@@ -1,0 +1,53 @@
+W30 NATIVE DISPLAY WIDGET
+
+Date: 2026-12-01
+AI harness: Muse Code
+AI model: Muse Spark
+Continues: W29
+
+GUIDANCE
+
+  Fred: "do the next work slice of tam-dock" then approved the 0.3.7
+  display plan: port the display widget, panel, and actions, including
+  brightness where supported. No stock Quickshell display widget exists
+  (default-layout.json has no tamlinux.display), so scope comes from
+  in-tree contracts only: tam-pane msg monitors/gamma, the owned
+  tam-toggle-nightlight helper, and brightnessctl where a backlight
+  device exists. No new ecosystem dependency.
+
+DONE
+
+  - Added src/display-widget.{h,c} for tamlinux.display 0.3.7:
+    - Parsers matching compositor output: monitors rows (name, geometry,
+      physical size, refresh, scale, focused, dpms, enabled, description),
+      gamma (temperature, enabled), tam-toggle-nightlight --status JSON,
+      and brightnessctl -m machine output (backlight-class support,
+      percent, device).
+    - Closed-env polls for brightnessctl and tam-toggle-nightlight
+      (bare tam-pane msg for monitors/gamma, like the keyboard widget:
+      the socket comes from the ambient session).
+    - Bar glyph and hover tooltip; scrollable panel with hero (output
+      count, color temperature), OUTPUTS rows, NIGHT LIGHT section with
+      toggle, BRIGHTNESS section with dimmer/brighter steps or an
+      unsupported note; Overflow access. Right-click toggles night
+      light, middle-click refreshes.
+    - Offline fixture mode via TAMLINUX_DISPLAY_OFFLINE and
+      TAMLINUX_DISPLAY_FIXTURE, including a no-outputs / unsupported
+      sample. Offline toggle and brightness steps mutate in memory.
+  - Wired into src/main.c (bar, Overflow grid, click actions, changed
+    handler, center-anchor list, refresh cycle, start/stop) and the
+    Makefile (build/test-display).
+  - Added tests/display-widget.c, tests/display-fixture (two samples),
+    and playpen --widgets layout entry.
+  - Bumped VERSION to 0.3.7.
+  - make test passes with zero new warnings (one pre-existing
+    tides-widget -Wswitch warning remains); unit widgets green and the
+    headless Go/Overflow seat proofs pass on both edges when run
+    outside the sandbox (the sandbox blocks Wayland sockets).
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample Display panel. Swap
+  TAMLINUX_DISPLAY_FIXTURE to display-no-brightness.json to preview the
+  unsupported-brightness state. Fred passed the desktop trial on
+  2026-12-01. Continue with 0.3.8 (tray widget).

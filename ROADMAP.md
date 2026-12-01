@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.3.6 on dev. Overflow is a three-column icon grid with a full-width Go entry; 0.3.5 audio and earlier widgets remain.
-- **Next** — Port display in 0.3.7, land seat-safe progressive bar icons when width allows, and run desktop trials for weather curve, keyboard controls, agents, system info, network, Bluetooth, audio, and Overflow. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.3.7 on dev. Display ports outputs, night light, and brightness where supported; Overflow is a three-column icon grid with a full-width Go entry.
+- **Next** — Port tray in 0.3.8, land seat-safe progressive bar icons when width allows, and run desktop trials for weather curve, keyboard controls, agents, system info, network, Bluetooth, audio, display, and Overflow. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -69,7 +69,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | **0.3.4** | Port the Bluetooth widget, panel, and actions. Verify unavailable and disconnected devices. [Work record](work/W27-native-bluetooth) | Development, desktop trial pending |
 | **0.3.5** | Port the audio widget, panel, and actions for volume, mute, and device selection. [Work record](work/W28-native-audio) | Development, desktop trial pending |
 | **0.3.6** | Overflow as a Google-style icon grid with full-width Go. Progressive bar icons deferred (seat proofs). [Work record](work/W29-overflow-grid) | Development, desktop trial pending |
-| **0.3.7** | Port the display widget, panel, and actions, including brightness where supported. | Planned |
+| **0.3.7** | Port the display widget, panel, and actions, including brightness where supported. [Work record](work/W30-native-display) | Done (2026-12-01). Fred passed the desktop trial. |
 | **0.3.8** | Port the tray, keeping stable pins and icon slots, the drawer, and context menus. | Planned |
 | **0.3.9** | Port the power widget, panel, and actions. | Planned |
 | **0.3.10** | Run the native widget and panel parity trial. Check stock and overridden layouts, workspaces across outputs, live helpers, disconnected devices, tray actions, and existing bar, menu, and panel calls. | Planned |
