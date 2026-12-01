@@ -1,29 +1,26 @@
 WHATNOW
 
-Updated: 2026-12-01, with W34
+Updated: 2026-12-01, with W35
 
 STATE
 
-  0.3.11 on dev: progressive rows keep the anchor plus the last 5
-  or 2 trailing controls with a flush-right Overflow when the full
-  bar does not fit; narrower still falls back to anchor-plus
-  -Overflow and Overflow-only. Overflow stays a Google-style
-  three-column icon grid with full-width Go and lists only
-  displaced controls. Tray ports pins, drawer and menus over a
-  native StatusNotifier host; power ports the glyph, percentage
-  toggle and profile picker. make test is green: 16 unit binaries
-  (new prog_keep unit), a headless 3000/600/200 px ladder proof,
-  both-edge seat proofs, live reload checks, preview startup.
+  0.4.0 on dev: UWSM session integration adds tamlinux-dock.service,
+  dock_start.py, and surface_owner.py in tamlinux (selecting quickshell
+  by default or tam-dock via ~/.config/tamlinux/shell/owner /
+  TAMLINUX_SURFACE_OWNER), and switches tam-keys in source-install
+  build.py to native Ta (tam-keys 0.2.8 with ATOM_PREFIX). All 0.3.x
+  widgets, Overflow icon grid, and progressive bar rows remain intact.
 
 NEXT
 
-  1. Desktop trial for the 0.3.x panels plus the new rows on
+  1. 0.4.1: route tam-menu and tam-shell calls to the selected owner and
+     suppress only Quickshell bar/menu/panels during native ownership.
+  2. Desktop trial for the 0.3.x panels plus the new rows on
      Fred's hardware (battery machine, live tray items). Shrink
      ./playpen/widgets through full, prog, compact, Overflow-only;
      anchor stays centered, Overflow at the bar end, both edges.
      TAMLINUX_DOCK_ROW_LOG=/tmp/rows.log shows each switch.
-  2. Follow the native physical keyboard board in tam-keys.
-  3. 0.4.x session integration after Fred's trial gates it.
+  3. 0.4.2/0.4.3 rehearsal and Quickshell rollback trial.
 
 WAITING FOR FRED
 

@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.11.
+**Status:** In progress on dev at 0.4.0.
 
 ## Goal
 
@@ -130,14 +130,22 @@ as the behavior baseline.
   three-width ladder proof (`tests/prog-rows.sh` over 3000/600/200
   px), and a re-run of every 0.3.10 dev gate, all green. Fred's
   desktop trial now covers 0.3.11. See [W34](../work/W34-progressive-icons).
-- **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
-  assembly. Use a user service under the current UWSM session contract.
-  Select the surface owner at startup. With native ownership, suppress
-  the Quickshell bar with `TAMLINUX_BAR=0` and disable the corresponding
-  menu and panel services. Keep the other Quickshell services active.
-  Route existing `tam-menu` and `tam-shell` bar, menu and panel calls
-  to the selected owner. Keep Quickshell selectable on tam-pane for
-  rollback, using the same layout and settings.
+- **0.4.0** pins tam-atom, tam-dock and native Ta tam-keys (0.2.8 with
+  `ATOM_PREFIX` support) in the Tamlinux source assembly. Adds
+  `surface_owner.py`, `dock_start.py`, and `tamlinux-dock.service` under
+  the existing UWSM `graphical-session.target` contract, selecting the
+  surface owner from `TAMLINUX_SURFACE_OWNER` or
+  `~/.config/tamlinux/shell/owner` (default `quickshell`). Under
+  `quickshell`, `tamlinux-dock.service` exits cleanly with status 0 and
+  `Restart=on-failure` keeps it idle; under `tam-dock`, it seeds the
+  shared `layout.json` and `settings.json` defaults and execs
+  `tam-dock --menu-control`. See [W35](../work/W35-session-integration).
+- **0.4.1** suppresses the Quickshell bar with `TAMLINUX_BAR=0` and
+  disables the corresponding menu and panel services when native
+  ownership is selected, keeping the other Quickshell services active,
+  and routes existing `tam-menu` and `tam-shell` bar, menu and panel
+  calls to the selected owner. Keeps Quickshell selectable on tam-pane
+  for rollback, using the same layout and settings.
 
 ## Acceptance
 

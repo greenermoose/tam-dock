@@ -2,8 +2,8 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.3.11 on dev. Progressive rows keep the anchor plus trailing status controls with a flush-right Overflow when width allows; narrower still falls back to anchor-plus-Overflow and Overflow-only. Tray ports pinned icons, the drawer, and context menus over a native StatusNotifier host; power ports the battery glyph, percentage toggle, and profile picker. Overflow is a three-column icon grid with a full-width Go entry.
-- **Next** — Run desktop trials for weather curve, keyboard controls, agents, system info, network, Bluetooth, audio, display, tray, power, Overflow, and the progressive rows. [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.4.0 on dev. UWSM session integration wires `tamlinux-dock.service` under `graphical-session.target` with reversible surface-owner selection (`~/.config/tamlinux/shell/owner` + `TAMLINUX_SURFACE_OWNER`, default `quickshell`), and the Tamlinux source assembly builds native Ta `tam-keys` alongside pinned `tam-atom` and `tam-dock`. Progressive rows, Overflow icon grid, and all 0.3.x widgets remain intact.
+- **Next** — Wire `0.4.1` (`tam-menu` and `tam-shell` owner routing plus Quickshell bar/menu/panel suppression under native ownership), and run Fred's desktop trial for the 0.3.x panels and progressive rows. [P02](plans/P02-desktop-parity.md)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary
@@ -79,7 +79,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **0.4.0** | Pin tam-atom, tam-dock, and native tam-keys in the Tamlinux source assembly. Start the selected surface owner through the existing UWSM user session. | Planned |
+| **0.4.0** | Pin tam-atom, tam-dock, and native tam-keys in the Tamlinux source assembly. Start the selected surface owner through the existing UWSM user session. [Work record](work/W35-session-integration) | Development, desktop trial pending |
 | **0.4.1** | Route existing tam-menu and tam-shell calls to the selected owner. Disable only the corresponding Quickshell surfaces during native ownership. | Planned |
 | **0.4.2** | Rehearse the pinned source install. Check login, logout, readiness, restart, graphical app launch scope, one owner per command, and a single reservation where requested. | Planned |
 | **0.4.3** | Rehearse rollback to Quickshell on tam-pane with the same settings and repeat the desktop checks. Record Fred's parity trial before replacement and before starting the app strip. | Planned |

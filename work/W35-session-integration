@@ -1,0 +1,40 @@
+W35 SESSION INTEGRATION (0.4.0)
+
+Date: 2026-12-01
+AI harness: Antigravity CLI (agy)
+AI model: Gemini 4 Neon (Medium)
+Continues: W34
+
+GUIDANCE
+
+  Fred approved the 0.4.0 implementation plan: UWSM session integration
+  with reversible surface-owner selection (~/.config/tamlinux/shell/owner
+  and TAMLINUX_SURFACE_OWNER env override, defaulting to quickshell),
+  and native Ta tam-keys in the Tamlinux source assembly. Leave 0.4.1
+  (tam-menu/tam-shell routing and Quickshell bar/menu/panel suppression)
+  for the next slice.
+
+DONE
+
+  - tam-keys 0.2.8: added ATOM_PREFIX support to Makefile so isolated
+    source-install builds link native Ta tam-keys against the pinned
+    tam-atom tree without needing a sibling ../tam-atom checkout.
+  - tamlinux: added src/desktop/shell/host/surface_owner.py (precedence:
+    TAMLINUX_SURFACE_OWNER -> ~/.config/tamlinux/shell/owner ->
+    quickshell), src/desktop/shell/host/dock_start.py, and
+    src/desktop/systemd/user/tamlinux-dock.service (WantedBy
+    graphical-session.target, Restart=on-failure so standby under
+    quickshell exits 0 cleanly without restart loops).
+  - tamlinux source-install: switched tam-keys in build.py from UI=efl
+    to native Ta (ATOM_PREFIX), added tam-keys to the atom_key cache
+    dependency list, added bin/tam-dock executable check in verify.py,
+    and updated components.lock for tam-keys 0.2.8 and tam-dock 0.4.0.
+  - Bumped tam-dock VERSION to 0.4.0 and updated ROADMAP.md, P02, and
+    WHATNOW.
+
+HANDOFF
+
+  Next slice is 0.4.1: suppress Quickshell bar/menu/panels when
+  surface_owner resolves to tam-dock, and route tam-menu and tam-shell
+  bar/menu/panel calls to the selected owner. Fred's desktop trial for
+  0.3.11/0.4.0 panels and progressive rows remains the replacement gate.
