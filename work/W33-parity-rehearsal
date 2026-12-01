@@ -1,0 +1,54 @@
+W33 PARITY-TRIAL REHEARSAL (0.3.10 dev half)
+
+Date: 2026-12-01
+AI harness: Muse Code
+AI model: Muse Spark
+Continues: W32
+
+ASKED
+
+  Fred: "go" on the 0.3.10 plan: rehearse the native widget and panel
+  parity trial on dev at 0.3.9 with fixtures, leaving his desktop
+  trial pending as the gate. Port nothing new.
+
+DONE
+
+  - make test passes outside the sandbox: all unit binaries green,
+    including the new build/test-power. Only warning is the known
+    pre-existing tides-widget -Wswitch (ATOM_CANVAS_SCROLL).
+  - Headless seat proofs pass on both edges: Go/Overflow input and
+    focus return, clock, weather, tides, shortcut routes, select and
+    input, workspaces and indicators, version, live reload with
+    output removal/return and reservation.
+  - playpen/widgets starts cleanly in a nested preview (tam-pane
+    0.4.10 on its own display socket) and shuts down clean on
+    signal 15. Per-panel visual walkthrough stays with Fred: the
+    agent exercised fixtures through the unit and seat gates, not
+    by eye.
+  - Fixture inventory confirmed for every offline panel: power,
+    tray, audio, network, bluetooth, display, sysinfo, agents,
+    weather, tides. Power fixture seeds 72% charging with three
+    profiles, balanced active.
+  - VERSION untouched at 0.3.9: the rehearsal found no bug, so no
+    patch bump was due.
+
+NOT PROVEN HERE
+
+  - Live battery presence, profile set, and percentage persistence:
+    needs a battery machine with powerprofilesctl.
+  - Live tray items and context-menu drill-down: needs real
+    StatusNotifier publishers.
+  - Stock 0.7.8 layout side-by-side against an override, and the
+    full per-panel visual pass: needs Fred's desktop trial with
+    the combined demo.
+  - ROADMAP.md marks 0.3.10 development-rehearsed, desktop trial
+    pending. P02 points here for the dev half.
+
+HANDOFF
+
+  Fred's desktop trial for the 0.3.x panels (weather curve,
+  keyboard, agents, version, sysinfo, network, Bluetooth, audio,
+  display, tray, power, Overflow grid) is the remaining half of
+  0.3.10. Run ./playpen/widgets, shrink the window for Overflow,
+  and swap TAMLINUX_POWER_FIXTURE to power-no-battery.json for the
+  hidden-bar state.

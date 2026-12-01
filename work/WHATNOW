@@ -1,6 +1,6 @@
 WHATNOW
 
-Updated: 2026-12-01, with W32
+Updated: 2026-12-01, with W33
 
 STATE
 
@@ -17,7 +17,8 @@ STATE
 NEXT
 
   1. Desktop trial for the power panel on a battery machine.
-  2. See ROADMAP.md for the 0.3.x parity trial.
+  2. Desktop trial for the 0.3.x panels (W33 did the dev
+     half; needs battery hardware and live tray items).
   2. Seat-safe progressive bar icons (keep more than the center anchor
      when the bar is only somewhat narrow).
   3. Follow the native physical keyboard board in tam-keys.

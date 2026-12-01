@@ -115,7 +115,9 @@ as the behavior baseline.
 - The rest of **0.3.x** covers the parity trial. Preserve widget
   IDs, settings and helper contracts. Keep per-output workspace
   state, tray pins and menus, and panels opening inward from either
-  edge.
+  edge. The dev-side rehearsal passed on 2026-12-01 (fixtures,
+  both-edge seat proofs, nested demo startup); Fred's desktop trial
+  is pending. See [W33](../work/W33-parity-rehearsal).
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress
