@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.9.
+**Status:** In progress on dev at 0.3.11.
 
 ## Goal
 
@@ -118,6 +118,18 @@ as the behavior baseline.
   edge. The dev-side rehearsal passed on 2026-12-01 (fixtures,
   both-edge seat proofs, nested demo startup); Fred's desktop trial
   is pending. See [W33](../work/W33-parity-rehearsal).
+- **0.3.11** adds seat-safe progressive bar icons without touching any
+  widget, panel, or menu contract. Two intermediate rows keep the
+  anchor plus the last five or two trailing controls in layout order
+  behind a flush-right Overflow button, chosen by measure-then-select
+  so the shown row always fits and the bar-end seat click always
+  lands; the Overflow grid lists only displaced controls. The keep
+  rule is suffix-ordered because the sibling seat proofs require a
+  leading widget (weather, tides) to stay reachable from Overflow on
+  a narrow bar. Covered by a pure `prog_keep` unit, a headless
+  three-width ladder proof (`tests/prog-rows.sh` over 3000/600/200
+  px), and a re-run of every 0.3.10 dev gate, all green. Fred's
+  desktop trial now covers 0.3.11. See [W34](../work/W34-progressive-icons).
 - **0.4.0** pins tam-atom, tam-dock and native tam-keys in the source
   assembly. Use a user service under the current UWSM session contract.
   Select the surface owner at startup. With native ownership, suppress

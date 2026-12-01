@@ -80,7 +80,11 @@ build/test-power: tests/power-widget.c src/power-widget.c src/power-widget.h src
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/power-widget.c src/dock-util.c $(LDLIBS)
 
-test: all build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-tray build/test-power
+build/test-overflow: tests/overflow-widget.c src/dock-util.c src/dock-util.h $(ATOM_LIB) $(LIBTAM_LIB)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/overflow-widget.c src/dock-util.c $(LDLIBS)
+
+test: all build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-tray build/test-power build/test-overflow
 	build/test-menu
 	build/test-version
 	build/test-clock
@@ -95,6 +99,8 @@ test: all build/test-menu build/test-version build/test-clock build/test-weather
 	build/test-display
 	build/test-tray
 	build/test-power
+	build/test-overflow
+	tests/prog-rows.sh build/tam-dock
 	tests/smoke.sh build/tam-dock
 
 install: all

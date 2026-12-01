@@ -1,0 +1,67 @@
+W34 SEAT-SAFE PROGRESSIVE BAR ICONS
+
+Date: 2026-12-01
+AI harness: Muse Code
+AI model: Muse Spark
+Continues: W33
+
+GUIDANCE
+
+  Fred: "go" on the 0.3.11 plan: seat-safe progressive bar icons.
+  Keep the anchor plus more icons when width allows, keep the
+  Overflow target stable, port nothing new, touch no widget, panel,
+  or menu contract. Desktop trials stay pending for Fred.
+
+DONE
+
+  - Two intermediate bar rows in src/main.c: prog5 keeps the anchor
+    plus the last 5 trailing controls, prog2 the anchor plus the
+    last 2, each with its own flush-right Overflow button behind
+    an expanding gap (same stable bar-end target as compact).
+  - prepare_bar picks widest-first by measure: full, prog5, prog2,
+    compact, Overflow-only. Shown rows always fit, so the Overflow
+    button is always hittable; nothing about compact/only changed.
+  - Overflow grid lists only displaced controls via control_shown
+    (anchor skip for compact, kept-set skip for prog rows); prog
+    Overflow buttons open the same grid (prog_overflow_hit).
+  - Pure keep rule prog_keep in src/dock-util.{c,h} (anchor plus
+    last keep others, SIZE_MAX/oor anchor keeps none), with
+    tests/overflow-widget.c (9 cases) wired as build/test-overflow.
+  - Env-gated row log TAMLINUX_DOCK_ROW_LOG plus committed ladder
+    proof tests/prog-rows.sh: 3000px shows full, 600px a prog row,
+    200px compact/only, with never-wrong assertions each way.
+  - Full make test green outside the sandbox: 16 unit binaries,
+    ladder proof, every headless seat proof on both edges, live
+    reload/selection/visibility/output-return/reservation, preview
+    startup. Zero new warnings (one pre-existing tides -Wswitch).
+  - 15-control widgets-layout dock starts and stays alive headless
+    (prog rows constructed over real widgets) and exits clean on
+    TERM. Per-panel visual pass stays with Fred.
+  - Bumped VERSION to 0.3.11; updated ROADMAP.md and P02 for
+    0.3.11. 0.3.10 stays the trial label (no code shipped under
+    it); the trial dev gates were re-run against 0.3.11, all
+    green, so Fred's desktop trial now covers 0.3.11.
+
+FAILED
+
+  - First cut kept the FIRST keep controls (prefix order). The
+    sibling seat proofs failed: a weather-first narrow layout must
+    keep weather reachable from Overflow via Tab+Enter, which a
+    prefix-kept weather breaks. Root cause found in the harness
+    (tam-pane test_input_headless dock_weather_trial): the grid
+    must start at the leading widget. Switched to suffix order
+    (status end outlives left pins) and the suite went green. No
+    tam-pane file was touched; the contract held.
+  - A mid-edit slip duplicated prepare_bar's opening (bad
+    find/replace); caught by reading the hunk against git HEAD
+    and repaired before building. No behavior impact.
+
+HANDOFF
+
+  Fred's desktop trial for the 0.3.x panels plus the new rows:
+  ./playpen/widgets, shrink the window through full, prog, compact
+  and Overflow-only, check the anchor stays centered and Overflow
+  stays at the bar end on both edges. Try
+  TAMLINUX_DOCK_ROW_LOG=/tmp/rows.log to see each switch as
+  "output width name". Next agent slice per WHATNOW: tam-keys
+  physical board follow-up; 0.4.x session work after the trial.

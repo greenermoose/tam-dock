@@ -12,6 +12,7 @@
 #include "bluetooth-widget.h"
 #include "audio-widget.h"
 #include "display-widget.h"
+#include "dock-util.h"
 #include "power-widget.h"
 #include "tray-widget.h"
 #include "menu-control.h"
@@ -44,6 +45,12 @@
 enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, OVERFLOW_WIDTH = 360, OVERLAY_INSET = 34,
 	MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
 enum { GROUP_LIMIT = 32, CONTROL_LIMIT = 3 * GROUP_LIMIT, OVERFLOW_COLS = 3 };
+enum { PROG_LEVELS = 2 };
+/* Progressive rows keep the anchor plus this many trailing controls in
+ * layout order, widest first: the status end outlives left pins, so a
+ * leading widget like weather still falls into Overflow on a narrow bar.
+ * The Overflow button stays flush right so the bar-end seat click lands. */
+static const size_t prog_keeps[PROG_LEVELS] = { 5, 2 };
 
 struct dock {
 	struct menu_prompt *prompt;
@@ -53,6 +60,9 @@ struct dock {
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
 	atom_widget *compact_button, *only_button;
+	atom_widget *prog[PROG_LEVELS];
+	atom_widget *prog_buttons[PROG_LEVELS];
+	bool prog_kept[PROG_LEVELS][CONTROL_LIMIT];
 	atom_widget *bar_anchor, *clock_anchor;
 	bool keyboard_anchor_visible;
 	const char *controls[CONTROL_LIMIT];
@@ -1291,11 +1301,31 @@ static void overflow_focus_tile(atom_widget *button, size_t index, size_t focus_
 		atom_focus(button);
 }
 
+/* True when control index already has a bar button in the shown row, so
+ * the Overflow grid lists only the displaced controls. */
+static bool control_shown(struct dock *dock, size_t index)
+{
+	if (dock->shown == dock->compact && index == dock->anchor_index)
+		return true;
+	for (size_t l = 0; l < PROG_LEVELS; l++)
+		if (dock->shown == dock->prog[l] && dock->prog_kept[l][index])
+			return true;
+	return false;
+}
+
+static bool prog_overflow_hit(struct dock *dock, atom_widget *hit)
+{
+	for (size_t l = 0; l < PROG_LEVELS; l++)
+		if (hit == dock->prog_buttons[l])
+			return true;
+	return false;
+}
+
 static void show_overflow(struct dock *dock, size_t focus_index)
 {
 	size_t tiles = 0;
 	for (size_t i = 0; i < dock->control_count; i++) {
-		if (dock->shown == dock->compact && i == dock->anchor_index)
+		if (control_shown(dock, i))
 			continue;
 		if (control_wanted(dock, i))
 			tiles++;
@@ -1322,7 +1352,7 @@ static void show_overflow(struct dock *dock, size_t focus_index)
 
 	size_t slot = 0;
 	for (size_t i = 0; i < dock->control_count; i++) {
-		if (dock->shown == dock->compact && i == dock->anchor_index)
+		if (control_shown(dock, i))
 			continue;
 		if (!control_wanted(dock, i))
 			continue;
@@ -1513,7 +1543,8 @@ static bool bar_press(atom_widget *hit, int x, int y,
 	}
 	if (button == ATOM_POINTER_MIDDLE)
 		return false;
-	if (hit == dock->compact_button || hit == dock->only_button) {
+	if (hit == dock->compact_button || hit == dock->only_button ||
+	    prog_overflow_hit(dock, hit)) {
 		if (open_popup_sized(dock, hit, &anchor, OVERFLOW_WIDTH))
 			show_overflow(dock, SIZE_MAX);
 		return true;
@@ -2047,6 +2078,36 @@ static bool has_center_anchor(void)
 	return false;
 }
 
+/* Test hook: with TAMLINUX_DOCK_ROW_LOG set, record each bar row switch
+ * as "output width name" for the headless progressive-rows proof. */
+static void log_bar_row(struct dock *dock, int width, atom_widget *row)
+{
+	const char *path = getenv("TAMLINUX_DOCK_ROW_LOG");
+	if (!path || !*path)
+		return;
+	const char *name = "full";
+	if (row == dock->overflow_only)
+		name = "only";
+	else if (row == dock->compact)
+		name = "compact";
+	else {
+		for (size_t l = 0; l < PROG_LEVELS; l++) {
+			if (row == dock->prog[l]) {
+				static char prog_name[32];
+				snprintf(prog_name, sizeof(prog_name), "prog%zu",
+					prog_keeps[l]);
+				name = prog_name;
+				break;
+			}
+		}
+	}
+	FILE *log = fopen(path, "a");
+	if (!log)
+		return;
+	fprintf(log, "%s %d %s\n", dock->output.name, width, name);
+	fclose(log);
+}
+
 static void prepare_bar(atom_widget *window, int width, void *data)
 {
 	(void)window;
@@ -2070,10 +2131,21 @@ static void prepare_bar(atom_widget *window, int width, void *data)
 
 	atom_widget *row = dock->row;
 	if (dock->control_count && !atom_box_fits(row, width, dock->centered)) {
-		row = dock->overflow_only;
-		if (!anchor_hidden && dock->compact && atom_box_fits(dock->compact, width, false))
-			row = dock->compact;
+		row = NULL;
+		for (size_t l = 0; l < PROG_LEVELS; l++) {
+			if (dock->prog[l] && atom_box_fits(dock->prog[l], width, false)) {
+				row = dock->prog[l];
+				break;
+			}
+		}
+		if (!row) {
+			row = dock->overflow_only;
+			if (!anchor_hidden && dock->compact &&
+			    atom_box_fits(dock->compact, width, false))
+				row = dock->compact;
+		}
 	}
+	log_bar_row(dock, width, row);
 	if (row == dock->shown)
 		return;
 	if (open_menu == dock)
@@ -2125,6 +2197,75 @@ failed:
 	return NULL;
 }
 
+/* A progressive row keeps the anchor plus keep trailing controls in layout
+ * order, with the Overflow button flush right behind an expanding gap so
+ * the bar-end seat click lands exactly like the compact row. Returns NULL
+ * when every control is kept: the full bar already covers that width. */
+static atom_widget *add_prog_row(struct dock *dock, size_t keep, bool *kept,
+	atom_widget **button)
+{
+	for (size_t l = 0; l < CONTROL_LIMIT; l++)
+		kept[l] = false;
+	if (!dock->control_count)
+		return NULL;
+	prog_keep(dock->control_count, dock->anchor_index, keep, kept);
+	size_t want = 0;
+	for (size_t i = 0; i < dock->control_count; i++)
+		want += kept[i] ? 1 : 0;
+	if (want >= dock->control_count)
+		return NULL;
+	atom_widget *row = atom_box_add(dock->window, ATOM_HORIZONTAL);
+	if (!row)
+		return NULL;
+	atom_box_spacing_set(row, 8);
+	atom_visible_set(row, false);
+	size_t clock_count = dock->clock_count, weather_count = dock->weather_count;
+	size_t tides_count = dock->tides_count, agents_count = dock->agents_count;
+	size_t sysinfo_count = dock->sysinfo_count, network_count = dock->network_count;
+	size_t bluetooth_count = dock->bluetooth_count, audio_count = dock->audio_count;
+	size_t display_count = dock->display_count, tray_count = dock->tray_count;
+	size_t power_count = dock->power_count;
+	atom_widget *left = edge_add(dock, row) ? gap_add(row) : NULL;
+	atom_data_set(left, dock);
+	if (!left)
+		goto failed;
+	atom_widget *anchor = NULL;
+	for (size_t i = 0; i < dock->control_count; i++) {
+		if (!kept[i])
+			continue;
+		atom_widget *control = add_control(dock, row, dock->controls[i]);
+		if (!control) {
+			kept[i] = false;
+			continue;
+		}
+		if (i == dock->anchor_index)
+			anchor = control;
+	}
+	atom_widget *right = gap_add(row);
+	if (!right)
+		goto failed;
+	atom_data_set(right, dock);
+	if (anchor)
+		atom_box_center_on(row, anchor, left, right);
+	*button = atom_button_add(row, "Overflow");
+	if (*button && edge_add(dock, row))
+		return row;
+failed:
+	dock->clock_count = clock_count;
+	dock->weather_count = weather_count;
+	dock->tides_count = tides_count;
+	dock->agents_count = agents_count;
+	dock->sysinfo_count = sysinfo_count;
+	dock->network_count = network_count;
+	dock->bluetooth_count = bluetooth_count;
+	dock->audio_count = audio_count;
+	dock->display_count = display_count;
+	dock->tray_count = tray_count;
+	dock->power_count = power_count;
+	atom_del(row);
+	return NULL;
+}
+
 static bool hide_indicators(void *data)
 {
 	struct dock *dock = data;
@@ -2166,6 +2307,8 @@ static bool add_dock(struct dock *dock)
 	atom_win_hover_set(dock->window, bar_hover, dock);
 	dock->anchor_index = SIZE_MAX;
 	dock->compact = dock->compact_button = dock->only_button = NULL;
+	for (size_t l = 0; l < PROG_LEVELS; l++)
+		dock->prog[l] = dock->prog_buttons[l] = NULL;
 	dock->overflow_count = 0;
 	dock->row = atom_box_add(dock->window, ATOM_HORIZONTAL);
 	if (!dock->row) {
@@ -2203,6 +2346,9 @@ static bool add_dock(struct dock *dock)
 	if (dock->anchor_index != SIZE_MAX)
 		dock->compact = add_overflow_row(dock, dock->controls[dock->anchor_index],
 			&dock->compact_button);
+	for (size_t l = 0; l < PROG_LEVELS; l++)
+		dock->prog[l] = add_prog_row(dock, prog_keeps[l], dock->prog_kept[l],
+			&dock->prog_buttons[l]);
 	if (dock->overflow_only)
 		atom_win_prepare_layout_set(dock->window, prepare_bar, dock);
 	return true;

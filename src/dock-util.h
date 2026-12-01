@@ -7,6 +7,7 @@
 #include <json-c/json.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -53,6 +54,11 @@ double dock_json_num(json_object *obj, const char *key, double fallback);
 json_object *dock_json_parse_strict(const char *bytes, size_t len, enum json_type expected);
 json_object *dock_json_read_file(const char *path, size_t limit,
 	enum json_type expected, struct stat *stamp);
+
+/* Progressive bar rows keep the center anchor plus the last keep other
+ * controls in layout order. Fills kept[] for count controls; anchor ==
+ * SIZE_MAX (or out of range) keeps no anchor. Pure: unit-tested. */
+void prog_keep(size_t count, size_t anchor, size_t keep, bool *kept);
 
 char **dock_closed_env(const char *const keys[]);
 char *dock_plugin_helper(const char *plugin_id, const char *rel_path);

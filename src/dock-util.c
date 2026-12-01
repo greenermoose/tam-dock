@@ -111,6 +111,21 @@ char *dock_plugin_helper(const char *plugin_id, const char *rel_path)
 	return path;
 }
 
+void prog_keep(size_t count, size_t anchor, size_t keep, bool *kept)
+{
+	/* From the right: the status end outlives left pins, so a narrow
+	 * bar keeps the anchor plus the last keep other controls. */
+	size_t kept_others = 0;
+	for (size_t i = count; i-- > 0;) {
+		if (i == anchor) {
+			kept[i] = true;
+			continue;
+		}
+		kept[i] = kept_others < keep;
+		kept_others += kept[i] ? 1 : 0;
+	}
+}
+
 char *dock_tam_helper(const char *command)
 {
 	const char *bin = g_getenv("TAMLINUX_BIN");
