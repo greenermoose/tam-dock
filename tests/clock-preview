@@ -57,12 +57,13 @@ if [ "${2:-}" = --widgets ]; then
 	tests/audio-fixture "$root"
 	tests/display-fixture "$root"
 	tests/tray-fixture "$root"
+	tests/power-fixture "$root"
 	ln -s "$PWD/tests/weather-location" "$root/bin/tam-weather-location"
 	ln -s "$PWD/tests/clock-recorder" "$root/bin/tam-agent"
 	printf '%s\n' 'tp.config{ kb_layout = "us,de" }' > "$root/init.lua"
 	cat "$config" >> "$root/init.lua"
 	config="$root/init.lua"
-	printf '{"position":"%s","centerAnchor":"fred.clock","layout":{"left":["fred.workspaces"],"center":["fred.tamversion","fred.clock","tamlinux.keyboard-layout","fred.weather","fred.tides"],"right":["fred.sysinfo","tamlinux.network","tamlinux.bluetooth","tamlinux.audio","tamlinux.display","tamlinux.tray","fred.agents","fred.keyboard"]}}\n' \
+	printf '{"position":"%s","centerAnchor":"fred.clock","layout":{"left":["fred.workspaces"],"center":["fred.tamversion","fred.clock","tamlinux.keyboard-layout","fred.weather","fred.tides"],"right":["fred.sysinfo","tamlinux.network","tamlinux.bluetooth","tamlinux.audio","tamlinux.display","tamlinux.power","tamlinux.tray","fred.agents","fred.keyboard"]}}\n' \
 		"$position" > "$root/layout.json"
 	printf '%s\n' 'Tamlinux Playpen' 'Sample version notes for the nested session.' > "$root/version-notes"
 	export TAMLINUX_VERSION=0.7.8 TAMLINUX_VERSION_NOTES="$root/version-notes"
@@ -74,6 +75,7 @@ if [ "${2:-}" = --widgets ]; then
 	export TAMLINUX_AUDIO_OFFLINE=1 TAMLINUX_AUDIO_FIXTURE="$root/audio-fixture.json"
 	export TAMLINUX_DISPLAY_OFFLINE=1 TAMLINUX_DISPLAY_FIXTURE="$root/display-fixture.json"
 	export TAMLINUX_TRAY_OFFLINE=1 TAMLINUX_TRAY_FIXTURE="$root/tray-fixture.json"
+	export TAMLINUX_POWER_OFFLINE=1 TAMLINUX_POWER_FIXTURE="$root/power-fixture.json"
 	export PATH="$PWD/../tam-keys/build/atom:$PATH"
 fi
 # Use the same fixture for the standalone and combined calendar previews.

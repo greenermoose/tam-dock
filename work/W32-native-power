@@ -1,0 +1,80 @@
+W32 NATIVE POWER WIDGET
+
+Date: 2026-12-01
+AI harness: Muse Code
+AI model: Muse Spark
+Continues: W31
+
+GUIDANCE
+
+  Fred: "go" on the 0.3.9 plan: port the power widget, panel, and
+  actions. Stock contracts only: power Panel.qml plus power Model.js
+  (pure helpers ported to C), the tam-battery-status --shell fields,
+  tam-powerprofiles-list --active-state rows, and tam-powerprofiles-set
+  for actions. No new ecosystem dependency: upower and
+  powerprofilesctl already exist on the host.
+
+DONE
+
+  - Added src/power-widget.{h,c} for tamlinux.power 0.3.9:
+    - Closed-env polls (HOME LC_ALL LANG XDG_RUNTIME_DIR
+      WAYLAND_DISPLAY TAM_PANE_SOCKET DBUS_*; dock_tam_helper
+      resolution like the display widget) for tam-battery-status
+      --shell and tam-powerprofiles-list --active-state; 5 s status
+      timer, 2 s panel timer, 5 s timeouts, 1 MB output cap.
+    - Parsers matching the stock contracts: --shell key/value rows
+      (percentage, state, rate, size, time, cycles, threshold),
+      profile rows (name, active flag), transient-empty polls keep
+      the previous list. Rows without a tab are skipped as corrupt
+      (stock would name a profile from them; noted below).
+    - Presence from helper output: empty output means no battery,
+      and the bar button hides (no UPower device on this host, so
+      live presence runs only on battery hardware).
+    - Bar glyph from the stock charging/resting tables (index from
+      percentage; threshold state shows the resting icon), "NN% glyph"
+      when showPercentage is set, tooltip with mode and detail line.
+    - Scrollable panel with hero (icon, Battery title, uppercase
+      status, large percent), two-column stats (size, cycles, time
+      limit or time full/left, holding/charging state), power-profile
+      picker (glyph buttons, active highlight, snap cursor to active
+      on open like the stock onOpened), percentage toggle button,
+      and version footer. Overflow access.
+    - showPercentage persisted through the settings.entries
+      tamlinux.power entry with power_request_save in main.c,
+      mirroring tray_request_save (read-modify-write so another
+      widget's edit is retained).
+    - Offline fixture mode via TAMLINUX_POWER_OFFLINE and
+      TAMLINUX_POWER_FIXTURE, including a no-battery sample.
+      Offline profile set and percentage toggle mutate in memory.
+  - Wired into src/main.c (bar button, hit handling, Overflow tile,
+    changed handler, center-anchor list, refresh cycle, start/stop,
+    settings save) and the Makefile (build/test-power).
+  - Added tests/power-widget.c, tests/power-fixture (two samples),
+    and playpen --widgets layout entry with offline env.
+  - Bumped VERSION to 0.3.9.
+  - make test passes with zero new warnings (one pre-existing
+    tides-widget -Wswitch warning remains); unit widgets green and
+    the headless Go/Overflow seat proofs pass on both edges when run
+    outside the sandbox (the sandbox blocks Wayland sockets).
+
+DELIBERATE OMISSIONS (stock behavior not ported)
+
+  - Rotating agent-flavored hero phrases ("Pumping power", ...): the
+    native panels show a static status line; the mode label carries
+    the same state.
+  - Battery progress bar: the hero percent plus stats carry the same
+    data; no native progress widget was added for one row.
+  - tam-system-stats polling: the stock panel collects it into
+    systemInfo but never displays it.
+  - Profile keyboard cursor: profile buttons take keyboard focus
+    natively, so no separate cursor state was added.
+
+HANDOFF
+
+  Try ./playpen/widgets for the sample Power panel (battery present,
+  balanced active). Swap TAMLINUX_POWER_FIXTURE to
+  power-no-battery.json to preview the hidden-bar state. Fred's
+  desktop trial for power stays pending; needs a battery machine
+  with powerprofilesctl to exercise live presence, profile set, and
+  percentage persistence. Continue with the 0.3.x desktop trials or
+  the next widget per WHATNOW.

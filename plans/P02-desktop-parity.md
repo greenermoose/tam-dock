@@ -1,6 +1,6 @@
 # P02 Desktop parity
 
-**Status:** In progress on dev at 0.3.8.
+**Status:** In progress on dev at 0.3.9.
 
 ## Goal
 
@@ -107,7 +107,12 @@ as the behavior baseline.
   skipped, shell-owned items stay hidden, and offline fixtures cover
   connected and no-items states. Desktop trial pending. See
   [W31](../work/W31-native-tray).
-- The rest of **0.3.x** covers power and its panel. Preserve widget
+- - **0.3.9** ports `tamlinux.power` with closed-env `tam-battery-status`
+  and `tam-powerprofiles-list` polls, bar glyph and percentage toggle,
+  scrollable panel (hero, stats, power-profile picker), Overflow access,
+  and offline fixtures for battery-present and no-battery. Desktop trial
+  pending. See [W32](../work/W32-native-power).
+- The rest of **0.3.x** covers the parity trial. Preserve widget
   IDs, settings and helper contracts. Keep per-output workspace
   state, tray pins and menus, and panels opening inward from either
   edge.

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Seed offline Power sample data for the nested widget preview.
+set -eu
+root=${1:?usage: power-fixture ROOT}
+mkdir -p "$root"
+cat > "$root/power-fixture.json" <<'JSON'
+{
+  "battery": {
+    "percentage": "72%",
+    "state": "charging",
+    "rate": "12.3W",
+    "size": "56Wh",
+    "time": "1h 20m",
+    "cycles": "214",
+    "threshold": "80%"
+  },
+  "profiles": ["power-saver", "balanced", "performance"],
+  "active_profile": "balanced"
+}
+JSON
+cat > "$root/power-no-battery.json" <<'JSON'
+{
+  "profiles": []
+}
+JSON

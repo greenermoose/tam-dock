@@ -71,7 +71,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | **0.3.6** | Overflow as a Google-style icon grid with full-width Go. Progressive bar icons deferred (seat proofs). [Work record](work/W29-overflow-grid) | Development, desktop trial pending |
 | **0.3.7** | Port the display widget, panel, and actions, including brightness where supported. [Work record](work/W30-native-display) | Done (2026-12-01). Fred passed the desktop trial. |
 | **0.3.8** | Port the tray, keeping stable pins and icon slots, the drawer, and context menus. [Work record](work/W31-native-tray) | Development, desktop trial pending |
-| **0.3.9** | Port the power widget, panel, and actions. | Planned |
+| **0.3.9** | Port the power widget, panel, and actions. [Work record](work/W32-native-power) | Development, desktop trial pending |
 | **0.3.10** | Run the native widget and panel parity trial. Check stock and overridden layouts, workspaces across outputs, live helpers, disconnected devices, tray actions, and existing bar, menu, and panel calls. | Planned |
 
 #### 0.4.x — Session integration and cutover
