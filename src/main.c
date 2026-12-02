@@ -2296,6 +2296,14 @@ static void prepare_bar(atom_widget *window, int width, void *data)
 		atom_box_center_on(dock->row, anchor, dock->gap_left, dock->gap_right);
 	}
 
+	/* Hover can reveal indicators in spare space, but it must not replace
+	 * the row under the pointer with a narrower Overflow row. */
+	if (dock->revealed && !dock->frozen &&
+	    !atom_box_fits(dock->shown, width, dock->shown == dock->row && dock->centered)) {
+		dock->revealed = false;
+		bar_widgets_update();
+	}
+
 	atom_widget *row = dock->row;
 	if (dock->control_count && !atom_box_fits(row, width, dock->centered)) {
 		row = NULL;

@@ -1,0 +1,31 @@
+W41 KEEP BAR ROW STABLE ON HOVER
+
+Date: 2026-12-02
+AI harness: agy 1.5.22
+AI model: gemini-4-neon-medium
+Transcript: Retained privately by the author.
+Commits: This record's commit.
+
+GUIDANCE
+
+  Fred: "yes to 1, 2, and 3. Package up Tamlinux 0.7.13 and on slowhp
+    test Tamlinux 0.7.13." (integrating the hover fix proven on slowhp)
+
+DONE
+
+  - In prepare_bar() (src/main.c), check whether dock->shown still fits
+    when dock->revealed && !dock->frozen; if revealing inactive indicators
+    would exceed the bar width and force Overflow under the pointer, reset
+    dock->revealed = false and call bar_widgets_update() before row
+    selection.
+  - Bumped VERSION to 0.4.5.
+  - Verified full tam-dock make test suite passes (all 17 C unit tests,
+    native-device-bus, prog-rows.sh, headless smoke.sh, control-routing.sh).
+
+FAILED
+
+  Nothing.
+
+HANDOFF
+
+  Pin tam-dock 0.4.5 in Tamlinux 0.7.13 and test on slowhp.

@@ -53,3 +53,4 @@ describes:
 | 0.4.3 Quickshell rollback rehearsal on tam-pane | Antigravity CLI (agy) | Gemini 4 Neon (Medium) | [W38](work/W38-rollback-rehearsal) |
 | Dock switches to libtam JSON | Codex 0.172.0 | gpt-6.2-sol | [W39](work/W39-libtam-json) |
 | 0.4.4 Native tray and device D-Bus | Codex 0.172.0 | gpt-6.2-sol | [W40](work/W40-native-dbus) |
+| 0.4.5 hover stability (avoid forcing Overflow on mouseover) | Antigravity 1.5.22 | gemini-4-neon-medium | [W41](work/W41-hover-no-overflow) |
