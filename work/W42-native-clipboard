@@ -1,0 +1,29 @@
+W42 NATIVE CLIPBOARD COMMANDS
+
+Date: 2026-12-02
+AI harness: Codex 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Implement the plan."
+
+DONE
+
+  - Renamed the GitHub repository in place to tam-twig.
+  - Added tam-copy and tam-paste over ext-data-control-v1. Preserve
+    the dock executable and provide wl-copy and wl-paste aliases
+    inside the installed runtime for existing callers.
+  - Headless tam-pane passed text, primary selection, binary, sensitive
+    watcher, compatibility entry point and clear checks.
+
+FAILED
+
+  - The restricted sandbox could not open the headless Wayland socket.
+    The isolated headless run outside the sandbox passed.
+
+HANDOFF
+
+  Integrate the renamed source and clipboard commands into the source
+  installer. Twig session services and the wlroots replacement are
+  still required for 0.7.14.

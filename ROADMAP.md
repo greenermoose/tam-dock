@@ -1,9 +1,9 @@
-# tam-dock roadmap
+# tam-twig roadmap
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.4.3 on dev. Adds `tests/rollback-rehearsal.sh` proving a full `tam-dock` → `quickshell` → `tam-dock` round-trip on headless `tam-pane` with the same `layout.json`, `settings.json`, and `bar-off` state, repeating bar, menu, and panel IPC checks under both owners; pins `tam-dock 0.4.3` in `tamlinux/components.lock`.
-- **Next** — Fred's desktop parity trial (gates native replacement and starting PH03 `0.5.0` grouped app switching). [P02](plans/P02-desktop-parity.md)
+- **Current version:** 0.4.6 on dev. Provides the native clipboard commands alongside the dock.
+- **Next** — Move the graphical session and capture portals into tam-twig. Integrate the native clipboard and session into the 0.7.14 source installer alongside wlroots-free tam-pane.
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
 ## Phase summary

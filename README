@@ -1,4 +1,4 @@
-TAM-DOCK - THE TAMLINUX DESKTOP DOCK
+TAM-TWIG - THE TAMLINUX GRAPHICAL SESSION
 
 Follows the tam-idol 1.5.1 standard.
 
@@ -173,3 +173,22 @@ WHERE THINGS ARE
 LICENSE
 
   GNU General Public License, version 3 or later. See COPYRIGHT.
+
+CLIPBOARD
+
+  tam-copy accepts text arguments or reads bytes from stdin. Specify
+  --type image/png (or another MIME type) for binary data. tam-paste
+  writes the selection to stdout. Both accept --primary. tam-paste -n
+  suppresses the extra text newline.
+
+  Use tam-copy --sensitive to mark a selection as sensitive. A
+  tam-paste --watch command receives CLIPBOARD_STATE=sensitive and
+  empty stdin for that selection. Normal paste can still read the data.
+  By default tam-copy keeps ownership in the background. Use
+  --foreground for a process supervised by a caller.
+
+  The commands require ext-data-control-v1 on the current Wayland
+  display. Build with wayland-client, wayland-scanner, and
+  wayland-protocols. make test-clipboard uses an isolated tam-pane.
+  The installed runtime also contains wl-copy and wl-paste aliases for
+  existing scripts.

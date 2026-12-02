@@ -25,7 +25,37 @@ $(LIBTAM_DBUS_LIB): $(LIBTAM_DIR)/src/tam_dbus.c $(LIBTAM_DIR)/include/tam_dbus.
 	$(MAKE) -C $(LIBTAM_DIR) dbus
 endif
 .DEFAULT_GOAL := all
-all: build/tam-dock
+all: build/tam-dock clipboard
+
+WAYLAND_SCANNER ?= wayland-scanner
+WAYLAND_PROTOCOLS = $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols)
+CLIP_XML = $(WAYLAND_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml
+CLIP_HEADER = build/clipboard/ext-data-control-v1-client.h
+CLIP_PROTOCOL = build/clipboard/ext-data-control-v1.c
+CLIP_PROGRAMS = tam-copy tam-paste wl-copy wl-paste
+
+.PHONY: clipboard test-clipboard
+clipboard: $(addprefix build/,$(CLIP_PROGRAMS))
+
+$(CLIP_HEADER): $(CLIP_XML)
+	mkdir -p $(@D)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(CLIP_PROTOCOL): $(CLIP_XML)
+	mkdir -p $(@D)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+build/tam-copy: src/clipboard.c $(CLIP_HEADER) $(CLIP_PROTOCOL) VERSION
+	$(CC) $(CFLAGS) $(LDFLAGS) -Ibuild/clipboard \
+	  -DDOCK_VERSION='"$(shell cat VERSION)"' \
+	  $(shell $(PKG_CONFIG) --cflags wayland-client) \
+	  -o $@ $(filter %.c,$^) $(shell $(PKG_CONFIG) --libs wayland-client)
+
+build/tam-paste build/wl-copy build/wl-paste: build/tam-copy
+	ln -sf tam-copy $@
+
+test-clipboard: clipboard
+	sh tests/clipboard.sh
 
 JSON_OBJECT = build/dock-json.o
 
@@ -130,7 +160,7 @@ build/test-native-device-bus: tests/native-device-bus.c $(NATIVE_OBJECTS) $(JSON
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(NATIVE_OBJECTS) $(JSON_OBJECT) \
 		$(ATOM_LIB) $(LIBTAM_DBUS_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs dbus-1) -lm
 
-test: all check-native build/test-native-device-bus build/test-json build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-keyboard-board build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-monitor build/test-tray build/test-power build/test-overflow build/test-disk-speedtest
+test: all test-clipboard check-native build/test-native-device-bus build/test-json build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-keyboard-board build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-monitor build/test-tray build/test-power build/test-overflow build/test-disk-speedtest
 	dbus-run-session -- env TAM_NATIVE_TEST_SYSINFO=$(abspath tests/sysinfo-fixture) build/test-native-device-bus
 	build/test-json
 	build/test-menu
@@ -159,9 +189,12 @@ test: all check-native build/test-native-device-bus build/test-json build/test-m
 
 install: all
 	install -Dm755 build/tam-dock "$(DESTDIR)$(PREFIX)/bin/tam-dock"
+	for name in $(CLIP_PROGRAMS); do \
+	  install -Dm755 build/tam-copy "$(DESTDIR)$(PREFIX)/bin/$$name" || exit; \
+	done
 
 uninstall:
-	rm -f "$(DESTDIR)$(PREFIX)/bin/tam-dock"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/tam-dock" $(addprefix "$(DESTDIR)$(PREFIX)/bin/",$(CLIP_PROGRAMS))
 
 clean:
 	rm -rf build

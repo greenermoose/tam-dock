@@ -1,38 +1,22 @@
 WHATNOW
 
-Updated: 2026-12-02, with W40
+Updated: 2026-12-02, with W42
 
 STATE
 
-  0.4.4 in dev uses libtam-dbus for the tray, BlueZ, NetworkManager
-  Wi-Fi, and Power and Sysinfo profile reads. The migrated modules
-  compile and link without GIO or GLib. Settings, offline fixtures,
-  and Tamlinux device policy helpers remain compatible. The dock
-  build still links GIO for the desktop-app catalog and GLib for
-  unrelated modules. The installed shell still uses Quickshell for
-  background services.
+  tam-twig 0.4.6 on dev provides tam-dock, tam-copy and tam-paste.
+  The clipboard commands passed an isolated headless tam-pane trial.
+  Tamlinux 0.7.13 pins the earlier 0.4.5 dock from the same history.
 
 NEXT
 
-  1. Verify tray and device behavior on real hardware in the next
-     authorized desktop trial.
-  2. Port notifications and history, OSD, the graphical polkit prompt,
-     clipboard and pickers, reminders, wallpaper and theme, idle and
-     pre-suspend lock, media, battery, night light, and keybinding
-     routes. Keep notification ownership and authorization alive across
-     bar restart through supervised modes of the same binary. Preserve
-     shipped and selected widgets, user settings, and command behavior.
-  3. Switch the installed session only after native desktop tests pass
-     with Quickshell absent and present. Both runs must show zero
-     Quickshell launches. Keep 0.7.11 unfrozen until then. Its first
-     live Test is on slowhp, with 0.7.10 as the rollback target.
-
-DEPENDENCIES
-
-  Work in tam-dock, libtam, tam-atom, tam-pane, and tamlinux. The dock
-  links only libc, libm, libtam, and tam-atom. Speak to tam-pane and
-  existing OS services through native interfaces. Add no provider
-  programs or repository. Defer a general third-party plugin API.
+  1. Teach the source installer to use tam-twig with new pins and old
+     tam-dock pins for historical versions. Wire native clipboard into
+     first-party consumers and verify screenshot paste.
+  2. Move graphical session ownership and capture portals into Twig.
+     Bring up the systemd user target and verify login and shutdown.
+  3. Integrate the independently built, wlroots-free tam-pane and
+     prove installation and rollback on Arch before promoting 0.7.14.
 
 WAITING FOR FRED
 

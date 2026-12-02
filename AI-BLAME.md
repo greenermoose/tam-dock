@@ -1,6 +1,6 @@
 # AI blame
 
-This file says how tam-dock records which AI did what: which harness and
+This file says how tam-twig records which AI did what: which harness and
 model did each piece of work, what it was asked, and which commits came
 of it. The repository follows the
 [Tamlinux AI blame standard](https://github.com/greenermoose/tamlinux/blob/main/work/ai-blame-standard.md).
@@ -54,3 +54,4 @@ describes:
 | Dock switches to libtam JSON | Codex 0.172.0 | gpt-6.2-sol | [W39](work/W39-libtam-json) |
 | 0.4.4 Native tray and device D-Bus | Codex 0.172.0 | gpt-6.2-sol | [W40](work/W40-native-dbus) |
 | 0.4.5 hover stability (avoid forcing Overflow on mouseover) | Antigravity 1.5.22 | gemini-4-neon-medium | [W41](work/W41-hover-no-overflow) |
+| Native clipboard commands | Codex 0.173.0 | gpt-6.2-sol | [W42](work/W42-native-clipboard) |
