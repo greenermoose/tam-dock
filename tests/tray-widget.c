@@ -56,73 +56,84 @@ static void test_layout_has_widget(void)
 	dock_json_put(doc);
 }
 
-static GVariant *pixmap_variant(void)
-{
-	/* 2x1 big-endian ARGB: opaque red, half green. */
-	guint8 raw[8] = {0xff, 0xff, 0x00, 0x00, 0x80, 0x00, 0xff, 0x00};
-	GVariantBuilder array;
-	g_variant_builder_init(&array, G_VARIANT_TYPE("a(iiay)"));
-	GVariantBuilder bytes;
-	g_variant_builder_init(&bytes, G_VARIANT_TYPE("ay"));
-	for (size_t i = 0; i < sizeof(raw); i++)
-		g_variant_builder_add(&bytes, "y", raw[i]);
-	g_variant_builder_add(&array, "(ii@ay)", 2, 1,
-		g_variant_builder_end(&bytes));
-	return g_variant_builder_end(&array);
-}
-
 static void test_decode_pixmap(void)
 {
+	const uint8_t raw[] = {0xff, 0xff, 0, 0, 0x80, 0, 0xff, 0};
+	const uint8_t *data = raw;
+	int32_t width = 2, height = 1;
+	DBusMessage *message = dbus_message_new(DBUS_MESSAGE_TYPE_METHOD_RETURN);
+	assert(message);
+	DBusMessageIter args, array, entry, bytes;
+	dbus_message_iter_init_append(message, &args);
+	assert(dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "(iiay)", &array));
+	assert(dbus_message_iter_open_container(&array, DBUS_TYPE_STRUCT, NULL, &entry));
+	assert(dbus_message_iter_append_basic(&entry, DBUS_TYPE_INT32, &width));
+	assert(dbus_message_iter_append_basic(&entry, DBUS_TYPE_INT32, &height));
+	assert(dbus_message_iter_open_container(&entry, DBUS_TYPE_ARRAY, "y", &bytes));
+	assert(dbus_message_iter_append_fixed_array(&bytes, DBUS_TYPE_BYTE, &data, sizeof raw));
+	assert(dbus_message_iter_close_container(&entry, &bytes));
+	assert(dbus_message_iter_close_container(&array, &entry));
+	assert(dbus_message_iter_close_container(&args, &array));
+	assert(dbus_message_iter_init(message, &args));
 	struct tray_icon out = {0};
-	g_autoptr(GVariant) list = pixmap_variant();
-	assert(decode_pixmap(list, &out));
-	assert(out.px);
-	/* 2x1 red/green averaged across the 22px rows. */
-	uint32_t first = out.px[0];
+	assert(decode_pixmap(&args, &out));
+	uint32_t first = out.px[0], last = out.px[ICON_PX - 1];
 	assert(((first >> 24) & 0xff) > 0xbf);
 	assert(((first >> 16) & 0xff) > 0x7f);
-	uint32_t last = out.px[ICON_PX - 1];
 	assert(((last >> 8) & 0xff) > 0x3f);
 	free_icon(&out);
 	assert(!out.px);
-	GVariant *bad = g_variant_new_string("nope");
-	assert(!decode_pixmap(bad, &out));
+	dbus_message_iter_next(&args);
+	assert(!decode_pixmap(&args, &out));
+	dbus_message_unref(message);
+}
+
+static void append_menu(DBusMessageIter *args, int32_t id, const char *key, const char *text)
+{
+	DBusMessageIter node, props, entry, value, children, variant;
+	assert(dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &node));
+	assert(dbus_message_iter_append_basic(&node, DBUS_TYPE_INT32, &id));
+	assert(dbus_message_iter_open_container(&node, DBUS_TYPE_ARRAY, "{sv}", &props));
+	if (key) {
+		assert(dbus_message_iter_open_container(&props, DBUS_TYPE_DICT_ENTRY, NULL, &entry));
+		assert(dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key));
+		assert(dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "s", &value));
+		assert(dbus_message_iter_append_basic(&value, DBUS_TYPE_STRING, &text));
+		assert(dbus_message_iter_close_container(&entry, &value));
+		assert(dbus_message_iter_close_container(&props, &entry));
+	}
+	assert(dbus_message_iter_close_container(&node, &props));
+	assert(dbus_message_iter_open_container(&node, DBUS_TYPE_ARRAY, "v", &children));
+	if (id == 0) {
+		assert(dbus_message_iter_open_container(&children, DBUS_TYPE_VARIANT, "(ia{sv}av)", &variant));
+		append_menu(&variant, 1, "label", "Open");
+		assert(dbus_message_iter_close_container(&children, &variant));
+		assert(dbus_message_iter_open_container(&children, DBUS_TYPE_VARIANT, "(ia{sv}av)", &variant));
+		append_menu(&variant, 2, "type", "separator");
+		assert(dbus_message_iter_close_container(&children, &variant));
+	}
+	assert(dbus_message_iter_close_container(&node, &children));
+	assert(dbus_message_iter_close_container(args, &node));
 }
 
 static void test_parse_menu(void)
 {
-	GVariantBuilder kids;
-	g_variant_builder_init(&kids, G_VARIANT_TYPE("av"));
-	GVariantBuilder props;
-	g_variant_builder_init(&props, G_VARIANT_TYPE("a{sv}"));
-	g_variant_builder_add(&props, "{sv}", "label",
-		g_variant_new_string("Open"));
-	g_variant_builder_add(&props, "{sv}", "enabled",
-		g_variant_new_boolean(true));
-	g_variant_builder_add(&props, "{sv}", "visible",
-		g_variant_new_boolean(true));
-	g_variant_builder_add(&kids, "v",
-		g_variant_new("(i@a{sv}@av)", 1,
-			g_variant_builder_end(&props),
-			g_variant_new("av", NULL)));
-	g_variant_builder_init(&props, G_VARIANT_TYPE("a{sv}"));
-	g_variant_builder_add(&props, "{sv}", "type",
-		g_variant_new_string("separator"));
-	g_variant_builder_add(&kids, "v",
-		g_variant_new("(i@a{sv}@av)", 2,
-			g_variant_builder_end(&props),
-			g_variant_new("av", NULL)));
-	g_autoptr(GVariant) node = g_variant_new("(i@a{sv}@av)", 0,
-		g_variant_new("a{sv}", NULL),
-		g_variant_builder_end(&kids));
-	struct tray_menu *root = parse_layout(node);
-	assert(root && root->children->len == 2);
-	struct tray_menu *leaf = g_ptr_array_index(root->children, 0);
+	DBusMessage *message = dbus_message_new(DBUS_MESSAGE_TYPE_METHOD_RETURN);
+	assert(message);
+	DBusMessageIter args;
+	dbus_message_iter_init_append(message, &args);
+	append_menu(&args, 0, NULL, NULL);
+	assert(dbus_message_iter_init(message, &args));
+	unsigned budget = 3;
+	struct tray_menu *root = parse_layout(&args, 0, &budget);
+	assert(root && root->children->len == 2 && budget == 0);
+	struct tray_menu *leaf = (root->children)->data[0];
 	assert(!strcmp(leaf->label, "Open") && leaf->enabled && leaf->visible);
 	assert(!leaf->separator && leaf->children->len == 0);
-	struct tray_menu *sep = g_ptr_array_index(root->children, 1);
+	struct tray_menu *sep = (root->children)->data[1];
 	assert(sep->separator);
 	free_menu(root);
+	dbus_message_unref(message);
 }
 
 static void test_settings_buckets(void)
@@ -132,8 +143,8 @@ static void test_settings_buckets(void)
 	dock_json *settings = dock_json_parse(
 		"{\"pinned\":[\"net\"],\"hidden\":[\"quiet\"]}");
 	tray_update(settings, NULL, true);
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	g_autoptr(GArray) drawer = bucket(false, false);
+	DOCK_OWNED(tam_vec_t) * want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) * drawer = bucket(false, false);
 	/* Fixture comes from TAMLINUX_TRAY_FIXTURE; without it, empty. */
 	assert(want_pinned->len == 0 && drawer->len == 0);
 	assert(!tray_visible());
@@ -172,21 +183,21 @@ static void test_offline_lifecycle(void)
 	assert(strstr(tray_tooltip(), "Network"));
 	assert(strstr(tray_tooltip(), "Chat !"));
 	assert(!strstr(tray_tooltip(), "Quiet"));
-	g_autoptr(GArray) want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) * want_pinned = bucket(true, false);
 	assert(want_pinned->len == 1);
 	assert(!tray_toggle_pin("nope"));
 	assert(!tray_toggle_hide("nope"));
 	/* Pin the drawer item, hide the pinned one. */
 	assert(tray_toggle_pin("chat"));
-	g_autoptr(GArray) repin = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) * repin = bucket(true, false);
 	assert(repin->len == 2);
 	assert(tray_toggle_hide("net"));
-	g_autoptr(GArray) unpin = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) * unpin = bucket(true, false);
 	assert(unpin->len == 1);
 	/* The drawer hides hidden items; the all bucket keeps them. */
-	g_autoptr(GArray) nodrawer = bucket(false, false);
+	DOCK_OWNED(tam_vec_t) * nodrawer = bucket(false, false);
 	assert(nodrawer->len == 0);
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) * all = bucket(false, true);
 	assert(all->len == 2);
 	dock_json *values = tray_settings_values();
 	assert(dock_json_array_length(dock_json_member(values, "pinned")) == 1);

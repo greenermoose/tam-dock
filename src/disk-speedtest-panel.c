@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "disk-speedtest-panel.h"
 #include "dock-util.h"
+#include <glib.h>
 
 #include <errno.h>
 #include <fcntl.h>

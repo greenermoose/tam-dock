@@ -96,31 +96,25 @@ static void test_parse_battery_absent(void)
 	assert(power_visible() == false);
 }
 
-static void test_parse_profiles(void)
+static void test_update_profiles(void)
 {
-	parse_profiles("power-saver\t0\nbalanced\t1\nperformance\t0\n", 0);
-	assert(profile_count == 3);
+	clear_profiles();
+	struct dock_profiles source = {
+		.active = "balanced", .names = { "power-saver", "balanced", "performance" },
+		.count = 3
+	};
+	update_profiles(&source);
+	assert(profile_count == 3 && profile_cursor == 0);
+	assert(!strcmp(profiles[0], "power-saver"));
 	assert(!strcmp(active_profile, "balanced"));
-	/* Refreshes preserve the cursor; opening the panel snaps to active. */
-	assert(profile_cursor == 0);
 	snap_cursor_to_active();
 	assert(profile_cursor == 1);
 	assert(!strcmp(profile_glyph("power-saver"), GLYPH_SAVER));
 	assert(!strcmp(profile_glyph("balanced"), GLYPH_BALANCED));
 	assert(!strcmp(profile_glyph("performance"), GLYPH_PERFORMANCE));
 	assert(!strcmp(profile_glyph("turbo"), GLYPH_UNKNOWN));
-}
-
-static void test_parse_profiles_empty_keeps_previous(void)
-{
-	/* Transient empty payloads keep the previous list. */
-	parse_profiles("", 0);
-	assert(profile_count == 3);
-	assert(!strcmp(active_profile, "balanced"));
-	parse_profiles("garbage\n", 0);
-	assert(profile_count == 3);
-	parse_profiles(NULL, 0);
-	assert(profile_count == 3);
+	update_profiles(&(struct dock_profiles){0});
+	assert(!profile_count && !active_profile[0]);
 }
 
 static void test_clamp_index(void)
@@ -193,8 +187,7 @@ int main(void)
 	test_parse_battery_full();
 	test_parse_battery_pending_charge();
 	test_parse_battery_absent();
-	test_parse_profiles();
-	test_parse_profiles_empty_keeps_previous();
+	test_update_profiles();
 	test_clamp_index();
 	test_closed_env_shape();
 	test_offline_lifecycle();

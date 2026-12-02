@@ -48,41 +48,14 @@ static void test_icons_and_sections(void)
 	assert(!forget_available("discovered"));
 }
 
-static void test_status_parser(void)
-{
-	parse_status_payload(
-		"ADAPTER\tAA:BB:CC:DD:EE:00\tyes\tno\n"
-		"DEVICE\t11:22:33:44:55:66\tAirPods Pro\tyes\tyes\tyes\t80\n"
-		"DEVICE\t11:22:33:44:55:67\tKeyboard\tno\tyes\tno\t-\n"
-		"DEVICE\t11:22:33:44:55:68\tCafe Speaker\tno\tno\tno\t-\n"
-		"DEVICE\t11:22:33:44:55:69\tAA:BB:CC:DD:EE:FF\tno\tno\tno\t-\n");
-	assert(adapter_present);
-	assert(powered);
-	assert(!discovering);
-	assert(!strcmp(adapter_address, "AA:BB:CC:DD:EE:00"));
-	assert(devices && devices->len == 4);
-	struct bt_device *air = find_device("11:22:33:44:55:66");
-	assert(air && air->connected && air->battery_available && air->battery_percent == 80);
-	assert(!strcmp(section_for_device(air), "connected"));
-	assert(has_human_name(air->name));
-	struct bt_device *hidden = find_device("11:22:33:44:55:69");
-	assert(hidden && !has_human_name(hidden->name));
-	assert(connected_count() == 1);
-	assert(!strcmp(bluetooth_icon(true, true, true), BLUETOOTH_GLYPH_CONNECTED));
-
-	parse_status_payload("ADAPTER\n");
-	assert(!adapter_present);
-	assert(!powered);
-	assert(devices && devices->len == 0);
-}
-
 static void test_pending_and_status_text(void)
 {
-	parse_status_payload(
-		"ADAPTER\tAA:BB:CC:DD:EE:00\tyes\tyes\n"
-		"DEVICE\t11:22:33:44:55:66\tHeadset\tno\tyes\tyes\t-\n");
-	struct bt_device *d = find_device("11:22:33:44:55:66");
-	assert(d);
+	devices = dock_list_new(free_device);
+	struct bt_device *d = g_new0(struct bt_device, 1);
+	strcpy(d->address, "11:22:33:44:55:66");
+	strcpy(d->name, "Headset");
+	d->paired = d->trusted = true;
+	dock_list_add(devices, d);
 	set_pending(d->address, "connecting");
 	g_autofree char *s1 = device_status_text(d, "known");
 	assert(!strcmp(s1, "Connecting…"));
@@ -95,6 +68,7 @@ static void test_pending_and_status_text(void)
 	d->battery_percent = 42;
 	g_autofree char *s3 = device_status_text(d, "connected");
 	assert(!strcmp(s3, "42%"));
+	g_clear_pointer(&devices, dock_list_free);
 }
 
 static void test_address_in_text(void)
@@ -207,7 +181,6 @@ int main(void)
 {
 	test_name_and_address_helpers();
 	test_icons_and_sections();
-	test_status_parser();
 	test_pending_and_status_text();
 	test_address_in_text();
 	test_closed_env_shape();

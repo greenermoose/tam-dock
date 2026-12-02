@@ -1,0 +1,39 @@
+W40 TRAY AND DEVICE D-BUS PORT
+
+Date: 2026-12-02
+AI harness: Codex 0.172.0
+AI model: gpt-6.2-sol
+Commits: This record's commit.
+Continues: W39
+
+GUIDANCE
+
+  Fred: "implement native D-Bus in libtam, then port the dock’s tray and
+  device integrations off GIO and GLib."
+  Fred: "Implement the plan."
+  Fred: "Continue"
+
+DONE
+
+  - Moved tray, BlueZ, NetworkManager Wi-Fi, Power, and Sysinfo service
+    traffic to libtam D-Bus. Kept the Tamlinux policy helpers for
+    persistent Bluetooth power, per-source profiles, band, DNS, and
+    QR workflows. The app catalog and unrelated widgets still use
+    GIO and GLib.
+  - Added private-bus coverage for delayed tray menus, discovery
+    cleanup, Wi-Fi scan and profile actions, both power-profile
+    endpoints, and offline mode. The migrated objects compile and
+    link without GIO or GLib. Both checkout and staged builds passed.
+  - Fixture, native-object, and headless checks passed. A temporary
+    prefix from tam-stem 9782a07 supplied the shell assets for the
+    session and rollback rehearsals. Both passed.
+
+FAILED
+
+  - The current tam-stem removed Quickshell assets. The rehearsals
+    detect this and accept a legacy prefix for both proofs.
+
+HANDOFF
+
+  - Verify the tray and device workflows with real hardware during the
+    next authorized desktop trial. No deployment was performed here.

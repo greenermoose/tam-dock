@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export PYTHONDONTWRITEBYTECODE=1
 binary=$(realpath "$1")
 prefix=${2:-}
 pane=${TAM_PANE:-../tam-pane/build/tam-pane}
@@ -22,7 +23,11 @@ if [ -n "$prefix" ]; then
 	menu_bin="$prefix/bin/tam-menu"
 	menu_default="$prefix/share/tamlinux/menu/default.jsonc"
 else
-	tamlinux_dir=$(realpath ../tamlinux)
+	if [ -f ../tam-stem/src/desktop/shell/host/dock_start.py ]; then
+		tamlinux_dir=$(realpath ../tam-stem)
+	else
+		tamlinux_dir=$(realpath ../tamlinux)
+	fi
 	shell_dir="$tamlinux_dir/src/desktop/shell"
 	host_dir="$shell_dir/host"
 	shell_bin="$tamlinux_dir/src/commands/tam-shell/tam-shell"
@@ -31,6 +36,11 @@ else
 	if [ ! -f "$menu_default" ]; then
 		menu_default=$(realpath tests/menu.jsonc)
 	fi
+fi
+
+if [ ! -f "$host_dir/../bar/default-layout.json" ]; then
+	echo "rehearsal: skipped (Quickshell assets unavailable, pass a legacy prefix)"
+	exit 0
 fi
 
 if [ ! -f "$host_dir/dock_start.py" ] || [ ! -f "$host_dir/session_start.py" ] ||
@@ -144,7 +154,7 @@ wait_menu_ping() {
 
 # 1. Start under tam-dock on tam-pane, verify seeded shared layout/settings and mutate them.
 printf 'tam-dock\n' > "$owner_file"
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
 dock_pid=$!
 wait_menu_ping
 test -f "$layout_file"
@@ -189,7 +199,7 @@ expect_area full
 
 # 2. Rollback to Quickshell on the same tam-pane with the exact same layout.json & settings.json.
 printf 'quickshell\n' > "$owner_file"
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/standby.log" 2>&1
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/standby.log" 2>&1
 grep -Fq 'standing by' "$live/standby.log"
 if "$binary" menu ping >/dev/null 2>&1; then
 	echo 'rollback-rehearsal: tam-dock responded while standing by after rollback' >&2
@@ -198,7 +208,7 @@ fi
 
 TAMLINUX_SERVICES=menu,panels \
 TAMLINUX_PANELS=audio,bluetooth,network,power \
-	/usr/bin/python3 -I "$host_dir/session_start.py" > "$live/qs.log" 2>&1 &
+	/usr/bin/python3 -IB "$host_dir/session_start.py" > "$live/qs.log" 2>&1 &
 qs_pid=$!
 wait_menu_ping
 
@@ -244,7 +254,7 @@ expect_area full
 
 # 3. Round-trip back to tam-dock: verify it reads Quickshell's updated layout.json cleanly.
 printf 'tam-dock\n' > "$owner_file"
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/dock2.log" 2>&1 &
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock2.log" 2>&1 &
 dock_pid=$!
 wait_menu_ping
 expect_area top

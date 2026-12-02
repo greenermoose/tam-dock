@@ -153,18 +153,17 @@ static void test_throughput_and_ping(void)
 
 static void test_wifi_section_titles(void)
 {
-	GPtrArray *nets = g_ptr_array_new_with_free_func(g_free);
+	DOCK_OWNED(dock_list) *nets = dock_list_new(free);
 	struct wifi_net *a = g_new0(struct wifi_net, 1);
 	a->known = true;
 	g_strlcpy(a->ssid, "Home", sizeof(a->ssid));
 	struct wifi_net *b = g_new0(struct wifi_net, 1);
 	b->known = false;
 	g_strlcpy(b->ssid, "Cafe", sizeof(b->ssid));
-	g_ptr_array_add(nets, a);
-	g_ptr_array_add(nets, b);
+	dock_list_add(nets, a);
+	dock_list_add(nets, b);
 	assert(!strcmp(wifi_section_title(nets, 0), "KNOWN NETWORKS"));
 	assert(!strcmp(wifi_section_title(nets, 1), "OTHER NETWORKS"));
-	g_ptr_array_unref(nets);
 }
 
 static void test_closed_env_shape(void)

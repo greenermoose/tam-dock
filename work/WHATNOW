@@ -1,26 +1,21 @@
 WHATNOW
 
-Updated: 2026-12-01, with W39
+Updated: 2026-12-02, with W40
 
 STATE
 
-  0.4.3 on dev: adds tests/rollback-rehearsal.sh (wired into make test)
-  rehearsing a full tam-dock -> quickshell -> tam-dock round-trip on
-  headless tam-pane with the exact same layout.json, settings.json, and
-  bar-off state, repeating bar/menu/panel IPC checks under both owners.
-  All 16 C unit binaries plus prog-rows.sh, smoke.sh, control-routing.sh,
-  session-rehearsal.sh, and rollback-rehearsal.sh pass. tam-dock 0.4.3
-  is pinned in tamlinux/components.lock.
-
-  Dock JSON uses libtam (68d9e4e, local dev). The full dock suite and JSON
-  sanitizer check passed. GIO and GLib remain in the dock. The installed
-  session continues to use Quickshell for background services.
+  0.4.4 in dev uses libtam-dbus for the tray, BlueZ, NetworkManager
+  Wi-Fi, and Power and Sysinfo profile reads. The migrated modules
+  compile and link without GIO or GLib. Settings, offline fixtures,
+  and Tamlinux device policy helpers remain compatible. The dock
+  build still links GIO for the desktop-app catalog and GLib for
+  unrelated modules. The installed shell still uses Quickshell for
+  background services.
 
 NEXT
 
-  1. Add bounded, nonblocking Unix D-Bus transport in libtam. Port the
-     dock's tray and device integrations. Replace the remaining GIO and
-     GLib calls with libtam, Ta, and standard C.
+  1. Verify tray and device behavior on real hardware in the next
+     authorized desktop trial.
   2. Port notifications and history, OSD, the graphical polkit prompt,
      clipboard and pickers, reminders, wallpaper and theme, idle and
      pre-suspend lock, media, battery, night light, and keybinding

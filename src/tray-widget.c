@@ -2,8 +2,10 @@
 #define _GNU_SOURCE
 #include "tray-widget.h"
 #include "dock-util.h"
+#include "dock-data.h"
+#include <sys/param.h>
 
-#include <gio/gio.h>
+#include "dock-bus.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +17,6 @@
 #define ICON_PX 22
 #define SLOT_PX 28
 #define PANEL_POLL_MS 2000
-#define PUMP_MS 100
 #define DBUS_TIMEOUT_MS 2000
 #define ITEM_LIMIT 64
 #define PIXMAP_LIMIT (512 * 512)
@@ -33,6 +34,8 @@ struct tray_icon {
 };
 
 struct tray_item {
+	char *owner;
+	tam_dbus_id_t owner_watch, signal, request;
 	char *service;
 	char *path;
 	char *id;
@@ -55,12 +58,12 @@ struct tray_menu {
 	bool visible;
 	char *toggle; /* checkmark, radio or empty */
 	int toggle_state;
-	GPtrArray *children; /* struct tray_menu* */
+	dock_list *children; /* struct tray_menu* */
 };
 
 struct menu_view {
 	struct tray_menu *root;
-	GPtrArray *stack; /* struct tray_menu*, submenu drill-down */
+	dock_list *stack; /* struct tray_menu*, submenu drill-down */
 	char *service;
 	char *path;
 	char *title; /* item title, to hide the duplicated root row */
@@ -76,21 +79,22 @@ static void (*changed_cb)(void);
 static bool enabled;
 static bool offline;
 static char *tooltip;
-static GPtrArray *items; /* struct tray_item* */
-static GPtrArray *pinned; /* char*, settings order */
-static GPtrArray *hidden; /* char* */
+static dock_list *items; /* struct tray_item* */
+static dock_list *pinned; /* char*, settings order */
+static dock_list *hidden; /* char* */
 static bool dropbox_in_layout;
 static struct menu_view *open_menu_view;
 static struct tray_panel_view *open_panel;
-static GMainContext *bus_ctx;
-static GDBusConnection *bus;
-static guint host_owner;
-static char *host_name;
-static GList *signal_subs;
-static int pump_timer;
+static struct dock_bus tray_bus;
+static char *watcher_owner;
+static tam_dbus_id_t watcher_signal, watcher_request, host_request, host_object;
+static tam_dbus_id_t menu_request;
+static struct tray_item *menu_item;
+static char host_name[80];
 static int panel_timer;
 
 static void render_panel(void);
+static void clear_menu(void);
 static void publish(void);
 
 /* ---------- pure helpers (unit-tested) ---------- */
@@ -99,8 +103,8 @@ static bool str_has(const char *haystack, const char *needle)
 {
 	if (!haystack || !needle || !*needle)
 		return false;
-	g_autofree char *hay = g_ascii_strdown(haystack, -1);
-	g_autofree char *ndl = g_ascii_strdown(needle, -1);
+	DOCK_OWNED(char) *hay = dock_case_copy(haystack, -1, false);
+	DOCK_OWNED(char) *ndl = dock_case_copy(needle, -1, false);
 	return strstr(hay, ndl) != NULL;
 }
 
@@ -157,15 +161,15 @@ static bool owned_by_shell(const struct tray_item *item, bool has_dropbox)
 
 static bool is_passive(const struct tray_item *item)
 {
-	return item->status && !strcmp(item->status, "Passive");
+	return !item->status || !strcmp(item->status, "Passive");
 }
 
-static bool list_has(GPtrArray *list, const char *id)
+static bool list_has(dock_list *list, const char *id)
 {
 	if (!id || !list)
 		return false;
-	for (guint i = 0; i < list->len; i++) {
-		if (!strcmp(g_ptr_array_index(list, i), id))
+	for (size_t i = 0; i < list->len; i++) {
+		if (!strcmp((list)->data[i], id))
 			return true;
 	}
 	return false;
@@ -173,31 +177,31 @@ static bool list_has(GPtrArray *list, const char *id)
 
 /* Bucket indices into items, mirroring Tray.qml bucket(): tray order,
  * skipping passive and shell-owned entries. */
-static GArray *bucket(bool want_pinned, bool want_all)
+static tam_vec_t *bucket(bool want_pinned, bool want_all)
 {
-	GArray *out = g_array_new(false, false, sizeof(size_t));
+	tam_vec_t *out = dock_vec_new(sizeof(size_t));
 	if (!items)
 		return out;
 	for (size_t i = 0; i < items->len; i++) {
-		struct tray_item *item = g_ptr_array_index(items, i);
+		struct tray_item *item = (items)->data[i];
 		if (is_passive(item) || owned_by_shell(item, dropbox_in_layout))
 			continue;
 		if (want_all) {
-			g_array_append_val(out, i);
+			tam_vec_push(out, &i);
 			continue;
 		}
 		/* Hidden items never show: not pinned, not in the drawer. */
 		if (list_has(hidden, item->id))
 			continue;
 		if (list_has(pinned, item->id) == want_pinned)
-			g_array_append_val(out, i);
+			tam_vec_push(out, &i);
 	}
 	return out;
 }
 
 static void free_icon(struct tray_icon *icon)
 {
-	g_free(icon->px);
+	free(icon->px);
 	icon->px = NULL;
 }
 
@@ -205,61 +209,95 @@ static void free_item(struct tray_item *item)
 {
 	if (!item)
 		return;
-	g_free(item->service);
-	g_free(item->path);
-	g_free(item->id);
-	g_free(item->title);
-	g_free(item->status);
-	g_free(item->category);
-	g_free(item->menu_path);
+	if (menu_item == item) {
+		tam_dbus_cancel(tray_bus.bus, menu_request);
+		menu_request = 0;
+		menu_item = NULL;
+	}
+	tam_dbus_cancel(tray_bus.bus, item->owner_watch);
+	tam_dbus_cancel(tray_bus.bus, item->signal);
+	tam_dbus_cancel(tray_bus.bus, item->request);
+	free(item->owner);
+	free(item->service);
+	free(item->path);
+	free(item->id);
+	free(item->title);
+	free(item->status);
+	free(item->category);
+	free(item->menu_path);
 	free_icon(&item->icon);
 	free_icon(&item->overlay);
 	free_icon(&item->attention);
-	g_free(item);
+	free(item);
+}
+
+static void free_item_data(void *data)
+{
+	free_item(data);
+}
+
+static void free_menu(struct tray_menu *menu);
+
+static void free_menu_data(void *data)
+{
+	free_menu(data);
 }
 
 static void free_menu(struct tray_menu *menu)
 {
 	if (!menu)
 		return;
-	g_free(menu->label);
-	g_free(menu->toggle);
+	free(menu->label);
+	free(menu->toggle);
 	if (menu->children)
-		g_ptr_array_unref(menu->children);
-	g_free(menu);
+		dock_list_free(menu->children);
+	free(menu);
 }
 
 /* Decode one StatusNotifier a(iiay) pixmap list. Each entry is width,
  * height and ARGB32 bytes in network order. Picks the largest entry that
  * fits PIXMAP_LIMIT and scales it to ICON_PX. Returns false when no
  * usable entry exists. */
-static bool decode_pixmap(GVariant *list, struct tray_icon *out)
+static bool decode_pixmap(DBusMessageIter *list, struct tray_icon *out)
 {
-	if (!g_variant_is_of_type(list, G_VARIANT_TYPE("a(iiay)")))
+	DBusMessageIter iter, entry;
+	if (!dock_bus_child(list, DBUS_TYPE_ARRAY, &iter))
 		return false;
 	uint32_t best[ICON_PX * ICON_PX];
 	bool have = false;
-	gint64 best_area = 0;
-	GVariantIter iter;
-	GVariant *entry = NULL;
-	g_variant_iter_init(&iter, list);
-	while ((entry = g_variant_iter_next_value(&iter))) {
-		gint32 w = 0, h = 0;
-		GVariant *bytes = NULL;
-		g_variant_get(entry, "(ii@ay)", &w, &h, &bytes);
-		gsize nbytes = 0;
-		const guint8 *raw = bytes ?
-			g_variant_get_fixed_array(bytes, &nbytes, 1) : NULL;
-		if (w > 0 && h > 0 && (gint64)w * h <= PIXMAP_LIMIT && raw &&
-		    nbytes == (gsize)w * h * 4) {
-			gint64 area = (gint64)w * h;
+	int64_t best_area = 0;
+	unsigned count = 0;
+	for (; count++ < 32 && dock_bus_child(&iter, DBUS_TYPE_STRUCT, &entry);
+	     dbus_message_iter_next(&iter)) {
+		int32_t w, h;
+		if (dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_INT32)
+			continue;
+		dbus_message_iter_get_basic(&entry, &w);
+		if (!dbus_message_iter_next(&entry) ||
+		    dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_INT32)
+			continue;
+		dbus_message_iter_get_basic(&entry, &h);
+		if (!dbus_message_iter_next(&entry) ||
+		    dbus_message_iter_get_arg_type(&entry) != DBUS_TYPE_ARRAY ||
+		    dbus_message_iter_get_element_type(&entry) != DBUS_TYPE_BYTE)
+			continue;
+		DBusMessageIter bytes;
+		dbus_message_iter_recurse(&entry, &bytes);
+		if (dbus_message_iter_get_arg_type(&bytes) != DBUS_TYPE_BYTE)
+			continue;
+		int nbytes = 0;
+		const uint8_t *raw = NULL;
+		dbus_message_iter_get_fixed_array(&bytes, &raw, &nbytes);
+		if (w > 0 && h > 0 && (int64_t)w * h <= PIXMAP_LIMIT && raw &&
+		    (int64_t)nbytes == (int64_t)w * h * 4) {
+			int64_t area = (int64_t)w * h;
 			bool better = !have || (area <= 64 * 64 && area > best_area) ||
 				(best_area > 64 * 64 && area < best_area);
 			if (better) {
 				/* Box-average downscale, nearest on upscale. */
 				for (int y = 0; y < ICON_PX; y++) {
 					for (int x = 0; x < ICON_PX; x++) {
-						gint64 r = 0, g = 0, b = 0, a = 0, n = 0;
+						int64_t r = 0, g = 0, b = 0, a = 0, n = 0;
 						int x0 = x * w / ICON_PX, x1 = (x + 1) * w / ICON_PX;
 						int y0 = y * h / ICON_PX, y1 = (y + 1) * h / ICON_PX;
 						if (x1 <= x0)
@@ -277,10 +315,10 @@ static bool decode_pixmap(GVariant *list, struct tray_icon *out)
 						for (int sy = y0; sy < y1; sy++) {
 							for (int sx = x0; sx < x1; sx++) {
 								size_t o = ((size_t)sy * w + sx) * 4;
-								guint32 v = ((guint32)raw[o] << 24) |
-									((guint32)raw[o + 1] << 16) |
-									((guint32)raw[o + 2] << 8) |
-									(guint32)raw[o + 3];
+								uint32_t v = ((uint32_t)raw[o] << 24) |
+									((uint32_t)raw[o + 1] << 16) |
+									((uint32_t)raw[o + 2] << 8) |
+									(uint32_t)raw[o + 3];
 								a += (v >> 24) & 0xff;
 								r += (v >> 16) & 0xff;
 								g += (v >> 8) & 0xff;
@@ -303,13 +341,12 @@ static bool decode_pixmap(GVariant *list, struct tray_icon *out)
 				best_area = area;
 			}
 		}
-		if (bytes)
-			g_variant_unref(bytes);
-		g_variant_unref(entry);
 	}
 	if (!have)
 		return false;
-	out->px = g_memdup2(best, sizeof(best));
+	out->px = malloc(sizeof best);
+	if (out->px)
+		memcpy(out->px, best, sizeof best);
 	return out->px != NULL;
 }
 
@@ -317,13 +354,15 @@ static bool decode_pixmap(GVariant *list, struct tray_icon *out)
  * id hash, used when an item ships no pixmap (IconName-only items). */
 static void placeholder_icon(const char *id, struct tray_icon *out)
 {
-	guint32 hash = g_str_hash(id ? id : "?");
-	guint8 base[3] = {
-		(guint8)(90 + hash % 120),
-		(guint8)(90 + (hash >> 8) % 120),
-		(guint8)(90 + (hash >> 16) % 120),
+	uint32_t hash = 5381;
+	for (const unsigned char *c = (const unsigned char *)(id ? id : "?"); *c; ++c)
+		hash = hash * 33 + (int8_t)*c;
+	uint8_t base[3] = {
+		(uint8_t)(90 + hash % 120),
+		(uint8_t)(90 + (hash >> 8) % 120),
+		(uint8_t)(90 + (hash >> 16) % 120),
 	};
-	out->px = g_new(uint32_t, ICON_PX * ICON_PX);
+	out->px = tam_reallocarray(NULL, ICON_PX * ICON_PX, sizeof(uint32_t));
 	if (!out->px)
 		return;
 	for (int y = 0; y < ICON_PX; y++) {
@@ -331,7 +370,7 @@ static void placeholder_icon(const char *id, struct tray_icon *out)
 			int dx = MIN(x, ICON_PX - 1 - x);
 			int dy = MIN(y, ICON_PX - 1 - y);
 			int edge = MIN(dx, dy);
-			guint8 shade = edge > 2 ? 255 : (guint8)(150 + 35 * edge);
+			uint8_t shade = edge > 2 ? 255 : (uint8_t)(150 + 35 * edge);
 			out->px[y * ICON_PX + x] = (0xffu << 24) |
 				((uint32_t)(base[0] * shade / 255) << 16) |
 				((uint32_t)(base[1] * shade / 255) << 8) |
@@ -353,24 +392,23 @@ static const char *item_name(const struct tray_item *item)
 
 static char *build_tooltip(void)
 {
-	GString *tip = g_string_new(NULL);
-	g_autoptr(GArray) all = bucket(false, true);
-	for (guint i = 0; i < all->len; i++) {
-		struct tray_item *item = g_ptr_array_index(items,
-			g_array_index(all, size_t, i));
-		g_string_append_printf(tip, "%s%s\n", item_name(item),
+	dock_text *tip = dock_text_new(NULL);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
+	for (size_t i = 0; i < all->len; i++) {
+		struct tray_item *item = items->data[DOCK_VEC_AT(all, size_t, i)];
+		dock_text_printf(tip, "%s%s\n", item_name(item),
 			!strcmp(item->status ? item->status : "", "NeedsAttention") ?
 			" !" : "");
 	}
 	if (all->len == 0)
-		g_string_append(tip, "No tray items\n");
-	g_string_append_printf(tip, "\ntamlinux.tray v%s", TRAY_VERSION);
-	return g_string_free(tip, false);
+		dock_text_append(tip, "No tray items\n");
+	dock_text_printf(tip, "\ntamlinux.tray v%s", TRAY_VERSION);
+	return dock_text_take(tip);
 }
 
 static void publish(void)
 {
-	g_free(tooltip);
+	free(tooltip);
 	tooltip = build_tooltip();
 	if (changed_cb)
 		changed_cb();
@@ -380,8 +418,8 @@ static void publish(void)
 
 static void parse_settings(dock_json *settings)
 {
-	g_ptr_array_set_size(pinned, 0);
-	g_ptr_array_set_size(hidden, 0);
+	dock_list_trim(pinned, 0);
+	dock_list_trim(hidden, 0);
 	if (!dock_json_is_type(settings, DOCK_JSON_OBJECT))
 		return;
 	dock_json *list = dock_json_member(settings, "pinned");
@@ -393,7 +431,7 @@ static void parse_settings(dock_json *settings)
 				continue;
 			const char *str = dock_json_get_string(row);
 			if (str && *str)
-				g_ptr_array_add(pinned, g_strdup(str));
+				dock_list_add(pinned, dock_duplicate(str));
 		}
 	}
 	list = dock_json_member(settings, "hidden");
@@ -405,7 +443,7 @@ static void parse_settings(dock_json *settings)
 				continue;
 			const char *str = dock_json_get_string(row);
 			if (str && *str)
-				g_ptr_array_add(hidden, g_strdup(str));
+				dock_list_add(hidden, dock_duplicate(str));
 		}
 	}
 }
@@ -413,15 +451,15 @@ static void parse_settings(dock_json *settings)
 static void clear_items(void)
 {
 	if (items)
-		g_ptr_array_set_size(items, 0);
+		dock_list_trim(items, 0);
 }
 
 static struct tray_item *find_item(const char *service, const char *path)
 {
 	if (!items)
 		return NULL;
-	for (guint i = 0; i < items->len; i++) {
-		struct tray_item *item = g_ptr_array_index(items, i);
+	for (size_t i = 0; i < items->len; i++) {
+		struct tray_item *item = (items)->data[i];
 		if (!strcmp(item->service, service) && !strcmp(item->path, path))
 			return item;
 	}
@@ -435,296 +473,304 @@ static void split_service_path(const char *registered, char **service,
 {
 	const char *slash = strchr(registered, '/');
 	if (slash) {
-		*service = g_strndup(registered, (size_t)(slash - registered));
-		*path = g_strdup(slash);
+		*service = strndup(registered, (size_t)(slash - registered));
+		*path = dock_duplicate(slash);
 	} else {
-		*service = g_strdup(registered);
-		*path = g_strdup(DEFAULT_ITEM_PATH);
+		*service = dock_duplicate(registered);
+		*path = dock_duplicate(DEFAULT_ITEM_PATH);
 	}
 }
 
-static char *variant_string(GVariant *dict, const char *key)
+static char *property_string(DBusMessageIter dict, const char *key)
 {
-	GVariant *value = g_variant_lookup_value(dict, key, NULL);
-	if (!value)
-		return NULL;
-	const char *str = NULL;
-	if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING))
-		str = g_variant_get_string(value, NULL);
-	else if (g_variant_is_of_type(value, G_VARIANT_TYPE_OBJECT_PATH))
-		str = g_variant_get_string(value, NULL);
-	char *out = str ? g_strdup(str) : NULL;
-	g_variant_unref(value);
-	return out;
+	DBusMessageIter value;
+	const char *text = dock_bus_dict(dict, key, &value) ? dock_bus_string(&value) : NULL;
+	return text ? strdup(text) : NULL;
 }
 
-static bool variant_bool(GVariant *dict, const char *key, bool fallback)
-{
-	GVariant *value = g_variant_lookup_value(dict, key, NULL);
-	if (!value)
-		return fallback;
-	bool out = fallback;
-	if (g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN))
-		out = g_variant_get_boolean(value);
-	g_variant_unref(value);
-	return out;
-}
-
-static void use_pixmaps(struct tray_item *item, GVariant *props)
+static void use_pixmaps(struct tray_item *item, DBusMessageIter props)
 {
 	free_icon(&item->icon);
 	free_icon(&item->overlay);
 	free_icon(&item->attention);
-	item->has_icon = false;
-	GVariant *list = g_variant_lookup_value(props, "IconPixmap", NULL);
-	if (list) {
-		item->has_icon = decode_pixmap(list, &item->icon);
-		g_variant_unref(list);
-	}
-	list = g_variant_lookup_value(props, "OverlayIconPixmap", NULL);
-	if (list) {
-		decode_pixmap(list, &item->overlay);
-		g_variant_unref(list);
-	}
-	list = g_variant_lookup_value(props, "AttentionIconPixmap", NULL);
-	if (list) {
-		decode_pixmap(list, &item->attention);
-		g_variant_unref(list);
-	}
-	if (!item->has_icon)
-		placeholder_icon(item->id, &item->icon);
+	DBusMessageIter list;
+	if (dock_bus_dict(props, "IconPixmap", &list))
+		decode_pixmap(&list, &item->icon);
+	if (dock_bus_dict(props, "OverlayIconPixmap", &list))
+		decode_pixmap(&list, &item->overlay);
+	if (dock_bus_dict(props, "AttentionIconPixmap", &list))
+		decode_pixmap(&list, &item->attention);
 	if (!item->icon.px)
-		return;
-	item->has_icon = true;
+		placeholder_icon(item->id, &item->icon);
+	item->has_icon = item->icon.px != NULL;
 }
 
-static void refresh_item(struct tray_item *item)
+static void item_reply(enum tam_dbus_status status, DBusMessage *reply, void *data)
 {
-	if (!bus || offline)
+	struct tray_item *item = data;
+	item->request = 0;
+	DBusMessageIter args, props;
+	if (status != TAM_DBUS_OK || !dbus_message_iter_init(reply, &args) ||
+	    !dock_bus_child(&args, DBUS_TYPE_ARRAY, &props))
 		return;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
-		item->service, item->path, PROPS_IFACE, "GetAll",
-		g_variant_new("(s)", ITEM_IFACE), G_VARIANT_TYPE("(a{sv})"),
-		G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS, NULL, &error);
-	if (!reply) {
-		g_debug("tray: GetAll failed for %s: %s", item->service,
-			error ? error->message : "?");
-		return;
-	}
-	g_autoptr(GVariant) props = NULL;
-	g_variant_get(reply, "(@a{sv})", &props);
-	g_free(item->id);
-	g_free(item->title);
-	g_free(item->status);
-	g_free(item->category);
-	g_free(item->menu_path);
-	item->id = variant_string(props, "Id");
+	free(item->id);
+	free(item->title);
+	free(item->status);
+	free(item->category);
+	char *previous_menu = item->menu_path;
+	item->id = property_string(props, "Id");
 	if (!item->id || !*item->id) {
-		g_free(item->id);
-		item->id = g_strdup(item->service);
+		free(item->id);
+		item->id = strdup(item->service);
 	}
-	item->title = variant_string(props, "Title");
-	item->status = variant_string(props, "Status");
+	item->title = property_string(props, "Title");
+	item->status = property_string(props, "Status");
 	if (!item->status)
-		item->status = g_strdup("Active");
-	item->category = variant_string(props, "Category");
-	item->item_is_menu = variant_bool(props, "ItemIsMenu", false);
-	item->menu_path = variant_string(props, "Menu");
+		item->status = strdup("Active");
+	item->category = property_string(props, "Category");
+	item->item_is_menu = dock_bus_property(props, "ItemIsMenu", false);
+	item->menu_path = property_string(props, "Menu");
+	if (item->menu_path && !dbus_validate_path(item->menu_path, NULL))
+		DOCK_CLEAR(&item->menu_path, free);
+	if (menu_item == item && dock_strcmp(previous_menu, item->menu_path))
+		clear_menu();
+	free(previous_menu);
 	use_pixmaps(item, props);
 	publish();
 	if (open_panel)
 		render_panel();
 }
 
-static void on_item_signal(GDBusConnection *conn, const char *sender,
-	const char *path, const char *iface, const char *signal,
-	GVariant *params, void *data)
+static void refresh_item(struct tray_item *item)
 {
-	(void)conn;
-	(void)iface;
-	(void)params;
+	if (!tray_bus.bus || !item->owner)
+		return;
+	tam_dbus_cancel(tray_bus.bus, item->request);
+	item->request = dock_bus_send(tray_bus.bus,
+		dock_bus_get(item->owner, item->path, ITEM_IFACE, NULL),
+		item->owner, "a{sv}", DBUS_TIMEOUT_MS, item_reply, item);
+}
+
+static void on_item_signal(DBusMessage *message, void *data)
+{
+	const char *signal = dbus_message_get_member(message);
+	if (signal && !strncmp(signal, "New", 3))
+		refresh_item(data);
+}
+
+static void on_item_owner(const char *owner, void *data)
+{
 	struct tray_item *item = data;
-	(void)sender;
-	(void)path;
-	if (!strcmp(signal, "NewStatus") || !strcmp(signal, "NewTitle") ||
-	    !strcmp(signal, "NewIcon") || !strcmp(signal, "NewAttentionIcon") ||
-	    !strcmp(signal, "NewOverlayIcon") || !strcmp(signal, "NewToolTip"))
+	tam_dbus_cancel(tray_bus.bus, item->signal);
+	tam_dbus_cancel(tray_bus.bus, item->request);
+	item->signal = item->request = 0;
+	if (menu_item == item)
+		clear_menu();
+	free(item->owner);
+	item->owner = *owner ? strdup(owner) : NULL;
+	/* Previous owner state must never be visible or actionable. */
+	DOCK_CLEAR(&item->id, free);
+	DOCK_CLEAR(&item->title, free);
+	DOCK_CLEAR(&item->category, free);
+	DOCK_CLEAR(&item->menu_path, free);
+	DOCK_CLEAR(&item->status, free);
+	free_icon(&item->icon);
+	free_icon(&item->overlay);
+	free_icon(&item->attention);
+	item->has_icon = false;
+	item->item_is_menu = false;
+	if (item->owner) {
+		item->signal = tam_dbus_subscribe(tray_bus.bus, item->owner, item->path,
+			ITEM_IFACE, NULL, NULL, on_item_signal, item);
 		refresh_item(item);
+	}
+	publish();
+	if (open_panel)
+		render_panel();
 }
 
 static void add_item(const char *service, const char *path)
 {
-	if (!items || (size_t)items->len >= ITEM_LIMIT)
+	if (!items || items->len >= ITEM_LIMIT || !service || !path ||
+	    !dbus_validate_bus_name(service, NULL) || !dbus_validate_path(path, NULL) ||
+	    find_item(service, path))
 		return;
-	if (find_item(service, path))
+	struct tray_item *item = calloc(1, sizeof *item);
+	if (!item)
 		return;
-	struct tray_item *item = g_new0(struct tray_item, 1);
-	item->service = g_strdup(service);
-	item->path = g_strdup(path);
-	item->status = g_strdup("Active");
-	g_ptr_array_add(items, item);
-	guint sub = g_dbus_connection_signal_subscribe(bus, service,
-		ITEM_IFACE, NULL, path, NULL, G_DBUS_SIGNAL_FLAGS_NONE,
-		on_item_signal, item, NULL);
-	signal_subs = g_list_prepend(signal_subs, GUINT_TO_POINTER(sub));
-	refresh_item(item);
+	item->service = strdup(service);
+	item->path = strdup(path);
+	if (item->service && item->path)
+		item->owner_watch = tam_dbus_watch_name(tray_bus.bus, service, on_item_owner, item);
+	if (item->owner_watch)
+		dock_list_add(items, item);
+	else
+		free_item(item);
 }
 
-static void remove_item(const char *service)
+static void registered_item(const char *registered, bool add)
 {
-	if (!items)
-		return;
-	for (guint i = 0; i < items->len; i++) {
-		struct tray_item *item = g_ptr_array_index(items, i);
-		if (!strcmp(item->service, service)) {
-			g_ptr_array_remove_index(items, i);
+	char *service = NULL, *path = NULL;
+	split_service_path(registered, &service, &path);
+	if (add) {
+		add_item(service, path);
+	} else if (service && path) {
+		struct tray_item *item = find_item(service, path);
+		if (item) {
+			if (menu_item == item)
+				clear_menu();
+			dock_list_remove(items, item);
 			publish();
 			if (open_panel)
 				render_panel();
-			return;
 		}
 	}
+	free(service);
+	free(path);
 }
 
-static void on_watcher_signal(GDBusConnection *conn, const char *sender,
-	const char *path, const char *iface, const char *signal,
-	GVariant *params, void *data)
+static void registered_reply(enum tam_dbus_status status, DBusMessage *reply, void *data)
 {
-	(void)conn;
-	(void)sender;
-	(void)path;
-	(void)iface;
 	(void)data;
-	const char *registered = NULL;
-	g_variant_get(params, "(&s)", &registered);
-	if (!strcmp(signal, "StatusNotifierItemRegistered")) {
-		char *service = NULL, *item_path = NULL;
-		split_service_path(registered, &service, &item_path);
-		add_item(service, item_path);
-		g_free(service);
-		g_free(item_path);
-	} else if (!strcmp(signal, "StatusNotifierItemUnregistered")) {
-		remove_item(registered);
+	watcher_request = 0;
+	DBusMessageIter args, boxed, items_iter;
+	if (status != TAM_DBUS_OK || !dbus_message_iter_init(reply, &args) ||
+	    !dock_bus_child(&args, DBUS_TYPE_VARIANT, &boxed) ||
+	    !dock_bus_child(&boxed, DBUS_TYPE_ARRAY, &items_iter))
+		return;
+	for (unsigned n = 0; n < ITEM_LIMIT &&
+	     dbus_message_iter_get_arg_type(&items_iter) == DBUS_TYPE_STRING; ++n) {
+		registered_item(dock_bus_string(&items_iter), true);
+		dbus_message_iter_next(&items_iter);
 	}
 }
 
 static void load_registered(void)
 {
-	if (!bus)
-		return;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
-		WATCHER_BUS, WATCHER_PATH, PROPS_IFACE, "Get",
-		g_variant_new("(ss)", WATCHER_IFACE, "RegisteredStatusNotifierItems"),
-		G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS,
-		NULL, &error);
-	if (!reply) {
-		g_debug("tray: watcher unavailable: %s",
-			error ? error->message : "?");
-		return;
-	}
-	g_autoptr(GVariant) boxed = NULL;
-	g_variant_get(reply, "(v)", &boxed);
-	if (!g_variant_is_of_type(boxed, G_VARIANT_TYPE("as")))
-		return;
-	GVariantIter iter;
-	const char *registered = NULL;
-	g_variant_iter_init(&iter, boxed);
-	while (g_variant_iter_next(&iter, "&s", &registered)) {
-		char *service = NULL, *path = NULL;
-		split_service_path(registered, &service, &path);
-		add_item(service, path);
-		g_free(service);
-		g_free(path);
-	}
+	tam_dbus_cancel(tray_bus.bus, watcher_request);
+	watcher_request = dock_bus_send(tray_bus.bus,
+		dock_bus_get(watcher_owner, WATCHER_PATH, WATCHER_IFACE,
+			"RegisteredStatusNotifierItems"),
+		watcher_owner, "v", DBUS_TIMEOUT_MS, registered_reply, NULL);
 }
 
-static bool pump_bus(void *unused)
+static void on_watcher_signal(DBusMessage *message, void *data)
 {
-	(void)unused;
-	if (bus_ctx)
-		g_main_context_iteration(bus_ctx, false);
-	return enabled && !offline && bus != NULL;
+	(void)data;
+	const char *registered;
+	bool add = dbus_message_has_member(message, "StatusNotifierItemRegistered");
+	if ((!add && !dbus_message_has_member(message, "StatusNotifierItemUnregistered")) ||
+	    !dbus_message_get_args(message, NULL, DBUS_TYPE_STRING, &registered, DBUS_TYPE_INVALID))
+		return;
+	registered_item(registered, add);
+	if (watcher_request)
+		load_registered();
+}
+
+static void host_registered(enum tam_dbus_status status, DBusMessage *reply, void *data)
+{
+	(void)status;
+	(void)reply;
+	(void)data;
+	host_request = 0;
+	if (watcher_owner && tray_bus.bus)
+		load_registered();
+}
+
+static void host_acquired(enum tam_dbus_status status, DBusMessage *reply, void *data)
+{
+	(void)data;
+	host_request = 0;
+	uint32_t code;
+	if (status != TAM_DBUS_OK || !watcher_owner ||
+	    !dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &code, DBUS_TYPE_INVALID) ||
+	    (code != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER &&
+	     code != DBUS_REQUEST_NAME_REPLY_ALREADY_OWNER))
+		return;
+	const char *name = host_name;
+	DBusMessage *call = dbus_message_new_method_call(watcher_owner, WATCHER_PATH,
+		WATCHER_IFACE, "RegisterStatusNotifierHost");
+	if (call && !dbus_message_append_args(call, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID)) {
+		dbus_message_unref(call);
+		call = NULL;
+	}
+	host_request = dock_bus_send(tray_bus.bus, call, watcher_owner, "",
+		DBUS_TIMEOUT_MS, host_registered, NULL);
+}
+
+static DBusMessage *host_method(DBusMessage *call, void *data)
+{
+	(void)data;
+	if (!dbus_message_is_method_call(call, DBUS_INTERFACE_INTROSPECTABLE,
+	    "Introspect") || !dbus_message_has_signature(call, ""))
+		return NULL;
+	const char *xml =
+		"<node><interface name='org.kde.StatusNotifierHost'/>"
+		"<interface name='org.freedesktop.DBus.Introspectable'>"
+		"<method name='Introspect'><arg type='s' direction='out'/></method>"
+		"</interface></node>";
+	DBusMessage *reply = dbus_message_new_method_return(call);
+	if (reply && !dbus_message_append_args(reply, DBUS_TYPE_STRING, &xml, DBUS_TYPE_INVALID)) {
+		dbus_message_unref(reply);
+		return NULL;
+	}
+	return reply;
+}
+
+static void on_watcher_owner(const char *owner, void *data)
+{
+	(void)data;
+	tam_dbus_cancel(tray_bus.bus, watcher_signal);
+	tam_dbus_cancel(tray_bus.bus, watcher_request);
+	tam_dbus_cancel(tray_bus.bus, host_request);
+	tam_dbus_cancel(tray_bus.bus, host_object);
+	watcher_signal = watcher_request = host_request = host_object = 0;
+	clear_menu();
+	clear_items();
+	free(watcher_owner);
+	watcher_owner = *owner ? strdup(owner) : NULL;
+	if (watcher_owner) {
+		host_object = tam_dbus_export(tray_bus.bus, "/StatusNotifierHost", host_method, NULL);
+		watcher_signal = tam_dbus_subscribe(tray_bus.bus, watcher_owner, WATCHER_PATH,
+			WATCHER_IFACE, NULL, NULL, on_watcher_signal, NULL);
+		DBusMessage *call = dbus_message_new_method_call(DBUS_SERVICE_DBUS, DBUS_PATH_DBUS,
+			DBUS_INTERFACE_DBUS, "RequestName");
+		const char *name = host_name;
+		uint32_t flags = DBUS_NAME_FLAG_DO_NOT_QUEUE;
+		if (call && !dbus_message_append_args(call, DBUS_TYPE_STRING, &name,
+		    DBUS_TYPE_UINT32, &flags, DBUS_TYPE_INVALID)) {
+			dbus_message_unref(call);
+			call = NULL;
+		}
+		host_request = dock_bus_send(tray_bus.bus, call, DBUS_SERVICE_DBUS, "u",
+			DBUS_TIMEOUT_MS, host_acquired, NULL);
+	}
+	publish();
+	if (open_panel)
+		render_panel();
 }
 
 static void start_bus(void)
 {
-	if (bus || offline)
+	if (offline)
 		return;
-	bus_ctx = g_main_context_new();
-	g_main_context_push_thread_default(bus_ctx);
-	g_autoptr(GError) error = NULL;
-	bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
-	if (!bus) {
-		g_debug("tray: no session bus: %s", error ? error->message : "?");
-		g_main_context_pop_thread_default(bus_ctx);
-		g_main_context_unref(bus_ctx);
-		bus_ctx = NULL;
-		return;
-	}
-	g_free(host_name);
-	host_name = g_strdup_printf("org.kde.StatusNotifierHost-%d", getpid());
-	static const char *const xml =
-		"<node><interface name='org.kde.StatusNotifierHost'/></node>";
-	g_autoptr(GDBusNodeInfo) node =
-		g_dbus_node_info_new_for_xml(xml, &error);
-	if (node) {
-		g_dbus_connection_register_object(bus, "/StatusNotifierHost",
-			node->interfaces[0], NULL, NULL, NULL, &error);
-	}
-	if (error) {
-		g_debug("tray: cannot export host: %s", error->message);
-		g_clear_error(&error);
-	}
-	host_owner = g_bus_own_name_on_connection(bus, host_name,
-		G_BUS_NAME_OWNER_FLAGS_NONE, NULL, NULL, NULL, NULL);
-	g_dbus_connection_call(bus, WATCHER_BUS, WATCHER_PATH, WATCHER_IFACE,
-		"RegisterStatusNotifierHost", g_variant_new("(s)", host_name),
-		NULL, G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS, NULL, NULL, NULL);
-	guint sub = g_dbus_connection_signal_subscribe(bus, WATCHER_BUS,
-		WATCHER_IFACE, "StatusNotifierItemRegistered", WATCHER_PATH,
-		NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_watcher_signal, NULL, NULL);
-	signal_subs = g_list_prepend(signal_subs, GUINT_TO_POINTER(sub));
-	sub = g_dbus_connection_signal_subscribe(bus, WATCHER_BUS, WATCHER_IFACE,
-		"StatusNotifierItemUnregistered", WATCHER_PATH, NULL,
-		G_DBUS_SIGNAL_FLAGS_NONE, on_watcher_signal, NULL, NULL);
-	signal_subs = g_list_prepend(signal_subs, GUINT_TO_POINTER(sub));
-	load_registered();
-	if (atom_main_loop() && !pump_timer)
-		pump_timer = atom_loop_timer(atom_main_loop(), PUMP_MS, pump_bus, NULL);
-	g_main_context_pop_thread_default(bus_ctx);
+	snprintf(host_name, sizeof host_name, "org.kde.StatusNotifierHost-%ld", (long)getpid());
+	dock_bus_start(&tray_bus, DBUS_BUS_SESSION, WATCHER_BUS, on_watcher_owner, NULL);
 }
 
 static void stop_bus(void)
 {
-	if (pump_timer) {
-		atom_loop_timer_cancel(atom_main_loop(), pump_timer);
-		pump_timer = 0;
-	}
-	for (GList *l = signal_subs; l; l = l->next)
-		g_dbus_connection_signal_unsubscribe(bus,
-			GPOINTER_TO_UINT(l->data));
-	g_list_free(signal_subs);
-	signal_subs = NULL;
-	if (host_owner) {
-		g_bus_unown_name(host_owner);
-		host_owner = 0;
-	}
-	g_clear_object(&bus);
-	g_free(host_name);
-	host_name = NULL;
-	if (bus_ctx) {
-		g_main_context_unref(bus_ctx);
-		bus_ctx = NULL;
-	}
+	if (!tray_bus.bus && !tray_bus.retry)
+		return;
+	dock_bus_stop(&tray_bus);
+	on_watcher_owner("", NULL);
 }
 
 /* ---------- offline fixture ---------- */
 
 static void load_fixture(void)
 {
-	const char *path = g_getenv("TAMLINUX_TRAY_FIXTURE");
+	const char *path = getenv("TAMLINUX_TRAY_FIXTURE");
 	clear_items();
 	if (!path || !*path) {
 		publish();
@@ -746,21 +792,21 @@ static void load_fixture(void)
 			const char *id = dock_json_str(row, "id", "");
 			if (!id || !*id)
 				continue;
-			struct tray_item *item = g_new0(struct tray_item, 1);
-			item->service = g_strdup_printf("fixture.%s", id);
-			item->path = g_strdup(DEFAULT_ITEM_PATH);
-			item->id = g_strdup(id);
-			item->title = g_strdup(dock_json_str(row, "title", id));
-			item->status = g_strdup(dock_json_str(row, "status", "Active"));
-			item->category = g_strdup("ApplicationStatus");
+			struct tray_item *item = calloc(1, sizeof(struct tray_item));
+			item->service = dock_format("fixture.%s", id);
+			item->path = dock_duplicate(DEFAULT_ITEM_PATH);
+			item->id = dock_duplicate(id);
+			item->title = dock_duplicate(dock_json_str(row, "title", id));
+			item->status = dock_duplicate(dock_json_str(row, "status", "Active"));
+			item->category = dock_duplicate("ApplicationStatus");
 			item->item_is_menu = dock_json_is_type(
 				dock_json_member(row, "menu"), DOCK_JSON_BOOL) &&
 				dock_json_get_boolean(dock_json_member(row, "menu"));
 			if (item->item_is_menu)
-				item->menu_path = g_strdup("/FixtureMenu");
+				item->menu_path = dock_duplicate("/FixtureMenu");
 			placeholder_icon(id, &item->icon);
 			item->has_icon = item->icon.px != NULL;
-			g_ptr_array_add(items, item);
+			dock_list_add(items, item);
 		}
 	}
 	dock_json_put(doc);
@@ -769,128 +815,100 @@ static void load_fixture(void)
 
 /* ---------- actions ---------- */
 
-static struct tray_item *nth_item(GArray *b, guint at)
+static struct tray_item *nth_item(tam_vec_t *b, size_t at)
 {
 	if (!b || at >= b->len || !items)
 		return NULL;
-	size_t idx = g_array_index(b, size_t, at);
-	return idx < items->len ? g_ptr_array_index(items, idx) : NULL;
+	size_t idx = DOCK_VEC_AT(b, size_t, at);
+	return idx < items->len ? (items)->data[idx] : NULL;
 }
 
 static void item_method(struct tray_item *item, const char *method,
-	GVariant *args)
+	int32_t first, int32_t second)
 {
-	if (!item || offline || !bus || !item->service)
+	if (!item || offline || !tray_bus.bus || !item->owner || !item->id)
 		return;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
-		item->service, item->path, ITEM_IFACE, method, args,
-		NULL, G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS, NULL, &error);
-	if (!reply) {
-		g_debug("tray: %s failed for %s: %s", method, item->service,
-			error ? error->message : "?");
+	DBusMessage *call = dbus_message_new_method_call(item->owner, item->path,
+		ITEM_IFACE, method);
+	if (!call)
 		return;
-	}
+	const char *orientation = "vertical";
+	bool ok = !strcmp(method, "Scroll") ?
+		dbus_message_append_args(call, DBUS_TYPE_INT32, &first,
+			DBUS_TYPE_STRING, &orientation, DBUS_TYPE_INVALID) :
+		dbus_message_append_args(call, DBUS_TYPE_INT32, &first,
+			DBUS_TYPE_INT32, &second, DBUS_TYPE_INVALID);
+	if (ok)
+		dock_bus_send(tray_bus.bus, call, item->owner, "", DBUS_TIMEOUT_MS, NULL, NULL);
+	else
+		dbus_message_unref(call);
 }
 
 static void activate_item(struct tray_item *item, int x, int y)
 {
-	if (!item)
-		return;
-	if (item->item_is_menu)
-		return; /* Opens the menu view instead; wired by the caller. */
-	item_method(item, "Activate", g_variant_new("(ii)", x, y));
+	if (item && !item->item_is_menu)
+		item_method(item, "Activate", x, y);
 }
 
 static void secondary_item(struct tray_item *item, int x, int y)
 {
-	if (!item)
-		return;
-	item_method(item, "SecondaryActivate", g_variant_new("(ii)", x, y));
+	item_method(item, "SecondaryActivate", x, y);
 }
 
 static void scroll_item(struct tray_item *item, int delta)
 {
-	if (!item)
-		return;
-	item_method(item, "Scroll",
-		g_variant_new("(is)", delta, "vertical"));
+	item_method(item, "Scroll", delta, 0);
 }
 
 /* ---------- D-BusMenu model ---------- */
 
 static struct tray_menu *menu_new(int id)
 {
-	struct tray_menu *menu = g_new0(struct tray_menu, 1);
+	struct tray_menu *menu = calloc(1, sizeof(struct tray_menu));
 	menu->id = id;
 	menu->enabled = true;
 	menu->visible = true;
-	menu->toggle = g_strdup("");
+	menu->toggle = dock_duplicate("");
 	menu->children =
-		g_ptr_array_new_with_free_func((GDestroyNotify)free_menu);
+		dock_list_new(free_menu_data);
 	return menu;
 }
 
-static char *menu_string(GVariant *props, const char *key)
+static struct tray_menu *parse_layout(DBusMessageIter *node, unsigned depth,
+	unsigned *budget)
 {
-	GVariant *value = g_variant_lookup_value(props, key, NULL);
-	if (!value)
+	DBusMessageIter fields, props, kids, value;
+	int32_t id;
+	if (depth > 24 || !*budget || !dock_bus_child(node, DBUS_TYPE_STRUCT, &fields) ||
+	    dbus_message_iter_get_arg_type(&fields) != DBUS_TYPE_INT32)
 		return NULL;
-	char *out = NULL;
-	if (g_variant_is_of_type(value, G_VARIANT_TYPE_STRING))
-		out = g_strdup(g_variant_get_string(value, NULL));
-	g_variant_unref(value);
-	return out;
-}
-
-static struct tray_menu *parse_layout(GVariant *node)
-{
-	gint32 id = 0;
-	GVariant *props = NULL, *kids = NULL;
-	g_variant_get(node, "(i@a{sv}@av)", &id, &props, &kids);
+	dbus_message_iter_get_basic(&fields, &id);
+	if (!dbus_message_iter_next(&fields) || !dock_bus_child(&fields, DBUS_TYPE_ARRAY, &props) ||
+	    !dbus_message_iter_next(&fields) || !dock_bus_child(&fields, DBUS_TYPE_ARRAY, &kids))
+		return NULL;
+	--*budget;
 	struct tray_menu *menu = menu_new(id);
-	menu->label = menu_string(props, "label");
+	menu->label = property_string(props, "label");
 	if (!menu->label)
-		menu->label = g_strdup("");
-	g_autofree char *type = menu_string(props, "type");
-	if (type && !strcmp(type, "separator"))
-		menu->separator = true;
-	GVariant *flag = g_variant_lookup_value(props, "enabled", NULL);
-	if (flag) {
-		if (g_variant_is_of_type(flag, G_VARIANT_TYPE_BOOLEAN))
-			menu->enabled = g_variant_get_boolean(flag);
-		g_variant_unref(flag);
-	}
-	flag = g_variant_lookup_value(props, "visible", NULL);
-	if (flag) {
-		if (g_variant_is_of_type(flag, G_VARIANT_TYPE_BOOLEAN))
-			menu->visible = g_variant_get_boolean(flag);
-		g_variant_unref(flag);
-	}
-	g_free(menu->toggle);
-	menu->toggle = menu_string(props, "toggle-type");
+		menu->label = strdup("");
+	char *type = property_string(props, "type");
+	menu->separator = type && !strcmp(type, "separator");
+	free(type);
+	menu->enabled = dock_bus_property(props, "enabled", true);
+	menu->visible = dock_bus_property(props, "visible", true);
+	free(menu->toggle);
+	menu->toggle = property_string(props, "toggle-type");
 	if (!menu->toggle)
-		menu->toggle = g_strdup("");
-	flag = g_variant_lookup_value(props, "toggle-state", NULL);
-	if (flag) {
-		if (g_variant_is_of_type(flag, G_VARIANT_TYPE_INT32))
-			menu->toggle_state = g_variant_get_int32(flag);
-		g_variant_unref(flag);
-	}
-	GVariantIter iter;
-	GVariant *child = NULL;
-	g_variant_iter_init(&iter, kids);
-	while ((child = g_variant_iter_next_value(&iter))) {
-		GVariant *node = g_variant_get_variant(child);
-		struct tray_menu *sub = node ? parse_layout(node) : NULL;
+		menu->toggle = strdup("");
+	if (dock_bus_dict(props, "toggle-state", &value) &&
+	    dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_INT32)
+		dbus_message_iter_get_basic(&value, &menu->toggle_state);
+	for (unsigned n = 0; n < 256 && *budget && dock_bus_child(&kids, DBUS_TYPE_VARIANT, &value);
+	     ++n, dbus_message_iter_next(&kids)) {
+		struct tray_menu *sub = parse_layout(&value, depth + 1, budget);
 		if (sub)
-			g_ptr_array_add(menu->children, sub);
-		if (node)
-			g_variant_unref(node);
-		g_variant_unref(child);
+			dock_list_add(menu->children, sub);
 	}
-	g_variant_unref(props);
-	g_variant_unref(kids);
 	return menu;
 }
 
@@ -900,63 +918,101 @@ static void free_menu_view(struct menu_view *view)
 		return;
 	free_menu(view->root);
 	if (view->stack)
-		g_ptr_array_unref(view->stack);
-	g_free(view->service);
-	g_free(view->path);
-	g_free(view->title);
-	g_free(view);
+		dock_list_free(view->stack);
+	free(view->service);
+	free(view->path);
+	free(view->title);
+	free(view);
+}
+
+static void clear_menu(void)
+{
+	tam_dbus_cancel(tray_bus.bus, menu_request);
+	menu_request = 0;
+	menu_item = NULL;
+	free_menu_view(open_menu_view);
+	open_menu_view = NULL;
+}
+
+static void menu_reply(enum tam_dbus_status status, DBusMessage *reply, void *data)
+{
+	(void)data;
+	menu_request = 0;
+	if (!open_panel || !menu_item)
+		return;
+	struct tray_item *item = menu_item;
+	DBusMessageIter args;
+	unsigned budget = 512;
+	struct tray_menu *root = NULL;
+	if (status == TAM_DBUS_OK && dbus_message_iter_init(reply, &args) &&
+	    dbus_message_iter_next(&args))
+		root = parse_layout(&args, 0, &budget);
+	if (root) {
+		struct menu_view *view = calloc(1, sizeof(struct menu_view));
+		view->root = root;
+		view->stack = dock_list_new(NULL);
+		view->service = strdup(item->owner);
+		view->path = strdup(item->menu_path);
+		view->title = strdup(item_name(item));
+		open_menu_view = view;
+	} else {
+		menu_item = NULL;
+	}
+	render_panel();
 }
 
 static bool fetch_menu(struct tray_item *item)
 {
-	free_menu_view(open_menu_view);
-	open_menu_view = NULL;
-	if (!item || offline || !bus || !item->menu_path)
+	clear_menu();
+	if (!item || offline || !tray_bus.bus || !item->owner || !item->menu_path)
 		return false;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
-		item->service, item->menu_path, MENU_IFACE, "GetLayout",
-		g_variant_new("(ias)", 0, -1, NULL), G_VARIANT_TYPE("(u(ia{sv}av))"),
-		G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS, NULL, &error);
-	if (!reply) {
-		g_debug("tray: GetLayout failed for %s: %s", item->service,
-			error ? error->message : "?");
+	DBusMessage *call = dbus_message_new_method_call(item->owner, item->menu_path,
+		MENU_IFACE, "GetLayout");
+	if (!call)
+		return false;
+	DBusMessageIter args, properties = DBUS_MESSAGE_ITER_INIT_CLOSED;
+	dbus_message_iter_init_append(call, &args);
+	int32_t root = 0, depth = 24;
+	if (!dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &root) ||
+	    !dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &depth) ||
+	    !dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &properties) ||
+	    !dbus_message_iter_close_container(&args, &properties)) {
+		dbus_message_iter_abandon_container_if_open(&args, &properties);
+		dbus_message_unref(call);
 		return false;
 	}
-	guint32 revision = 0;
-	GVariant *layout = NULL;
-	g_variant_get(reply, "(u@(ia{sv}av))", &revision, &layout);
-	(void)revision;
-	struct tray_menu *root = layout ? parse_layout(layout) : NULL;
-	if (layout)
-		g_variant_unref(layout);
-	if (!root)
-		return false;
-	struct menu_view *view = g_new0(struct menu_view, 1);
-	view->root = root;
-	view->stack =
-		g_ptr_array_new_with_free_func(NULL);
-	view->service = g_strdup(item->service);
-	view->path = g_strdup(item->menu_path);
-	view->title = g_strdup(item_name(item));
-	open_menu_view = view;
-	return true;
+	menu_request = dock_bus_send(tray_bus.bus, call, item->owner,
+		"u(ia{sv}av)", DBUS_TIMEOUT_MS, menu_reply, NULL);
+	if (menu_request)
+		menu_item = item;
+	return menu_request != 0;
 }
 
 static void send_menu_event(struct tray_menu *row)
 {
-	if (!open_menu_view || !bus || offline || !row)
+	if (!open_menu_view || !tray_bus.bus || offline || !row ||
+	    !open_menu_view->service || !open_menu_view->path)
 		return;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(GVariant) data = g_variant_new_string("");
-	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus,
-		open_menu_view->service, open_menu_view->path, MENU_IFACE, "Event",
-		g_variant_new("(isvu)", row->id, "clicked", data,
-			(guint32)(g_get_real_time() / 1000)),
-		NULL, G_DBUS_CALL_FLAGS_NONE, DBUS_TIMEOUT_MS, NULL, &error);
-	if (!reply) {
-		g_debug("tray: Event failed: %s", error ? error->message : "?");
+	DBusMessage *call = dbus_message_new_method_call(open_menu_view->service,
+		open_menu_view->path, MENU_IFACE, "Event");
+	if (!call)
 		return;
+	DBusMessageIter args, variant = DBUS_MESSAGE_ITER_INIT_CLOSED;
+	dbus_message_iter_init_append(call, &args);
+	int32_t id = row->id;
+	const char *event = "clicked", *detail = "";
+	uint32_t stamp = (uint32_t)atom_now_ms();
+	if (dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &id) &&
+	    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &event) &&
+	    dbus_message_iter_open_container(&args, DBUS_TYPE_VARIANT, "s", &variant) &&
+	    dbus_message_iter_append_basic(&variant, DBUS_TYPE_STRING, &detail) &&
+	    dbus_message_iter_close_container(&args, &variant) &&
+	    dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &stamp)) {
+		dock_bus_send(tray_bus.bus, call, open_menu_view->service, "",
+			DBUS_TIMEOUT_MS, NULL, NULL);
+	} else {
+		dbus_message_iter_abandon_container_if_open(&args, &variant);
+		dbus_message_unref(call);
 	}
 }
 
@@ -966,17 +1022,16 @@ static struct tray_menu *menu_level(void)
 		return NULL;
 	if (open_menu_view->stack->len == 0)
 		return open_menu_view->root;
-	return g_ptr_array_index(open_menu_view->stack,
-		open_menu_view->stack->len - 1);
+	return open_menu_view->stack->data[open_menu_view->stack->len - 1];
 }
 
-static gint all_index_of(const struct tray_item *item)
+static int all_index_of(const struct tray_item *item)
 {
-	g_autoptr(GArray) all = bucket(false, true);
-	for (guint i = 0; i < all->len; i++) {
-		size_t idx = g_array_index(all, size_t, i);
-		if (idx < items->len && g_ptr_array_index(items, idx) == item)
-			return (gint)i;
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
+	for (size_t i = 0; i < all->len; i++) {
+		size_t idx = DOCK_VEC_AT(all, size_t, i);
+		if (idx < items->len && (items)->data[idx] == item)
+			return (int)i;
 	}
 	return -1;
 }
@@ -990,7 +1045,7 @@ struct bar_data {
 static void bar_data_free(atom_widget *widget, void *data)
 {
 	(void)widget;
-	g_free(data);
+	free(data);
 }
 
 static const struct tray_icon *pick_icon(const struct tray_item *item)
@@ -1045,15 +1100,15 @@ static void draw_bar(atom_widget *canvas, struct atom_surface *s,
 	int icon = atom_widget_px(canvas, ICON_PX);
 	if (slot <= 0 || icon <= 0)
 		return;
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) *want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
 	bool chevron = all->len > want_pinned->len;
 	int n = (int)want_pinned->len;
 	for (int i = 0; i < n; i++) {
-		size_t idx = g_array_index(want_pinned, size_t, i);
+		size_t idx = DOCK_VEC_AT(want_pinned, size_t, i);
 		if (idx >= items->len)
 			continue;
-		struct tray_item *item = g_ptr_array_index(items, idx);
+		struct tray_item *item = (items)->data[idx];
 		const struct tray_icon *ic = pick_icon(item);
 		/* Scale to the drawn slot: nearest resample of the 22px art. */
 		int dx = area.x + i * slot + (slot - icon) / 2;
@@ -1062,7 +1117,7 @@ static void draw_bar(atom_widget *canvas, struct atom_surface *s,
 			if (icon == ICON_PX) {
 				blit_icon(s, ic->px, dx, dy);
 			} else {
-				uint32_t *scaled = g_new(uint32_t, (size_t)icon * icon);
+				uint32_t *scaled = tam_reallocarray(NULL, (size_t)icon * icon, sizeof(uint32_t));
 				if (scaled) {
 					for (int y = 0; y < icon; y++) {
 						for (int x = 0; x < icon; x++) {
@@ -1096,7 +1151,7 @@ static void draw_bar(atom_widget *canvas, struct atom_surface *s,
 								(0xffu << 24) | (r << 16) | (gg << 8) | b;
 						}
 					}
-					g_free(scaled);
+					free(scaled);
 				}
 			}
 		} else {
@@ -1135,17 +1190,17 @@ static bool bar_input(atom_widget *canvas, const struct atom_canvas_input *in,
 	if (slot <= 0)
 		return false;
 	int hit = in->x / slot;
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) *want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
 	bool chevron = all->len > want_pinned->len;
-	struct tray_item *item = (hit >= 0 && (guint)hit < want_pinned->len) ?
-		nth_item(want_pinned, (guint)hit) : NULL;
+	struct tray_item *item = (hit >= 0 && (size_t)hit < want_pinned->len) ?
+		nth_item(want_pinned, (size_t)hit) : NULL;
 	int per = atom_widget_px(canvas, 1000);
 	struct atom_rect geom = atom_geometry(canvas);
 	int lx = per > 0 ? (int)(((long)geom.x + in->x) * 1000 / per) : in->x;
 	if (in->button == ATOM_POINTER_LEFT) {
 		if (item && item->item_is_menu) {
-			gint at = all_index_of(item);
+			int at = all_index_of(item);
 			if (at >= 0 && bd->actions.popup(bd->actions.dock, canvas, lx))
 				bd->actions.show_menu(bd->actions.dock, (size_t)at);
 			return true;
@@ -1163,7 +1218,7 @@ static bool bar_input(atom_widget *canvas, const struct atom_canvas_input *in,
 	}
 	if (in->button == ATOM_POINTER_RIGHT) {
 		if (item) {
-			gint at = all_index_of(item);
+			int at = all_index_of(item);
 			if (at >= 0 && bd->actions.popup(bd->actions.dock, canvas, lx))
 				bd->actions.show_menu(bd->actions.dock, (size_t)at);
 			return true;
@@ -1195,9 +1250,9 @@ static bool bar_scroll(atom_widget *canvas, const struct atom_canvas_input *in,
 	if (slot <= 0)
 		return false;
 	int hit = in->x / slot;
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	struct tray_item *item = (hit >= 0 && (guint)hit < want_pinned->len) ?
-		nth_item(want_pinned, (guint)hit) : NULL;
+	DOCK_OWNED(tam_vec_t) *want_pinned = bucket(true, false);
+	struct tray_item *item = (hit >= 0 && (size_t)hit < want_pinned->len) ?
+		nth_item(want_pinned, (size_t)hit) : NULL;
 	if (!item)
 		return false;
 	int delta = in->delta > 0 ? 120 : -120;
@@ -1223,8 +1278,8 @@ static void icon_data_free(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct icon_data *id = data;
-	g_free(id->service);
-	g_free(id);
+	free(id->service);
+	free(id);
 }
 
 static void draw_panel_icon(atom_widget *canvas, struct atom_surface *s,
@@ -1233,8 +1288,8 @@ static void draw_panel_icon(atom_widget *canvas, struct atom_surface *s,
 	struct icon_data *id = data;
 	struct tray_item *found = NULL;
 	if (items && id) {
-		for (guint i = 0; i < items->len; i++) {
-			struct tray_item *item = g_ptr_array_index(items, i);
+		for (size_t i = 0; i < items->len; i++) {
+			struct tray_item *item = (items)->data[i];
 			if (!strcmp(item->service, id->service)) {
 				found = item;
 				break;
@@ -1277,8 +1332,8 @@ static void draw_panel_icon(atom_widget *canvas, struct atom_surface *s,
 
 static atom_widget *icon_canvas(atom_widget *parent, struct tray_item *item)
 {
-	struct icon_data *id = g_new0(struct icon_data, 1);
-	id->service = g_strdup(item->service);
+	struct icon_data *id = calloc(1, sizeof(struct icon_data));
+	id->service = dock_duplicate(item->service);
 	/* No input callback: rows carry explicit buttons. */
 	atom_widget *canvas = atom_canvas_add(parent, draw_panel_icon, id);
 	if (!canvas) {
@@ -1336,22 +1391,22 @@ static void open_clicked(atom_widget *button, void *data)
 static void synth_menu(void)
 {
 	free_menu_view(open_menu_view);
-	struct menu_view *view = g_new0(struct menu_view, 1);
+	struct menu_view *view = calloc(1, sizeof(struct menu_view));
 	view->root = menu_new(0);
-	view->root->label = g_strdup("");
-	view->stack = g_ptr_array_new_with_free_func(NULL);
-	view->title = g_strdup("Fixture");
+	view->root->label = dock_duplicate("");
+	view->stack = dock_list_new(NULL);
+	view->title = dock_duplicate("Fixture");
 	struct tray_menu *open = menu_new(1);
-	open->label = g_strdup("Open");
-	g_ptr_array_add(view->root->children, open);
+	open->label = dock_duplicate("Open");
+	dock_list_add(view->root->children, open);
 	struct tray_menu *sep = menu_new(2);
 	sep->separator = true;
-	g_ptr_array_add(view->root->children, sep);
+	dock_list_add(view->root->children, sep);
 	struct tray_menu *mute = menu_new(3);
-	mute->label = g_strdup("Mute notifications");
-	mute->toggle = g_strdup("checkmark");
+	mute->label = dock_duplicate("Mute notifications");
+	mute->toggle = dock_duplicate("checkmark");
 	mute->toggle_state = 0;
-	g_ptr_array_add(view->root->children, mute);
+	dock_list_add(view->root->children, mute);
 	open_menu_view = view;
 }
 
@@ -1413,9 +1468,9 @@ static void render_item_row(atom_widget *col, struct tray_item *item,
 
 static void render_main(atom_widget *col)
 {
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	g_autoptr(GArray) all = bucket(false, true);
-	g_autofree char *meta = g_strdup_printf("%u pinned · %u in drawer",
+	DOCK_OWNED(tam_vec_t) *want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
+	DOCK_OWNED(char) *meta = dock_format("%zu pinned · %zu in drawer",
 		want_pinned->len, all->len - want_pinned->len);
 	atom_widget *hero = atom_box_add(col, ATOM_HORIZONTAL);
 	atom_box_padding_set(hero, 0);
@@ -1438,7 +1493,7 @@ static void render_main(atom_widget *col)
 		if (want_pinned->len > 0) {
 			atom_widget *head = atom_label_add(col, "PINNED");
 			atom_style(head, "heading");
-			for (guint i = 0; i < want_pinned->len; i++)
+			for (size_t i = 0; i < want_pinned->len; i++)
 				render_item_row(col, nth_item(want_pinned, i),
 					true, true, menu_clicked);
 		}
@@ -1446,7 +1501,7 @@ static void render_main(atom_widget *col)
 			atom_separator_add(col);
 			atom_widget *head = atom_label_add(col, "DRAWER");
 			atom_style(head, "heading");
-			for (guint i = 0; i < all->len; i++) {
+			for (size_t i = 0; i < all->len; i++) {
 				struct tray_item *item = nth_item(all, i);
 				if (list_has(pinned, item->id))
 					continue;
@@ -1456,7 +1511,7 @@ static void render_main(atom_widget *col)
 		atom_separator_add(col);
 		atom_widget *head = atom_label_add(col, "MANAGE");
 		atom_style(head, "heading");
-		for (guint i = 0; i < all->len; i++)
+		for (size_t i = 0; i < all->len; i++)
 			render_item_row(col, nth_item(all, i), true, true, NULL);
 		atom_widget *hint = atom_label_add(col,
 			"Pinned icons stay visible. Hidden icons never show.");
@@ -1478,11 +1533,10 @@ static void render_menu_level(atom_widget *col, void (*close_cb)(void))
 	atom_box_padding_set(head, 0);
 	atom_box_spacing_set(head, 8);
 	atom_widget *back = dock_button_add(head, "‹ Back",
-		menu_row_clicked, GINT_TO_POINTER(-2));
+		menu_row_clicked, (void *)(intptr_t)(-2));
 	(void)back;
 	if (open_menu_view && open_menu_view->stack->len > 0) {
-		struct tray_menu *top = g_ptr_array_index(open_menu_view->stack,
-			open_menu_view->stack->len - 1);
+		struct tray_menu *top = open_menu_view->stack->data[open_menu_view->stack->len - 1];
 		atom_widget *name = atom_label_add(head, top->label);
 		atom_style(name, "title");
 		(void)close_cb;
@@ -1492,12 +1546,12 @@ static void render_menu_level(atom_widget *col, void (*close_cb)(void))
 	}
 	if (!level)
 		return;
-	for (guint i = 0; i < level->children->len; i++) {
-		struct tray_menu *row = g_ptr_array_index(level->children, i);
+	for (size_t i = 0; i < level->children->len; i++) {
+		struct tray_menu *row = (level->children)->data[i];
 		/* Mirror Tray.qml: the root menu hides its title row. */
 		if (open_menu_view->stack->len == 0 && i == 0 &&
 		    row->children->len > 0 && open_menu_view->title &&
-		    !g_ascii_strcasecmp(row->label, open_menu_view->title))
+		    !dock_ascii_compare(row->label, open_menu_view->title))
 			continue;
 		if (!row->visible)
 			continue;
@@ -1505,17 +1559,17 @@ static void render_menu_level(atom_widget *col, void (*close_cb)(void))
 			atom_separator_add(col);
 			continue;
 		}
-		GString *text = g_string_new(NULL);
+		dock_text *text = dock_text_new(NULL);
 		if (!strcmp(row->toggle, "checkmark"))
-			g_string_append(text, row->toggle_state ? "✓ " : "○ ");
+			dock_text_append(text, row->toggle_state ? "✓ " : "○ ");
 		else if (!strcmp(row->toggle, "radio"))
-			g_string_append(text, row->toggle_state ? "● " : "○ ");
-		g_string_append(text, row->label);
+			dock_text_append(text, row->toggle_state ? "● " : "○ ");
+		dock_text_append(text, row->label);
 		if (row->children->len > 0)
-			g_string_append(text, " ›");
-		atom_widget *btn = dock_button_add(col, text->str,
-			menu_row_clicked, GINT_TO_POINTER((int)i));
-		g_string_free(text, true);
+			dock_text_append(text, " ›");
+		atom_widget *btn = dock_button_add(col, text->text,
+			menu_row_clicked, (void *)(intptr_t)i);
+		dock_text_free(text);
 		if (btn && !row->enabled)
 			atom_style(btn, "muted");
 	}
@@ -1524,30 +1578,29 @@ static void render_menu_level(atom_widget *col, void (*close_cb)(void))
 static void menu_row_clicked(atom_widget *button, void *data)
 {
 	(void)button;
-	intptr_t pick = GPOINTER_TO_INT(data);
+	intptr_t pick = (int)(intptr_t)(data);
 	struct tray_panel_view *view = open_panel;
 	if (!view)
 		return;
 	if (pick == -2) {
 		if (open_menu_view && open_menu_view->stack->len > 0) {
-			g_ptr_array_remove_index(open_menu_view->stack,
+			dock_list_remove_at(open_menu_view->stack,
 				open_menu_view->stack->len - 1);
 		} else {
 			/* Back at the menu root returns to the tray view. */
-			free_menu_view(open_menu_view);
-			open_menu_view = NULL;
+			clear_menu();
 		}
 		render_panel();
 		return;
 	}
 	struct tray_menu *level = menu_level();
-	if (!level || pick < 0 || (guint)pick >= level->children->len)
+	if (!level || pick < 0 || (size_t)pick >= level->children->len)
 		return;
-	struct tray_menu *row = g_ptr_array_index(level->children, (guint)pick);
+	struct tray_menu *row = level->children->data[(size_t)pick];
 	if (!row->enabled)
 		return;
 	if (row->children->len > 0) {
-		g_ptr_array_add(open_menu_view->stack, row);
+		dock_list_add(open_menu_view->stack, row);
 		render_panel();
 		return;
 	}
@@ -1590,8 +1643,8 @@ static struct tray_item *find_by_id(const char *id)
 {
 	if (!id || !items)
 		return NULL;
-	for (guint i = 0; i < items->len; i++) {
-		struct tray_item *item = g_ptr_array_index(items, i);
+	for (size_t i = 0; i < items->len; i++) {
+		struct tray_item *item = (items)->data[i];
 		if (item->id && !strcmp(item->id, id))
 			return item;
 	}
@@ -1602,19 +1655,19 @@ bool tray_toggle_pin(const char *id)
 {
 	if (!find_by_id(id) || !pinned || !hidden)
 		return false;
-	for (guint i = 0; i < pinned->len; i++) {
-		if (!strcmp(g_ptr_array_index(pinned, i), id)) {
-			g_ptr_array_remove_index(pinned, i);
+	for (size_t i = 0; i < pinned->len; i++) {
+		if (!strcmp((pinned)->data[i], id)) {
+			dock_list_remove_at(pinned, i);
 			publish();
 			if (open_panel)
 				render_panel();
 			return true;
 		}
 	}
-	g_ptr_array_add(pinned, g_strdup(id));
-	for (guint i = 0; i < hidden->len; i++) {
-		if (!strcmp(g_ptr_array_index(hidden, i), id)) {
-			g_ptr_array_remove_index(hidden, i);
+	dock_list_add(pinned, dock_duplicate(id));
+	for (size_t i = 0; i < hidden->len; i++) {
+		if (!strcmp((hidden)->data[i], id)) {
+			dock_list_remove_at(hidden, i);
 			break;
 		}
 	}
@@ -1628,19 +1681,19 @@ bool tray_toggle_hide(const char *id)
 {
 	if (!find_by_id(id) || !pinned || !hidden)
 		return false;
-	for (guint i = 0; i < hidden->len; i++) {
-		if (!strcmp(g_ptr_array_index(hidden, i), id)) {
-			g_ptr_array_remove_index(hidden, i);
+	for (size_t i = 0; i < hidden->len; i++) {
+		if (!strcmp((hidden)->data[i], id)) {
+			dock_list_remove_at(hidden, i);
 			publish();
 			if (open_panel)
 				render_panel();
 			return true;
 		}
 	}
-	g_ptr_array_add(hidden, g_strdup(id));
-	for (guint i = 0; i < pinned->len; i++) {
-		if (!strcmp(g_ptr_array_index(pinned, i), id)) {
-			g_ptr_array_remove_index(pinned, i);
+	dock_list_add(hidden, dock_duplicate(id));
+	for (size_t i = 0; i < pinned->len; i++) {
+		if (!strcmp((pinned)->data[i], id)) {
+			dock_list_remove_at(pinned, i);
 			break;
 		}
 	}
@@ -1656,14 +1709,14 @@ dock_json *tray_settings_values(void)
 	dock_json *pin = dock_json_new_array();
 	dock_json *hide = dock_json_new_array();
 	if (pinned) {
-		for (guint i = 0; i < pinned->len; i++)
+		for (size_t i = 0; i < pinned->len; i++)
 			dock_json_array_add(pin,
-				dock_json_new_string(g_ptr_array_index(pinned, i)));
+				dock_json_new_string((pinned)->data[i]));
 	}
 	if (hidden) {
-		for (guint i = 0; i < hidden->len; i++)
+		for (size_t i = 0; i < hidden->len; i++)
 			dock_json_array_add(hide,
-				dock_json_new_string(g_ptr_array_index(hidden, i)));
+				dock_json_new_string((hidden)->data[i]));
 	}
 	dock_json_object_add(values, "pinned", pin);
 	dock_json_object_add(values, "hidden", hide);
@@ -1697,7 +1750,7 @@ bool tray_save_settings(const char *path, dock_json *doc,
 			continue;
 		dock_json_object_add(entry, key, dock_json_get(value));
 	}
-	g_autofree char *bytes = g_strconcat(dock_json_format(next, DOCK_JSON_PRETTY), "\n", NULL);
+	DOCK_OWNED(char) *bytes = dock_format("%s\n", dock_json_format(next, DOCK_JSON_PRETTY));
 	dock_json_put(next);
 	return tam_fs_write_atomic(path, bytes, strlen(bytes), TAM_FS_KEEP_MODE,
 		0600) >= 0;
@@ -1709,11 +1762,11 @@ atom_widget *tray_bar_add(atom_widget *row, const struct tray_actions *actions)
 {
 	if (!row || !actions)
 		return NULL;
-	struct bar_data *bd = g_new0(struct bar_data, 1);
+	struct bar_data *bd = calloc(1, sizeof(struct bar_data));
 	bd->actions = *actions;
 	atom_widget *canvas = atom_canvas_add(row, draw_bar, bd);
 	if (!canvas) {
-		g_free(bd);
+		free(bd);
 		return NULL;
 	}
 	atom_canvas_input_set(canvas, bar_input_all, bd);
@@ -1730,8 +1783,8 @@ void tray_bar_sync(atom_widget *canvas)
 {
 	if (!canvas)
 		return;
-	g_autoptr(GArray) want_pinned = bucket(true, false);
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) *want_pinned = bucket(true, false);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
 	bool chevron = all->len > want_pinned->len;
 	int slots = (int)want_pinned->len + (chevron ? 1 : 0);
 	if (slots < 1)
@@ -1750,9 +1803,8 @@ static void panel_destroyed(atom_widget *widget, void *data)
 	panel_timer = 0;
 	if (open_panel == view)
 		open_panel = NULL;
-	free_menu_view(open_menu_view);
-	open_menu_view = NULL;
-	g_free(view);
+	clear_menu();
+	free(view);
 }
 
 static bool panel_tick(void *unused)
@@ -1771,11 +1823,11 @@ static bool open_panel_view(atom_widget *parent, void (*close_cb)(void))
 		return false;
 	atom_expand(root, 1, 1);
 	atom_box_padding_set(root, 0);
-	struct tray_panel_view *view = g_new0(struct tray_panel_view, 1);
+	struct tray_panel_view *view = calloc(1, sizeof(struct tray_panel_view));
 	view->root = root;
 	view->close_cb = close_cb;
 	if (atom_on(root, ATOM_DESTROY, panel_destroyed, view) != 0) {
-		g_free(view);
+		free(view);
 		atom_del(root);
 		return false;
 	}
@@ -1794,8 +1846,7 @@ bool tray_panel(atom_widget *parent, void (*close_cb)(void))
 			render_panel();
 		return open_panel != NULL;
 	}
-	free_menu_view(open_menu_view);
-	open_menu_view = NULL;
+	clear_menu();
 	return open_panel_view(parent, close_cb);
 }
 
@@ -1803,9 +1854,9 @@ bool tray_menu_panel(atom_widget *parent, void (*close_cb)(void), size_t index)
 {
 	if (!parent)
 		return open_menu_view != NULL;
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
 	struct tray_item *item = index < all->len ?
-		nth_item(all, (guint)index) : NULL;
+		nth_item(all, (size_t)index) : NULL;
 	if (!item)
 		return false;
 	if (!open_panel_view(parent, close_cb))
@@ -1835,7 +1886,7 @@ void tray_refresh(void)
 
 bool tray_visible(void)
 {
-	g_autoptr(GArray) all = bucket(false, true);
+	DOCK_OWNED(tam_vec_t) *all = bucket(false, true);
 	return all->len > 0;
 }
 
@@ -1853,7 +1904,7 @@ void tray_update(dock_json *settings, dock_json *layout, bool active)
 {
 	bool was = enabled;
 	enabled = active;
-	offline = g_strcmp0(g_getenv("TAMLINUX_TRAY_OFFLINE"), "1") == 0;
+	offline = dock_strcmp(getenv("TAMLINUX_TRAY_OFFLINE"), "1") == 0;
 	parse_settings(settings);
 	dropbox_in_layout = layout_has_widget(layout, "tamlinux.dropbox");
 	if (!enabled) {
@@ -1869,13 +1920,13 @@ void tray_update(dock_json *settings, dock_json *layout, bool active)
 void tray_start(void (*changed)(void))
 {
 	changed_cb = changed;
-	offline = g_strcmp0(g_getenv("TAMLINUX_TRAY_OFFLINE"), "1") == 0;
+	offline = dock_strcmp(getenv("TAMLINUX_TRAY_OFFLINE"), "1") == 0;
 	if (!pinned)
-		pinned = g_ptr_array_new_with_free_func(g_free);
+		pinned = dock_list_new(free);
 	if (!hidden)
-		hidden = g_ptr_array_new_with_free_func(g_free);
+		hidden = dock_list_new(free);
 	if (!items)
-		items = g_ptr_array_new_with_free_func((GDestroyNotify)free_item);
+		items = dock_list_new(free_item_data);
 	if (offline)
 		load_fixture();
 	else
@@ -1889,12 +1940,11 @@ void tray_stop(void)
 		panel_timer = 0;
 	}
 	stop_bus();
-	free_menu_view(open_menu_view);
-	open_menu_view = NULL;
-	g_clear_pointer(&items, g_ptr_array_unref);
-	g_clear_pointer(&pinned, g_ptr_array_unref);
-	g_clear_pointer(&hidden, g_ptr_array_unref);
-	g_clear_pointer(&tooltip, g_free);
+	clear_menu();
+	DOCK_CLEAR(&items, dock_list_free);
+	DOCK_CLEAR(&pinned, dock_list_free);
+	DOCK_CLEAR(&hidden, dock_list_free);
+	DOCK_CLEAR(&tooltip, free);
 	changed_cb = NULL;
 	enabled = false;
 	open_panel = NULL;

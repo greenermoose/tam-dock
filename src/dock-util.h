@@ -3,7 +3,6 @@
 #define DOCK_UTIL_H
 
 #include <atom/atom.h>
-#include <glib.h>
 #include "dock-json.h"
 #include <stdbool.h>
 #include <stddef.h>

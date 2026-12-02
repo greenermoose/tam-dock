@@ -56,14 +56,13 @@ static void test_secure_cache(void)
 	cache_override = g_build_filename(tmp, "cache", NULL);
 	const char *payload = "{\"ok\":true}";
 	assert(write_private_file("static_cache.json", payload, strlen(payload)));
-	g_autoptr(GBytes) got = read_private_file("static_cache.json", STATIC_CACHE_TTL);
-	assert(got != NULL);
 	gsize len = 0;
-	const char *bytes = g_bytes_get_data(got, &len);
+	g_autofree char *bytes = read_private_file("static_cache.json", STATIC_CACHE_TTL, &len);
+	assert(bytes != NULL);
 	assert(len == strlen(payload));
 	assert(!memcmp(bytes, payload, len));
 	assert(!write_private_file("../escape", payload, strlen(payload)));
-	assert(!read_private_file("../escape", -1));
+	assert(!read_private_file("../escape", -1, &len));
 	g_free(cache_override);
 	cache_override = NULL;
 	g_autofree char *cache_dir = g_build_filename(tmp, "cache", NULL);

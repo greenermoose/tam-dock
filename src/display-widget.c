@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "display-widget.h"
 #include "dock-util.h"
+#include <glib.h>
 
 #include <stdint.h>
 #include <stdio.h>

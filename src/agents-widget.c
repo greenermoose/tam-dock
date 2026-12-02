@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "agents-widget.h"
 #include "dock-util.h"
+#include <glib.h>
 
 #include <ctype.h>
 #include <errno.h>

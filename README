@@ -11,7 +11,11 @@ See ROADMAP.md for the work toward replacing the Tamlinux bar.
 BUILD AND USE
 
   Build with make and test with make test. The C17 build links libtam,
-  tam-atom and GIO. Use ATOM_PREFIX and LIBTAM_PREFIX for
+  tam-atom, libtam D-Bus (dbus-1), and GIO for the desktop-app catalog.
+  The tray, BlueZ, Wi-Fi, and power-profile clients use the native dock
+  event loop. Wi-Fi policy workflows and persistent Bluetooth radio and
+  power-profile settings still use the Tamlinux helpers.
+  Use ATOM_PREFIX and LIBTAM_PREFIX for
   installed dependencies, or the sibling checkouts. The tests use a
   built sibling tam-pane when available. Use libtam 0.20.7 or later
   for asynchronous menu helpers. Build tam-pane

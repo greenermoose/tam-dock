@@ -83,6 +83,7 @@ Preserve the Tamlinux 0.7.8 widget IDs, settings, and helper contracts. Panels o
 | **0.4.1** | Port `tamlinux.disk-speedtest` natively, extend `tam-dock` control socket/CLI (`menu` + `shell`), route `tam-menu` and `tam-shell` bar/menu/panel calls to the selected owner, and suppress Quickshell bar, `menu`, and `panels` under native ownership. [Work record](work/W36-owner-routing) | Development, desktop trial pending |
 | **0.4.2** | Rehearse the pinned source install. Check login, logout, readiness, restart, graphical app launch scope, one owner per command, and a single reservation where requested. [Work record](work/W37-source-install-rehearsal) | Development rehearsed, desktop trial pending |
 | **0.4.3** | Rehearse rollback to Quickshell on tam-pane with the same settings and repeat the desktop checks. Record Fred's parity trial before replacement and before starting the app strip. [Work record](work/W38-rollback-rehearsal) | Development rehearsed, desktop trial pending |
+| **0.4.4** | Native D-Bus tray, BlueZ, NetworkManager and power-profile backends through libtam | Development |
 
 ### Phase PH03 — Grouped app switching (0.5.x) — [P03](plans/P03-grouped-app-switching.md)
 

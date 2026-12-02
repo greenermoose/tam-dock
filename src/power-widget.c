@@ -2,6 +2,9 @@
 #define _GNU_SOURCE
 #include "power-widget.h"
 #include "dock-util.h"
+#include "dock-data.h"
+#include <sys/param.h>
+#include "power-profiles.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -45,7 +48,6 @@ enum power_state {
 enum job_kind {
 	JOB_NONE = 0,
 	JOB_BATTERY,
-	JOB_PROFILES,
 	JOB_ACTION,
 	JOB_LAST = JOB_ACTION
 };
@@ -104,7 +106,7 @@ static bool parse_battery(const char *raw)
 	if (!raw || !*raw)
 		return false;
 	bool seen = false;
-	g_auto(GStrv) lines = g_strsplit(raw, "\n", -1);
+	DOCK_OWNED(string_list) lines = dock_split(raw, "\n", -1);
 	for (size_t i = 0; lines[i]; i++) {
 		if (!*lines[i])
 			continue;
@@ -117,8 +119,8 @@ static bool parse_battery(const char *raw)
 		while (*value == ' ' || *value == '\t')
 			value++;
 		/* Trim one trailing carriage return or whitespace run. */
-		g_autofree char *copy = g_strdup(value);
-		g_strchomp(copy);
+		DOCK_OWNED(char) *copy = dock_duplicate(value);
+		dock_chomp(copy);
 		value = copy;
 		if (!strcmp(key, "percentage")) {
 			long v = 0;
@@ -142,19 +144,19 @@ static bool parse_battery(const char *raw)
 			else
 				state = POWER_UNKNOWN;
 		} else if (!strcmp(key, "rate")) {
-			g_strlcpy(rate, value, sizeof(rate));
+			dock_copy(rate, value, sizeof(rate));
 			seen = true;
 		} else if (!strcmp(key, "size")) {
-			g_strlcpy(size_wh, value, sizeof(size_wh));
+			dock_copy(size_wh, value, sizeof(size_wh));
 			seen = true;
 		} else if (!strcmp(key, "time")) {
-			g_strlcpy(time_left, value, sizeof(time_left));
+			dock_copy(time_left, value, sizeof(time_left));
 			seen = true;
 		} else if (!strcmp(key, "cycles")) {
-			g_strlcpy(cycles, value, sizeof(cycles));
+			dock_copy(cycles, value, sizeof(cycles));
 			seen = true;
 		} else if (!strcmp(key, "threshold")) {
-			g_strlcpy(threshold, value, sizeof(threshold));
+			dock_copy(threshold, value, sizeof(threshold));
 			seen = true;
 		}
 	}
@@ -164,50 +166,6 @@ static bool parse_battery(const char *raw)
 		percentage = -1;
 	}
 	return present;
-}
-
-/* Parses `tam-powerprofiles-list --active-state` output. Transient empty
- * payloads keep the previous list so the picker never blinks out. */
-static void parse_profiles(const char *raw, long previous)
-{
-	if (!raw || !*raw)
-		return;
-	char *names[PROFILE_LIMIT];
-	size_t count = 0;
-	char active[64] = "";
-	g_auto(GStrv) lines = g_strsplit(raw, "\n", -1);
-	for (size_t i = 0; lines[i] && count < PROFILE_LIMIT; i++) {
-		g_autofree char *line = g_strdup(lines[i]);
-		g_strstrip(line);
-		if (!*line)
-			continue;
-		/* Rows without a tab are corrupt helper output, not profiles. */
-		char *tab = strchr(line, '\t');
-		if (!tab)
-			continue;
-		*tab = '\0';
-		char *name = line;
-		g_strchomp(name);
-		bool is_active = !strcmp(tab + 1, "1");
-		if (!*name)
-			continue;
-		names[count++] = g_strdup(name);
-		if (is_active)
-			g_strlcpy(active, name, sizeof(active));
-	}
-	if (count == 0) {
-		for (size_t i = 0; i < count; i++)
-			g_free(names[i]);
-		return;
-	}
-	for (size_t i = 0; i < profile_count; i++)
-		g_free(profiles[i]);
-	for (size_t i = 0; i < count; i++)
-		profiles[i] = names[i];
-	profile_count = count;
-	if (active[0])
-		g_strlcpy(active_profile, active, sizeof(active_profile));
-	profile_cursor = clamp_index((int)previous, profile_count);
 }
 
 /* Snap the cursor to the active profile when the panel opens, mirroring
@@ -289,7 +247,7 @@ static const char *mode_label(void)
 static void clear_profiles(void)
 {
 	for (size_t i = 0; i < profile_count; i++)
-		g_free(profiles[i]);
+		free(profiles[i]);
 	profile_count = 0;
 	active_profile[0] = '\0';
 	profile_cursor = 0;
@@ -302,26 +260,26 @@ static char *build_tooltip(void)
 {
 	if (!present)
 		return NULL;
-	g_autofree char *head = percentage >= 0 ?
-		g_strdup_printf("Battery %d%% · %s", percentage, mode_label()) :
-		g_strdup_printf("Battery · %s", mode_label());
-	g_autofree char *detail = NULL;
+	DOCK_OWNED(char) *head = percentage >= 0 ?
+		dock_format("Battery %d%% · %s", percentage, mode_label()) :
+		dock_format("Battery · %s", mode_label());
+	DOCK_OWNED(char) *detail = NULL;
 	if (threshold_active() && threshold[0])
-		detail = g_strdup_printf("Holding at %s", threshold);
+		detail = dock_format("Holding at %s", threshold);
 	else if (time_left[0] && !battery_full())
-		detail = g_strdup_printf("%s %s", time_left,
+		detail = dock_format("%s %s", time_left,
 			discharging() ? "left" : "to full");
 	else if (rate[0] && !battery_full())
-		detail = g_strdup(rate);
+		detail = dock_duplicate(rate);
 	if (detail)
-		return g_strdup_printf("%s\n%s", head, detail);
-	return g_steal_pointer(&head);
+		return dock_format("%s\n%s", head, detail);
+	return dock_take_string(&head);
 }
 
 static void publish(void)
 {
-	g_strlcpy(glyph_buf, battery_glyph(), sizeof(glyph_buf));
-	g_free(tooltip);
+	dock_copy(glyph_buf, battery_glyph(), sizeof(glyph_buf));
+	free(tooltip);
 	tooltip = build_tooltip();
 	if (changed_cb)
 		changed_cb();
@@ -364,15 +322,15 @@ static void bump_spawn(void)
 {
 	if (!spawn_count_env)
 		return;
-	const char *cur = g_getenv(spawn_count_env);
+	const char *cur = getenv(spawn_count_env);
 	int n = cur ? atoi(cur) : 0;
-	g_autofree char *next = g_strdup_printf("%d", n + 1);
-	g_setenv(spawn_count_env, next, true);
+	DOCK_OWNED(char) *next = dock_format("%d", n + 1);
+	setenv(spawn_count_env, next, true);
 }
 
 static void clear_job(enum job_kind kind)
 {
-	g_clear_pointer(&jobs[kind], tam_exec_finish);
+	DOCK_CLEAR(&jobs[kind], tam_exec_finish);
 }
 
 /* Closed-env poll, mirroring the display widget. Falls back to the bare
@@ -385,24 +343,24 @@ static bool start_helper(enum job_kind kind, const char *command,
 	if (jobs[kind] || offline)
 		return false;
 	bump_spawn();
-	g_autofree char *resolved = g_find_program_in_path(command);
-	g_auto(GStrv) env = closed_env_argv();
-	GPtrArray *argv = g_ptr_array_new();
+	DOCK_OWNED(char) *resolved = tam_which(command);
+	DOCK_OWNED(string_list) env = closed_env_argv();
+	dock_list *argv = dock_list_new(NULL);
 	for (size_t i = 0; env[i]; i++)
-		g_ptr_array_add(argv, env[i]);
-	g_ptr_array_add(argv, resolved ? resolved : (char *)command);
+		dock_list_add(argv, env[i]);
+	dock_list_add(argv, resolved ? resolved : (char *)command);
 	if (extra) {
 		for (size_t i = 0; extra[i]; i++)
-			g_ptr_array_add(argv, (char *)extra[i]);
+			dock_list_add(argv, (char *)extra[i]);
 	}
-	g_ptr_array_add(argv, NULL);
+	dock_list_add(argv, NULL);
 	tam_exec_opts_t opts = {
 		.timeout_ms = timeout_ms,
 		.max_output = OUTPUT_LIMIT
 	};
-	jobs[kind] = tam_exec_start(atom_main_loop(), (const char *const *)argv->pdata,
+	jobs[kind] = tam_exec_start(atom_main_loop(), (const char *const *)argv->data,
 		&opts, done, data);
-	g_ptr_array_free(argv, true);
+	dock_list_free(argv);
 	return jobs[kind] != NULL;
 }
 
@@ -424,7 +382,7 @@ static void battery_done(tam_exec_result_t *res, void *data)
 	const char *text = response_text(res);
 	if (!text)
 		return;
-	g_autofree char *raw = g_strndup(text, res->stdout_len);
+	DOCK_OWNED(char) *raw = strndup(text, res->stdout_len);
 	/* Keep the last known reading when a refresh returns nothing,
 	 * which happens around AC plug/unplug transitions. */
 	if (!*raw)
@@ -435,15 +393,19 @@ static void battery_done(tam_exec_result_t *res, void *data)
 		render_panel();
 }
 
-static void profiles_done(tam_exec_result_t *res, void *data)
+static void update_profiles(const struct dock_profiles *current)
 {
-	(void)data;
-	clear_job(JOB_PROFILES);
-	const char *text = response_text(res);
-	if (!text)
-		return;
-	g_autofree char *raw = g_strndup(text, res->stdout_len);
-	parse_profiles(raw, profile_cursor);
+	long previous = profile_cursor;
+	clear_profiles();
+	for (size_t i = 0; i < current->count && i < sizeof profiles / sizeof *profiles; ++i)
+		profiles[profile_count++] = dock_duplicate(current->names[i]);
+	dock_copy(active_profile, current->active, sizeof active_profile);
+	profile_cursor = clamp_index((int)previous, profile_count);
+}
+
+static void profiles_changed(void)
+{
+	update_profiles(dock_profiles_current());
 	publish();
 	if (open_panel)
 		render_panel();
@@ -453,7 +415,7 @@ static void poll_battery(void)
 {
 	if (offline || !enabled)
 		return;
-	g_autofree char *helper = dock_tam_helper("tam-battery-status");
+	DOCK_OWNED(char) *helper = dock_tam_helper("tam-battery-status");
 	const char *argv0 = helper ? helper : "/usr/bin/tamlinux/tam-battery-status";
 	const char *const extra[] = { "--shell", NULL };
 	start_helper(JOB_BATTERY, argv0, extra, battery_done, NULL, 5000);
@@ -461,12 +423,8 @@ static void poll_battery(void)
 
 static void poll_profiles(void)
 {
-	if (offline || !enabled)
-		return;
-	g_autofree char *helper = dock_tam_helper("tam-powerprofiles-list");
-	const char *argv0 = helper ? helper : "/usr/bin/tamlinux/tam-powerprofiles-list";
-	const char *const extra[] = { "--active-state", NULL };
-	start_helper(JOB_PROFILES, argv0, extra, profiles_done, NULL, 5000);
+	if (!offline && enabled)
+		dock_profiles_refresh();
 }
 
 static void action_done(tam_exec_result_t *res, void *data)
@@ -503,7 +461,7 @@ static bool panel_tick(void *unused)
 
 static bool load_fixture(void)
 {
-	const char *path = g_getenv("TAMLINUX_POWER_FIXTURE");
+	const char *path = getenv("TAMLINUX_POWER_FIXTURE");
 	if (!path || !*path)
 		return false;
 	dock_json *doc = dock_json_read_file(path, OUTPUT_LIMIT,
@@ -521,7 +479,7 @@ static bool load_fixture(void)
 		publish();
 		return true;
 	}
-	g_autofree char *raw = g_strdup_printf(
+	DOCK_OWNED(char) *raw = dock_format(
 		"percentage\t%s\nstate\t%s\nrate\t%s\nsize\t%s\n"
 		"time\t%s\ncycles\t%s\nthreshold\t%s\n",
 		dock_json_str(bat, "percentage", ""),
@@ -542,9 +500,9 @@ static bool load_fixture(void)
 				dock_json_array_get_idx(profs, i));
 			if (!name || !*name)
 				continue;
-			profiles[profile_count++] = g_strdup(name);
+			profiles[profile_count++] = dock_duplicate(name);
 		}
-		g_strlcpy(active_profile,
+		dock_copy(active_profile,
 			dock_json_str(doc, "active_profile", ""),
 			sizeof(active_profile));
 		profile_cursor = clamp_index((int)previous, profile_count);
@@ -579,7 +537,7 @@ static void set_profile(const char *profile)
 	if (!profile || !*profile || !present)
 		return;
 	if (offline) {
-		g_strlcpy(active_profile, profile, sizeof(active_profile));
+		dock_copy(active_profile, profile, sizeof(active_profile));
 		for (size_t i = 0; i < profile_count; i++) {
 			if (!strcmp(profiles[i], profile)) {
 				profile_cursor = (long)i;
@@ -591,7 +549,7 @@ static void set_profile(const char *profile)
 			render_panel();
 		return;
 	}
-	g_autofree char *helper = dock_tam_helper("tam-powerprofiles-set");
+	DOCK_OWNED(char) *helper = dock_tam_helper("tam-powerprofiles-set");
 	const char *argv0 = helper ? helper : "/usr/bin/tamlinux/tam-powerprofiles-set";
 	const char *source = discharging() ? "battery" : "ac";
 	const char *argv[] = { argv0, source, profile, NULL };
@@ -600,16 +558,16 @@ static void set_profile(const char *profile)
 		.timeout_ms = 5000,
 		.max_output = OUTPUT_LIMIT
 	};
-	g_auto(GStrv) env = closed_env_argv();
-	GPtrArray *full = g_ptr_array_new();
+	DOCK_OWNED(string_list) env = closed_env_argv();
+	dock_list *full = dock_list_new(NULL);
 	for (size_t i = 0; env[i]; i++)
-		g_ptr_array_add(full, env[i]);
+		dock_list_add(full, env[i]);
 	for (size_t i = 0; argv[i]; i++)
-		g_ptr_array_add(full, (char *)argv[i]);
-	g_ptr_array_add(full, NULL);
+		dock_list_add(full, (char *)argv[i]);
+	dock_list_add(full, NULL);
 	jobs[JOB_ACTION] = tam_exec_start(atom_main_loop(),
-		(const char *const *)full->pdata, &opts, action_done, NULL);
-	g_ptr_array_free(full, true);
+		(const char *const *)full->data, &opts, action_done, NULL);
+	dock_list_free(full);
 }
 
 static void profile_clicked(atom_widget *button, void *data)
@@ -663,7 +621,7 @@ bool power_save_settings(const char *path, dock_json *doc,
 			continue;
 		dock_json_object_add(entry, key, dock_json_get(value));
 	}
-	g_autofree char *bytes = g_strconcat(dock_json_format(next, DOCK_JSON_PRETTY), "\n", NULL);
+	DOCK_OWNED(char) *bytes = dock_format("%s\n", dock_json_format(next, DOCK_JSON_PRETTY));
 	dock_json_put(next);
 	if (!bytes)
 		return false;
@@ -708,11 +666,11 @@ static void render_panel(void)
 	atom_box_spacing_set(hero_text, 2);
 	atom_widget *title = atom_label_add(hero_text, "Battery");
 	atom_style(title, "title");
-	g_autofree char *status = g_ascii_strup(mode_label(), -1);
+	DOCK_OWNED(char) *status = dock_case_copy(mode_label(), -1, true);
 	atom_widget *status_l = atom_label_add(hero_text, status);
 	atom_style(status_l, "muted");
-	g_autofree char *pct = percentage >= 0 ?
-		g_strdup_printf("%d%%", percentage) : g_strdup("—");
+	DOCK_OWNED(char) *pct = percentage >= 0 ?
+		dock_format("%d%%", percentage) : dock_duplicate("—");
 	atom_widget *pct_l = atom_label_add(hero, pct);
 	atom_style(pct_l, "title");
 
@@ -736,19 +694,19 @@ static void render_panel(void)
 	atom_widget *l2 = atom_label_add(left, "Charge cycles");
 	atom_style(l2, "muted");
 	atom_label_add(left, cycles[0] ? cycles : "—");
-	g_autofree char *rlabel = g_strdup(threshold_active() ? "Charge limit" :
+	DOCK_OWNED(char) *rlabel = dock_duplicate(threshold_active() ? "Charge limit" :
 		(discharging() ? "Time left" : "Time to full"));
 	atom_widget *l3 = atom_label_add(right, rlabel);
 	atom_style(l3, "muted");
-	g_autofree char *rvalue = g_strdup(threshold_active() ?
+	DOCK_OWNED(char) *rvalue = dock_duplicate(threshold_active() ?
 		(threshold[0] ? threshold : "-") :
 		(flow_idle ? "-" : (time_left[0] ? time_left : "—")));
 	atom_label_add(right, rvalue);
-	g_autofree char *slabel = g_strdup(threshold_active() ? "Battery state" :
+	DOCK_OWNED(char) *slabel = dock_duplicate(threshold_active() ? "Battery state" :
 		(discharging() ? "Discharging" : "Charging"));
 	atom_widget *l4 = atom_label_add(right, slabel);
 	atom_style(l4, "muted");
-	g_autofree char *svalue = g_strdup(threshold_active() ? "Holding" :
+	DOCK_OWNED(char) *svalue = dock_duplicate(threshold_active() ? "Holding" :
 		(battery_full() ? "-" : (rate[0] ? rate : "")));
 	atom_label_add(right, svalue);
 
@@ -769,7 +727,7 @@ static void render_panel(void)
 	}
 	for (size_t i = 0; i < profile_count; i++) {
 		const char *name = profiles[i];
-		g_autofree char *text = g_strdup_printf("%s %s",
+		DOCK_OWNED(char) *text = dock_format("%s %s",
 			profile_glyph(name), name);
 		atom_widget *btn = dock_button_add(row, text,
 			profile_clicked, (void *)name);
@@ -778,7 +736,7 @@ static void render_panel(void)
 		if (!strcmp(name, active_profile))
 			atom_style(btn, "active");
 		atom_expand(btn, 1, 0);
-		g_autofree char *tip = g_strdup_printf(
+		DOCK_OWNED(char) *tip = dock_format(
 			"Use the %s power profile", name);
 		atom_tooltip_set(btn, tip);
 	}
@@ -802,7 +760,7 @@ static void panel_destroyed(atom_widget *widget, void *data)
 		atom_loop_timer_cancel(atom_main_loop(), view->poll_timer);
 	if (open_panel == view)
 		open_panel = NULL;
-	g_free(view);
+	free(view);
 }
 
 bool power_panel(atom_widget *parent, void (*close_cb)(void))
@@ -817,11 +775,11 @@ bool power_panel(atom_widget *parent, void (*close_cb)(void))
 		return false;
 	atom_expand(root, 1, 1);
 	atom_box_padding_set(root, 0);
-	struct panel_view *view = g_new0(struct panel_view, 1);
+	struct panel_view *view = calloc(1, sizeof(struct panel_view));
 	view->root = root;
 	view->close_cb = close_cb;
 	if (atom_on(root, ATOM_DESTROY, panel_destroyed, view) != 0) {
-		g_free(view);
+		free(view);
 		atom_del(root);
 		return false;
 	}
@@ -860,7 +818,11 @@ void power_update(dock_json *settings, bool active)
 		show_percentage = dock_json_get_boolean(show);
 	bool was = enabled;
 	enabled = active;
-	offline = g_strcmp0(g_getenv("TAMLINUX_POWER_OFFLINE"), "1") == 0;
+	offline = dock_strcmp(getenv("TAMLINUX_POWER_OFFLINE"), "1") == 0;
+	if (!enabled || offline)
+		dock_profiles_unsubscribe(DOCK_PROFILE_POWER);
+	else
+		dock_profiles_subscribe(DOCK_PROFILE_POWER, profiles_changed);
 	if (!enabled) {
 		if (status_timer) {
 			atom_loop_timer_cancel(atom_main_loop(), status_timer);
@@ -886,8 +848,8 @@ void power_update(dock_json *settings, bool active)
 void power_start(void (*changed)(void))
 {
 	changed_cb = changed;
-	offline = g_strcmp0(g_getenv("TAMLINUX_POWER_OFFLINE"), "1") == 0;
-	spawn_count_env = g_strdup(g_getenv("TAMLINUX_POWER_SPAWN_COUNT"));
+	offline = dock_strcmp(getenv("TAMLINUX_POWER_OFFLINE"), "1") == 0;
+	spawn_count_env = dock_duplicate(getenv("TAMLINUX_POWER_SPAWN_COUNT"));
 	show_percentage = false;
 	present = false;
 	state = POWER_UNKNOWN;
@@ -903,6 +865,7 @@ void power_start(void (*changed)(void))
 
 void power_stop(void)
 {
+	dock_profiles_unsubscribe(DOCK_PROFILE_POWER);
 	if (status_timer) {
 		atom_loop_timer_cancel(atom_main_loop(), status_timer);
 		status_timer = 0;
@@ -910,8 +873,8 @@ void power_stop(void)
 	for (int i = 0; i <= JOB_LAST; i++)
 		clear_job(i);
 	clear_profiles();
-	g_clear_pointer(&tooltip, g_free);
-	g_clear_pointer(&spawn_count_env, g_free);
+	DOCK_CLEAR(&tooltip, free);
+	DOCK_CLEAR(&spawn_count_env, free);
 	changed_cb = NULL;
 	enabled = false;
 	open_panel = NULL;

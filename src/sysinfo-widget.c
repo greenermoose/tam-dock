@@ -2,6 +2,9 @@
 #define _GNU_SOURCE
 #include "sysinfo-widget.h"
 #include "dock-util.h"
+#include "dock-data.h"
+#include <sys/param.h>
+#include "power-profiles.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -42,8 +45,8 @@ struct panel_view {
 	atom_widget *content;
 	atom_widget *phrase_label;
 	void (*close_cb)(void);
-	guint refresh_timer;
-	guint phrase_timer;
+	size_t refresh_timer;
+	size_t phrase_timer;
 	size_t phrase_index;
 };
 
@@ -52,31 +55,41 @@ static bool offline;
 static void (*changed_cb)(void);
 static dock_json *stats;
 static char *tooltip;
-static gint64 last_probe_ms;
+static int64_t last_probe_ms;
 static struct panel_view *open_panel;
-static tam_exec_proc_t *profile_job;
 static char *cache_override;
 
 /* ---------- small helpers ---------- */
 
-static gint64 now_ms(void)
+static int compare_string_slots(const void *a, const void *b)
 {
-	return g_get_real_time() / 1000;
+	return dock_strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static bool is_directory(const char *path)
+{
+	struct stat info;
+	return path && stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+
+static int64_t now_ms(void)
+{
+	return dock_wall_us() / 1000;
 }
 
 static char *read_file_trim(const char *path, const char *fallback)
 {
-	g_autofree char *raw = NULL;
-	gsize len = 0;
-	if (!path || !g_file_get_contents(path, &raw, &len, NULL) || !raw)
-		return g_strdup(fallback ? fallback : "");
-	g_strstrip(raw);
-	return g_steal_pointer(&raw);
+	DOCK_OWNED(char) *raw = NULL;
+	size_t len = 0;
+	if (!path || !(raw = tam_fs_read(path, 1 << 20, &len)) || !raw)
+		return dock_duplicate(fallback ? fallback : "");
+	dock_strip(raw);
+	return dock_take_string(&raw);
 }
 
 static char *read_child(const char *dir, const char *name, const char *fallback)
 {
-	g_autofree char *path = g_build_filename(dir, name, NULL);
+	DOCK_OWNED(char) *path = dock_path(dir, name, NULL);
 	return read_file_trim(path, fallback);
 }
 
@@ -103,21 +116,21 @@ static long parse_long(const char *s, long fallback)
 static char *join_spaced(char *s)
 {
 	if (!s)
-		return g_strdup("");
-	GString *out = g_string_new(NULL);
+		return dock_duplicate("");
+	dock_text *out = dock_text_new(NULL);
 	bool space = false;
 	for (const char *p = s; *p; p++) {
-		if (g_ascii_isspace(*p)) {
-			space = out->len > 0;
+		if (ascii_space(*p)) {
+			space = dock_text_len(out) > 0;
 			continue;
 		}
 		if (space) {
-			g_string_append_c(out, ' ');
+			dock_text_char(out, ' ');
 			space = false;
 		}
-		g_string_append_c(out, *p);
+		dock_text_char(out, *p);
 	}
-	return g_string_free(out, false);
+	return dock_text_take(out);
 }
 
 static bool glob_foreach(const char *pattern, void (*fn)(const char *path, void *data), void *data)
@@ -139,14 +152,15 @@ static bool glob_foreach(const char *pattern, void (*fn)(const char *path, void 
 static char *cache_dir_path(void)
 {
 	if (cache_override && *cache_override)
-		return g_strdup(cache_override);
-	const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-	if (runtime && *runtime && g_file_test(runtime, G_FILE_TEST_IS_DIR))
-		return g_build_filename(runtime, "tamlinux", "sysinfo", NULL);
-	const char *cache = g_getenv("XDG_CACHE_HOME");
+		return dock_duplicate(cache_override);
+	const char *runtime = getenv("XDG_RUNTIME_DIR");
+	if (runtime && *runtime && is_directory(runtime))
+		return dock_path(runtime, "tamlinux", "sysinfo", NULL);
+	const char *cache = getenv("XDG_CACHE_HOME");
 	if (cache && *cache)
-		return g_build_filename(cache, "tamlinux", "sysinfo", NULL);
-	return g_build_filename(g_get_home_dir(), ".cache", "tamlinux", "sysinfo", NULL);
+		return dock_path(cache, "tamlinux", "sysinfo", NULL);
+	DOCK_OWNED(char) *home = dock_home_dir();
+	return dock_path(home, ".cache", "tamlinux", "sysinfo", NULL);
 }
 
 static bool safe_cache_name(const char *name)
@@ -157,8 +171,8 @@ static bool safe_cache_name(const char *name)
 
 static int open_cache_dir(void)
 {
-	g_autofree char *path = cache_dir_path();
-	if (g_mkdir_with_parents(path, 0700) != 0 && errno != EEXIST)
+	DOCK_OWNED(char) *path = cache_dir_path();
+	if (!tam_fs_mkdir_p(path, 0700) && errno != EEXIST)
 		return -1;
 	int dfd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (dfd < 0)
@@ -179,8 +193,12 @@ static bool write_private_file(const char *name, const void *data, size_t len)
 	int dfd = open_cache_dir();
 	if (dfd < 0)
 		return false;
-	guint32 rnd = g_random_int();
-	g_autofree char *temp = g_strdup_printf(".%s.%08x.tmp", name, rnd);
+	uint32_t rnd;
+	if (tam_random_bytes(&rnd, sizeof rnd) < 0) {
+		close(dfd);
+		return false;
+	}
+	DOCK_OWNED(char) *temp = dock_format(".%s.%08x.tmp", name, rnd);
 	bool ok = false;
 	int fd = openat(dfd, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	if (fd >= 0) {
@@ -213,14 +231,14 @@ static bool write_private_file(const char *name, const void *data, size_t len)
 	return ok;
 }
 
-static GBytes *read_private_file(const char *name, double max_age)
+static char *read_private_file(const char *name, double max_age, size_t *length)
 {
 	if (!safe_cache_name(name))
 		return NULL;
 	int dfd = open_cache_dir();
 	if (dfd < 0)
 		return NULL;
-	GBytes *out = NULL;
+	char *out = NULL;
 	int fd = openat(dfd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
 	if (fd >= 0) {
 		struct stat st;
@@ -228,11 +246,12 @@ static GBytes *read_private_file(const char *name, double max_age)
 		    st.st_uid == getuid() && (st.st_mode & 077) == 0 &&
 		    st.st_size <= MAX_CACHE_BYTES &&
 		    (max_age < 0 || (time(NULL) - st.st_mtime) <= max_age)) {
-			g_autofree char *buf = g_malloc((size_t)st.st_size + 1);
-			ssize_t n = read(fd, buf, (size_t)st.st_size);
+			DOCK_OWNED(char) *buf = malloc((size_t)st.st_size + 1);
+			ssize_t n = buf ? read(fd, buf, (size_t)st.st_size) : -1;
 			if (n == st.st_size) {
 				buf[n] = '\0';
-				out = g_bytes_new_take(g_steal_pointer(&buf), (size_t)n);
+				out = dock_take_string(&buf);
+				*length = (size_t)n;
 			}
 		}
 		close(fd);
@@ -249,8 +268,8 @@ static char *format_uptime(double seconds)
 	int mins = (int)(fmod(seconds, 3600.0) / 60.0);
 	int days = total_h / 24;
 	if (days > 0)
-		return g_strdup_printf("%dd %dh %dm", days, total_h % 24, mins);
-	return g_strdup_printf("%dh %dm", total_h, mins);
+		return dock_format("%dd %dh %dm", days, total_h % 24, mins);
+	return dock_format("%dh %dm", total_h, mins);
 }
 
 static double cpu_usage_from_delta(const double *prev, const double *cur, size_t n)
@@ -275,8 +294,8 @@ static char *format_temp(dock_json *obj, const char *key)
 {
 	dock_json *v = dock_json_member(obj, key);
 	if (!dock_json_is_type(v, DOCK_JSON_DOUBLE) && !dock_json_is_type(v, DOCK_JSON_INT))
-		return g_strdup("--");
-	return g_strdup_printf("%.1f\xc2\xb0""C", dock_json_get_double(v));
+		return dock_duplicate("--");
+	return dock_format("%.1f\xc2\xb0""C", dock_json_get_double(v));
 }
 
 static char *build_tooltip(dock_json *doc)
@@ -288,43 +307,43 @@ static char *build_tooltip(dock_json *doc)
 	dock_json *network = dock_json_member(doc, "network");
 	const char *vendor = dock_json_str(system, "vendor", "");
 	const char *product = dock_json_str(system, "product", "");
-	g_autofree char *prod = (*product)
-		? g_strdup_printf("%s%s%s", vendor, *vendor ? " " : "", product)
-		: g_strdup("System Hardware");
-	g_autofree char *cpu_s = NULL;
+	DOCK_OWNED(char) *prod = (*product)
+		? dock_format("%s%s%s", vendor, *vendor ? " " : "", product)
+		: dock_duplicate("System Hardware");
+	DOCK_OWNED(char) *cpu_s = NULL;
 	dock_json *usage = dock_json_member(cpu, "usage_percent");
 	if (dock_json_is_type(usage, DOCK_JSON_DOUBLE) || dock_json_is_type(usage, DOCK_JSON_INT))
-		cpu_s = g_strdup_printf("%.1f%%", dock_json_get_double(usage));
+		cpu_s = dock_format("%.1f%%", dock_json_get_double(usage));
 	else
-		cpu_s = g_strdup("--");
-	g_autofree char *ram_s = NULL;
+		cpu_s = dock_duplicate("--");
+	DOCK_OWNED(char) *ram_s = NULL;
 	dock_json *avail = dock_json_member(memory, "avail_gb");
 	if (dock_json_is_type(avail, DOCK_JSON_DOUBLE) || dock_json_is_type(avail, DOCK_JSON_INT))
-		ram_s = g_strdup_printf("%.1f GB available", dock_json_get_double(avail));
+		ram_s = dock_format("%.1f GB available", dock_json_get_double(avail));
 	else
-		ram_s = g_strdup("--");
-	g_autofree char *disk_s = NULL;
+		ram_s = dock_duplicate("--");
+	DOCK_OWNED(char) *disk_s = NULL;
 	dock_json *free_gb = dock_json_member(storage, "free_gb");
 	if (dock_json_is_type(free_gb, DOCK_JSON_DOUBLE) || dock_json_is_type(free_gb, DOCK_JSON_INT))
-		disk_s = g_strdup_printf("%.1f GB free", dock_json_get_double(free_gb));
+		disk_s = dock_format("%.1f GB free", dock_json_get_double(free_gb));
 	else
-		disk_s = g_strdup("--");
-	g_autofree char *net_s = NULL;
+		disk_s = dock_duplicate("--");
+	DOCK_OWNED(char) *net_s = NULL;
 	if (dock_json_get_boolean(dock_json_member(network, "available"))) {
 		const char *iface = dock_json_str(network, "iface", "?");
 		dock_json *rx = dock_json_member(network, "rx_kbps");
 		dock_json *tx = dock_json_member(network, "tx_kbps");
-		g_autofree char *rx_s = (dock_json_is_type(rx, DOCK_JSON_DOUBLE) ||
+		DOCK_OWNED(char) *rx_s = (dock_json_is_type(rx, DOCK_JSON_DOUBLE) ||
 			dock_json_is_type(rx, DOCK_JSON_INT))
-			? g_strdup_printf("%.1f", dock_json_get_double(rx)) : g_strdup("--");
-		g_autofree char *tx_s = (dock_json_is_type(tx, DOCK_JSON_DOUBLE) ||
+			? dock_format("%.1f", dock_json_get_double(rx)) : dock_duplicate("--");
+		DOCK_OWNED(char) *tx_s = (dock_json_is_type(tx, DOCK_JSON_DOUBLE) ||
 			dock_json_is_type(tx, DOCK_JSON_INT))
-			? g_strdup_printf("%.1f", dock_json_get_double(tx)) : g_strdup("--");
-		net_s = g_strdup_printf("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s", iface, rx_s, tx_s);
+			? dock_format("%.1f", dock_json_get_double(tx)) : dock_duplicate("--");
+		net_s = dock_format("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s", iface, rx_s, tx_s);
 	} else {
-		net_s = g_strdup("net unavailable");
+		net_s = dock_duplicate("net unavailable");
 	}
-	return g_strdup_printf("%s\nCPU %s \xc2\xb7 RAM %s \xc2\xb7 Disk %s \xc2\xb7 %s\n\nfred.sysinfo v%s",
+	return dock_format("%s\nCPU %s \xc2\xb7 RAM %s \xc2\xb7 Disk %s \xc2\xb7 %s\n\nfred.sysinfo v%s",
 		prod, cpu_s, ram_s, disk_s, net_s, SYSINFO_VERSION);
 }
 
@@ -364,37 +383,37 @@ static void short_cpu_model(char *model)
 			memmove(hit, hit + n, strlen(hit + n) + 1);
 		}
 	}
-	g_autofree char *clean = join_spaced(model);
-	g_strlcpy(model, clean, 256);
-	if (g_str_has_prefix(model, "AMD "))
+	DOCK_OWNED(char) *clean = join_spaced(model);
+	dock_copy(model, clean, 256);
+	if (dock_has_prefix(model, "AMD "))
 		memmove(model, model + 4, strlen(model + 4) + 1);
-	else if (g_str_has_prefix(model, "Intel "))
+	else if (dock_has_prefix(model, "Intel "))
 		memmove(model, model + 6, strlen(model + 6) + 1);
 }
 
 static void collect_core_id(const char *path, void *data)
 {
-	GHashTable *ids = data;
-	g_autofree char *v = read_file_trim(path, "");
+	dock_table *ids = data;
+	DOCK_OWNED(char) *v = read_file_trim(path, "");
 	if (*v)
-		g_hash_table_add(ids, g_strdup(v));
+		dock_table_put(ids, v, NULL);
 }
 
 struct cache_acc {
-	GHashTable *slices;
+	dock_table *slices;
 };
 
 static void collect_cache_index(const char *path, void *data)
 {
 	struct cache_acc *acc = data;
-	g_autofree char *lvl = read_child(path, "level", "");
-	g_autofree char *sz = read_child(path, "size", "");
-	g_autofree char *cid = read_child(path, "id", "");
+	DOCK_OWNED(char) *lvl = read_child(path, "level", "");
+	DOCK_OWNED(char) *sz = read_child(path, "size", "");
+	DOCK_OWNED(char) *cid = read_child(path, "id", "");
 	if (!*lvl || !*sz)
 		return;
-	g_autofree char *base = g_path_get_basename(path);
-	g_autofree char *key = g_strdup_printf("%s:%s", lvl, *cid ? cid : base);
-	g_hash_table_insert(acc->slices, g_steal_pointer(&key), g_steal_pointer(&sz));
+	DOCK_OWNED(char) *base = dock_basename(path);
+	DOCK_OWNED(char) *key = dock_format("%s:%s", lvl, *cid ? cid : base);
+	dock_table_put(acc->slices, key, dock_take_string(&sz));
 }
 
 static dock_json *cpu_static(void)
@@ -402,46 +421,46 @@ static dock_json *cpu_static(void)
 	dock_json *cpu = dock_json_new_object();
 	char full[256] = "Generic CPU";
 	int threads = 0;
-	g_autofree char *cpuinfo = NULL;
-	if (g_file_get_contents("/proc/cpuinfo", &cpuinfo, NULL, NULL) && cpuinfo) {
-		g_auto(GStrv) lines = g_strsplit(cpuinfo, "\n", -1);
+	DOCK_OWNED(char) *cpuinfo = NULL;
+	if ((cpuinfo = tam_fs_read("/proc/cpuinfo", 1 << 20, NULL)) && cpuinfo) {
+		DOCK_OWNED(string_list) lines = dock_split(cpuinfo, "\n", -1);
 		for (int i = 0; lines[i]; i++) {
-			if (g_str_has_prefix(lines[i], "processor"))
+			if (dock_has_prefix(lines[i], "processor"))
 				threads++;
 			if ((!strcmp(full, "Generic CPU")) &&
-			    (g_str_has_prefix(lines[i], "model name") ||
-			     g_str_has_prefix(lines[i], "Processor") ||
-			     g_str_has_prefix(lines[i], "Model"))) {
+			    (dock_has_prefix(lines[i], "model name") ||
+			     dock_has_prefix(lines[i], "Processor") ||
+			     dock_has_prefix(lines[i], "Model"))) {
 				char *colon = strchr(lines[i], ':');
 				if (colon) {
-					g_strlcpy(full, colon + 1, sizeof(full));
-					g_strstrip(full);
+					dock_copy(full, colon + 1, sizeof(full));
+					dock_strip(full);
 				}
 			}
 		}
 	}
 	if (threads <= 0)
-		threads = (int)g_get_num_processors();
-	g_autoptr(GHashTable) cores = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+		threads = (int)sysconf(_SC_NPROCESSORS_ONLN);
+	DOCK_OWNED(dock_table) *cores = dock_table_new(false);
 	glob_foreach("/sys/devices/system/cpu/cpu[0-9]*/topology/core_id", collect_core_id, cores);
-	int core_count = (int)g_hash_table_size(cores);
+	int core_count = (int)tam_map_len(cores ? cores->map : NULL);
 	if (core_count <= 0)
 		core_count = threads;
 	char short_model[256];
-	g_strlcpy(short_model, full, sizeof(short_model));
+	dock_copy(short_model, full, sizeof(short_model));
 	short_cpu_model(short_model);
 	if (!*short_model)
-		g_strlcpy(short_model, full, sizeof(short_model));
+		dock_copy(short_model, full, sizeof(short_model));
 
-	g_autoptr(GHashTable) slices = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	DOCK_OWNED(dock_table) *slices = dock_table_new(true);
 	struct cache_acc acc = { .slices = slices };
 	glob_foreach("/sys/devices/system/cpu/cpu[0-9]*/cache/index*", collect_cache_index, &acc);
-	GHashTable *level_totals = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-	GHashTableIter it;
-	gpointer k, v;
-	g_hash_table_iter_init(&it, slices);
-	while (g_hash_table_iter_next(&it, &k, &v)) {
-		const char *key = k;
+	long totals[10] = {0};
+	tam_map_iter_t it = TAM_MAP_ITER_INIT;
+	tam_sv_t key_view;
+	void *v;
+	while (slices && tam_map_next(slices->map, &it, &key_view, &v)) {
+		const char *key = key_view.ptr;
 		const char *sz = v;
 		char lvl[8] = {0};
 		sscanf(key, "%7[^:]", lvl);
@@ -449,34 +468,36 @@ static dock_json *cpu_static(void)
 		char unit = 'K';
 		if (sscanf(sz, "%d%c", &num, &unit) < 1)
 			continue;
-		unit = (char)g_ascii_toupper(unit);
+		unit = (char)ascii_upper(unit);
 		long bytes = num;
 		if (unit == 'K')
 			bytes *= 1024;
 		else if (unit == 'M')
 			bytes *= 1024 * 1024;
-		long prev = GPOINTER_TO_SIZE(g_hash_table_lookup(level_totals, lvl));
-		g_hash_table_insert(level_totals, g_strdup(lvl), GSIZE_TO_POINTER((gsize)(prev + bytes)));
+		char *end;
+		long level = strtol(lvl, &end, 10);
+		if (end != lvl && !*end && level > 0 && level < 10 &&
+		    bytes > 0 && totals[level] <= LONG_MAX - bytes)
+			totals[level] += bytes;
 	}
-	GList *levels = g_list_sort(g_hash_table_get_keys(level_totals), (GCompareFunc)g_strcmp0);
-	GString *cache = g_string_new(NULL);
-	for (GList *l = levels; l; l = l->next) {
-		long bytes = (long)GPOINTER_TO_SIZE(g_hash_table_lookup(level_totals, l->data));
-		if (cache->len)
-			g_string_append(cache, " / ");
+	dock_text *cache = dock_text_new(NULL);
+	for (size_t i = 1; i < 10; ++i) {
+		long bytes = totals[i];
+		if (!bytes)
+			continue;
+		if (dock_text_len(cache))
+			dock_text_append(cache, " / ");
 		if (bytes >= 1024 * 1024)
-			g_string_append_printf(cache, "%ldM", (long)llround(bytes / (1024.0 * 1024.0)));
+			dock_text_printf(cache, "%ldM", (long)llround(bytes / (1024.0 * 1024.0)));
 		else
-			g_string_append_printf(cache, "%ldK", (long)llround(bytes / 1024.0));
+			dock_text_printf(cache, "%ldK", (long)llround(bytes / 1024.0));
 	}
-	g_list_free(levels);
-	g_hash_table_unref(level_totals);
-	if (!cache->len)
-		g_string_assign(cache, "--");
+	if (!dock_text_len(cache))
+		dock_text_assign(cache, "--");
 
-	g_autofree char *min_f = read_file_trim(
+	DOCK_OWNED(char) *min_f = read_file_trim(
 		"/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_min_freq", "400000");
-	g_autofree char *max_f = read_file_trim(
+	DOCK_OWNED(char) *max_f = read_file_trim(
 		"/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "4000000");
 	struct utsname uts;
 	uname(&uts);
@@ -485,13 +506,13 @@ static dock_json *cpu_static(void)
 	set_str(cpu, "full_model", full);
 	set_int(cpu, "cores", core_count);
 	set_int(cpu, "threads", threads);
-	g_autofree char *topo = g_strdup_printf("%dC / %dT", core_count, threads);
+	DOCK_OWNED(char) *topo = dock_format("%dC / %dT", core_count, threads);
 	set_str(cpu, "topology", topo);
 	set_str(cpu, "architecture", uts.machine);
-	set_str(cpu, "cache", cache->str);
+	set_str(cpu, "cache", cache->text);
 	set_int(cpu, "min_limit_mhz", (int)llround(parse_double(min_f, 400000) / 1000.0));
 	set_int(cpu, "max_limit_mhz", (int)llround(parse_double(max_f, 4000000) / 1000.0));
-	g_string_free(cache, true);
+	dock_text_free(cache);
 	return cpu;
 }
 
@@ -499,13 +520,13 @@ static dock_json *dmi_static(void)
 {
 	dock_json *sys = dock_json_new_object();
 	const char *base = "/sys/class/dmi/id";
-	g_autofree char *vendor = read_child(base, "sys_vendor", "Unknown Vendor");
-	g_autofree char *product = read_child(base, "product_name", "Standard PC");
-	g_autofree char *board = read_child(base, "board_name", "Motherboard");
-	g_autofree char *bios_ver = read_child(base, "bios_version", "--");
-	g_autofree char *bios_date = read_child(base, "bios_date", "--");
-	g_autofree char *ec = read_child(base, "ec_firmware_release", "");
-	g_autofree char *chassis_raw = read_child(base, "chassis_type", "3");
+	DOCK_OWNED(char) *vendor = read_child(base, "sys_vendor", "Unknown Vendor");
+	DOCK_OWNED(char) *product = read_child(base, "product_name", "Standard PC");
+	DOCK_OWNED(char) *board = read_child(base, "board_name", "Motherboard");
+	DOCK_OWNED(char) *bios_ver = read_child(base, "bios_version", "--");
+	DOCK_OWNED(char) *bios_date = read_child(base, "bios_date", "--");
+	DOCK_OWNED(char) *ec = read_child(base, "ec_firmware_release", "");
+	DOCK_OWNED(char) *chassis_raw = read_child(base, "chassis_type", "3");
 	int code = (int)parse_long(chassis_raw, 3);
 	const char *chassis_name = "Desktop";
 	switch (code) {
@@ -526,85 +547,85 @@ static dock_json *dmi_static(void)
 	set_str(sys, "board", board);
 	set_str(sys, "bios_version", bios_ver);
 	set_str(sys, "bios_date", bios_date);
-	g_autofree char *ec_ver = (*ec) ? g_strdup_printf("v%s", ec) : g_strdup("--");
+	DOCK_OWNED(char) *ec_ver = (*ec) ? dock_format("v%s", ec) : dock_duplicate("--");
 	set_str(sys, "ec_version", ec_ver);
-	g_autofree char *chassis = g_strdup_printf("%s (%s)", chassis_name, uts.machine);
+	DOCK_OWNED(char) *chassis = dock_format("%s (%s)", chassis_name, uts.machine);
 	set_str(sys, "chassis", chassis);
 	return sys;
 }
 
 static char *root_disk_model(void)
 {
-	g_autofree char *mounts = NULL;
+	DOCK_OWNED(char) *mounts = NULL;
 	char root_dev[256] = "";
-	if (g_file_get_contents("/proc/mounts", &mounts, NULL, NULL) && mounts) {
-		g_auto(GStrv) lines = g_strsplit(mounts, "\n", -1);
+	if ((mounts = tam_fs_read("/proc/mounts", 1 << 20, NULL)) && mounts) {
+		DOCK_OWNED(string_list) lines = dock_split(mounts, "\n", -1);
 		for (int i = 0; lines[i]; i++) {
-			g_auto(GStrv) parts = g_strsplit_set(lines[i], " \t", 3);
+			DOCK_OWNED(string_list) parts = dock_split(lines[i], " \t", 3);
 			if (parts[0] && parts[1] && !strcmp(parts[1], "/")) {
-				g_strlcpy(root_dev, parts[0], sizeof(root_dev));
+				dock_copy(root_dev, parts[0], sizeof(root_dev));
 				break;
 			}
 		}
 	}
 	char disk[128] = "";
-	if (g_str_has_prefix(root_dev, "/dev/")) {
-		g_autofree char *real = g_file_read_link(root_dev, NULL);
-		g_autofree char *base = g_path_get_basename(real ? real : root_dev);
-		g_autofree char *slaves = g_strdup_printf("/sys/block/%s/slaves", base);
-		if (g_file_test(slaves, G_FILE_TEST_IS_DIR)) {
-			g_autoptr(GDir) d = g_dir_open(slaves, 0, NULL);
-			const char *name = d ? g_dir_read_name(d) : NULL;
+	if (dock_has_prefix(root_dev, "/dev/")) {
+		DOCK_OWNED(char) *real = dock_read_link(root_dev);
+		DOCK_OWNED(char) *base = dock_basename(real ? real : root_dev);
+		DOCK_OWNED(char) *slaves = dock_format("/sys/block/%s/slaves", base);
+		if (is_directory(slaves)) {
+			DOCK_OWNED(DIR) *d = opendir(slaves);
+			const char *name = d ? dock_dir_next(d) : NULL;
 			if (name)
-				g_strlcpy(disk, name, sizeof(disk));
+				dock_copy(disk, name, sizeof(disk));
 		} else {
-			g_strlcpy(disk, base, sizeof(disk));
+			dock_copy(disk, base, sizeof(disk));
 		}
 	}
-	if (g_str_has_prefix(disk, "nvme")) {
+	if (dock_has_prefix(disk, "nvme")) {
 		char keep[32];
 		if (sscanf(disk, "%31[^p]", keep) == 1)
-			g_strlcpy(disk, keep, sizeof(disk));
+			dock_copy(disk, keep, sizeof(disk));
 	} else {
 		size_t n = 0;
-		while (disk[n] && g_ascii_isalpha(disk[n]))
+		while (disk[n] && ascii_alpha(disk[n]))
 			n++;
 		disk[n] = '\0';
 	}
-	g_autofree char *model = NULL;
+	DOCK_OWNED(char) *model = NULL;
 	if (*disk) {
-		g_autofree char *p = g_strdup_printf("/sys/block/%s/device/model", disk);
+		DOCK_OWNED(char) *p = dock_format("/sys/block/%s/device/model", disk);
 		model = read_file_trim(p, "");
 	}
 	if (!model || !*model) {
-		g_autoptr(GDir) block = g_dir_open("/sys/block", 0, NULL);
+		DOCK_OWNED(DIR) *block = opendir("/sys/block");
 		const char *name;
-		while (block && (name = g_dir_read_name(block))) {
-			if (!g_str_has_prefix(name, "nvme") && !g_str_has_prefix(name, "sd"))
+		while (block && (name = dock_dir_next(block))) {
+			if (!dock_has_prefix(name, "nvme") && !dock_has_prefix(name, "sd"))
 				continue;
 			if (strchr(name, 'p'))
 				continue;
-			g_autofree char *p = g_strdup_printf("/sys/block/%s/device/model", name);
-			g_free(model);
+			DOCK_OWNED(char) *p = dock_format("/sys/block/%s/device/model", name);
+			free(model);
 			model = read_file_trim(p, "");
 			if (model && *model)
 				break;
 		}
 	}
-	g_autofree char *clean = join_spaced(model && *model ? model : "System Drive");
+	DOCK_OWNED(char) *clean = join_spaced(model && *model ? model : "System Drive");
 	if (strcasestr(clean, "KINGSTON OM3PGP4"))
-		return g_strdup("Kingston OM3PGP4 (1TB NVMe)");
-	return g_steal_pointer(&clean);
+		return dock_duplicate("Kingston OM3PGP4 (1TB NVMe)");
+	return dock_take_string(&clean);
 }
 
 static char *clean_pci_name(const char *cls, const char *vendor, const char *device)
 {
-	g_autofree char *desc = NULL;
+	DOCK_OWNED(char) *desc = NULL;
 	if (vendor && *vendor && device && strcasestr(device, vendor))
-		desc = g_strdup(device);
+		desc = dock_duplicate(device);
 	else
-		desc = g_strdup_printf("%s %s", vendor ? vendor : "", device ? device : "");
-	GString *s = g_string_new(desc);
+		desc = dock_format("%s %s", vendor ? vendor : "", device ? device : "");
+	dock_text *s = dock_text_new(desc);
 	const char *const pats[] = {
 		"Semiconductor Co., Ltd.", "Semiconductor Co.,Ltd.", "Corporation",
 		"Advanced Micro Devices, Inc. [AMD/ATI]", "Advanced Micro Devices, Inc. [AMD]",
@@ -616,54 +637,55 @@ static char *clean_pci_name(const char *cls, const char *vendor, const char *dev
 	};
 	for (size_t i = 0; pats[i]; i++) {
 		char *hit;
-		while ((hit = strcasestr(s->str, pats[i]))) {
-			size_t at = (size_t)(hit - s->str);
-			g_string_erase(s, (gssize)at, (gssize)strlen(pats[i]));
-			g_string_insert(s, (gssize)at, reps[i]);
+		while ((hit = strcasestr(s->text, pats[i]))) {
+			size_t len = strlen(reps[i]);
+			size_t pattern_len = strlen(pats[i]);
+			memcpy(hit, reps[i], len);
+			memset(hit + len, ' ', pattern_len - len);
 		}
 	}
-	g_autofree char *out = join_spaced(s->str);
-	g_string_free(s, true);
+	DOCK_OWNED(char) *out = join_spaced(s->text);
+	dock_text_free(s);
 	if (strstr(out, "RTL8125"))
-		return g_strdup("Realtek RTL8125 2.5GbE");
+		return dock_duplicate("Realtek RTL8125 2.5GbE");
 	if (strstr(out, "AX210"))
-		return g_strdup("Intel Wi-Fi 6E AX210");
+		return dock_duplicate("Intel Wi-Fi 6E AX210");
 	if (strstr(out, "Lucienne"))
-		return g_strdup("AMD Radeon Vega (Lucienne)");
+		return dock_duplicate("AMD Radeon Vega (Lucienne)");
 	if (strstr(out, "HDMI/DP Audio") || strstr(out, "HD Audio"))
-		return g_strdup("AMD HD Audio");
-	return g_steal_pointer(&out);
+		return dock_duplicate("AMD HD Audio");
+	return dock_take_string(&out);
 	(void)cls;
 }
 
-static GPtrArray *split_mm_fields(const char *line)
+static dock_list *split_mm_fields(const char *line)
 {
-	GPtrArray *fields = g_ptr_array_new_with_free_func(g_free);
+	dock_list *fields = dock_list_new(free);
 	const char *p = line;
 	while (*p) {
-		while (*p && g_ascii_isspace(*p))
+		while (*p && ascii_space(*p))
 			p++;
 		if (!*p)
 			break;
 		if (*p == '"') {
 			p++;
-			GString *field = g_string_new(NULL);
+			dock_text *field = dock_text_new(NULL);
 			while (*p && *p != '"') {
 				if (*p == '\\' && p[1]) {
 					p++;
-					g_string_append_c(field, *p++);
+					dock_text_char(field, *p++);
 				} else {
-					g_string_append_c(field, *p++);
+					dock_text_char(field, *p++);
 				}
 			}
 			if (*p == '"')
 				p++;
-			g_ptr_array_add(fields, g_string_free(field, false));
+			dock_list_add(fields, dock_text_take(field));
 		} else {
 			const char *start = p;
-			while (*p && !g_ascii_isspace(*p))
+			while (*p && !ascii_space(*p))
 				p++;
-			g_ptr_array_add(fields, g_strndup(start, (gsize)(p - start)));
+			dock_list_add(fields, strndup(start, (size_t)(p - start)));
 		}
 	}
 	return fields;
@@ -671,80 +693,78 @@ static GPtrArray *split_mm_fields(const char *line)
 
 static dock_json *pci_static(void)
 {
-	GPtrArray *eth = g_ptr_array_new_with_free_func(g_free);
-	GPtrArray *wifi = g_ptr_array_new_with_free_func(g_free);
-	GPtrArray *gpu = g_ptr_array_new_with_free_func(g_free);
-	GPtrArray *audio = g_ptr_array_new_with_free_func(g_free);
-	if (g_file_test("/usr/bin/lspci", G_FILE_TEST_IS_EXECUTABLE)) {
+	dock_list *eth = dock_list_new(free);
+	dock_list *wifi = dock_list_new(free);
+	dock_list *gpu = dock_list_new(free);
+	dock_list *audio = dock_list_new(free);
+	if ((access("/usr/bin/lspci", X_OK) == 0)) {
 		const char *argv[] = {"/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8",
 			"/usr/bin/lspci", "-mm", NULL};
 		tam_exec_opts_t opts = { .timeout_ms = 1500, .max_output = MAX_CACHE_BYTES };
 		tam_exec_result_t res = tam_exec_opts(argv, &opts);
 		if (res.exit_code == 0 && res.stdout_buf) {
-			g_auto(GStrv) lines = g_strsplit(res.stdout_buf, "\n", -1);
+			DOCK_OWNED(string_list) lines = dock_split(res.stdout_buf, "\n", -1);
 			for (int i = 0; lines[i]; i++) {
 				if (!*lines[i])
 					continue;
-				g_autoptr(GPtrArray) fields = split_mm_fields(lines[i]);
+				DOCK_OWNED(dock_list) *fields = split_mm_fields(lines[i]);
 				if (fields->len < 4)
 					continue;
-				const char *cls = g_ptr_array_index(fields, 1);
-				const char *vendor = g_ptr_array_index(fields, 2);
-				const char *device = g_ptr_array_index(fields, 3);
-				g_autofree char *cleaned = clean_pci_name(cls, vendor, device);
+				const char *cls = (fields)->data[1];
+				const char *vendor = (fields)->data[2];
+				const char *device = (fields)->data[3];
+				DOCK_OWNED(char) *cleaned = clean_pci_name(cls, vendor, device);
 				if (strstr(cls, "Ethernet"))
-					g_ptr_array_add(eth, g_steal_pointer(&cleaned));
+					dock_list_add(eth, dock_take_string(&cleaned));
 				else if (strstr(cls, "Network controller") || strstr(cls, "Wireless"))
-					g_ptr_array_add(wifi, g_steal_pointer(&cleaned));
+					dock_list_add(wifi, dock_take_string(&cleaned));
 				else if (strstr(cls, "VGA") || strstr(cls, "3D") || strstr(cls, "Display"))
-					g_ptr_array_add(gpu, g_steal_pointer(&cleaned));
+					dock_list_add(gpu, dock_take_string(&cleaned));
 				else if (strstr(cls, "Audio"))
-					g_ptr_array_add(audio, g_steal_pointer(&cleaned));
+					dock_list_add(audio, dock_take_string(&cleaned));
 			}
 		}
 		tam_exec_result_free(&res);
 	}
-	g_autoptr(GHashTable) eth_counts = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, NULL);
-	for (guint i = 0; i < eth->len; i++) {
-		char *name = g_ptr_array_index(eth, i);
-		g_hash_table_insert(eth_counts, name,
-			GINT_TO_POINTER(GPOINTER_TO_INT(g_hash_table_lookup(eth_counts, name)) + 1));
+	dock_text *eth_summary = dock_text_new(NULL);
+	for (size_t i = 0; i < eth->len; ++i) {
+		const char *name = eth->data[i];
+		bool seen = false;
+		size_t count = 1;
+		for (size_t j = 0; j < i; ++j)
+			seen |= !strcmp(name, eth->data[j]);
+		if (seen)
+			continue;
+		for (size_t j = i + 1; j < eth->len; ++j)
+			count += !strcmp(name, eth->data[j]);
+		if (dock_text_len(eth_summary))
+			dock_text_append(eth_summary, ", ");
+		if (count > 1)
+			dock_text_printf(eth_summary, "%zux ", count);
+		dock_text_append(eth_summary, name);
 	}
-	GString *eth_summary = g_string_new(NULL);
-	GHashTableIter it;
-	gpointer k, v;
-	g_hash_table_iter_init(&it, eth_counts);
-	while (g_hash_table_iter_next(&it, &k, &v)) {
-		if (eth_summary->len)
-			g_string_append(eth_summary, ", ");
-		int cnt = GPOINTER_TO_INT(v);
-		if (cnt > 1)
-			g_string_append_printf(eth_summary, "%dx %s", cnt, (char *)k);
-		else
-			g_string_append(eth_summary, (char *)k);
-	}
-	if (!eth_summary->len)
-		g_string_assign(eth_summary, "--");
+	if (!dock_text_len(eth_summary))
+		dock_text_assign(eth_summary, "--");
 	dock_json *pci = dock_json_new_object();
-	set_str(pci, "ethernet", eth_summary->str);
-	set_str(pci, "wifi", wifi->len ? g_ptr_array_index(wifi, 0) : "--");
-	set_str(pci, "graphics", gpu->len ? g_ptr_array_index(gpu, 0) : "Integrated Graphics");
-	set_str(pci, "audio", audio->len ? g_ptr_array_index(audio, 0) : "HD Audio");
-	g_string_free(eth_summary, true);
-	g_ptr_array_unref(eth);
-	g_ptr_array_unref(wifi);
-	g_ptr_array_unref(gpu);
-	g_ptr_array_unref(audio);
+	set_str(pci, "ethernet", eth_summary->text);
+	set_str(pci, "wifi", wifi->len ? (wifi)->data[0] : "--");
+	set_str(pci, "graphics", gpu->len ? (gpu)->data[0] : "Integrated Graphics");
+	set_str(pci, "audio", audio->len ? (audio)->data[0] : "HD Audio");
+	dock_text_free(eth_summary);
+	dock_list_free(eth);
+	dock_list_free(wifi);
+	dock_list_free(gpu);
+	dock_list_free(audio);
 	return pci;
 }
 
 static dock_json *static_data(bool force)
 {
 	if (!force) {
-		g_autoptr(GBytes) cached = read_private_file("static_cache.json", STATIC_CACHE_TTL);
+		size_t len = 0;
+		DOCK_OWNED(char) *cached = read_private_file("static_cache.json", STATIC_CACHE_TTL, &len);
 		if (cached) {
-			gsize len = 0;
-			const char *bytes = g_bytes_get_data(cached, &len);
+			const char *bytes = cached;
 			dock_json *doc = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
 			if (doc && dock_json_member(doc, "cpu") && dock_json_member(doc, "system"))
 				return doc;
@@ -754,7 +774,7 @@ static dock_json *static_data(bool force)
 	dock_json *data = dock_json_new_object();
 	dock_json_object_add(data, "cpu", cpu_static());
 	dock_json_object_add(data, "system", dmi_static());
-	g_autofree char *disk = root_disk_model();
+	DOCK_OWNED(char) *disk = root_disk_model();
 	set_str(data, "storage_model", disk);
 	dock_json_object_add(data, "pci", pci_static());
 	const char *dump = dock_json_format(data, DOCK_JSON_COMPACT);
@@ -765,61 +785,37 @@ static dock_json *static_data(bool force)
 
 static void collect_freq(const char *path, void *data)
 {
-	GArray *freqs = data;
-	g_autofree char *raw = read_file_trim(path, "");
+	tam_vec_t *freqs = data;
+	DOCK_OWNED(char) *raw = read_file_trim(path, "");
 	double v = parse_double(raw, 0) / 1000.0;
 	if (v > 0)
-		g_array_append_val(freqs, v);
+		tam_vec_push(freqs, &v);
 }
 
 static char *read_power_profile(void)
 {
-	g_autofree char *sysfs = read_file_trim("/sys/firmware/acpi/platform_profile", "");
+	if (!offline && dock_profiles_current()->active[0])
+		return strdup(dock_profiles_current()->active);
+	DOCK_OWNED(char) *sysfs = read_file_trim("/sys/firmware/acpi/platform_profile", "");
 	if (*sysfs)
-		return g_steal_pointer(&sysfs);
-	g_autofree char *ini = read_file_trim("/var/lib/power-profiles-daemon/state.ini", "");
+		return dock_take_string(&sysfs);
+	DOCK_OWNED(char) *ini = read_file_trim("/var/lib/power-profiles-daemon/state.ini", "");
 	if (*ini) {
-		g_auto(GStrv) lines = g_strsplit(ini, "\n", -1);
+		DOCK_OWNED(string_list) lines = dock_split(ini, "\n", -1);
 		for (int i = 0; lines[i]; i++) {
 			const char *line = lines[i];
-			while (g_ascii_isspace(*line))
+			while (ascii_space(*line))
 				line++;
-			if (g_str_has_prefix(line, "Profile="))
-				return g_strdup(line + 8);
+			if (dock_has_prefix(line, "Profile="))
+				return dock_duplicate(line + 8);
 		}
 	}
-	const char *busctl[] = {"/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8",
-		"/usr/bin/busctl", "get-property", "net.hadess.PowerProfiles",
-		"/net/hadess/PowerProfiles", "net.hadess.PowerProfiles", "ActiveProfile", NULL};
-	tam_exec_opts_t opts = { .timeout_ms = 200, .max_output = 4096 };
-	tam_exec_result_t res = tam_exec_opts(busctl, &opts);
-	if (res.exit_code == 0 && res.stdout_buf) {
-		char *q1 = strchr(res.stdout_buf, '"');
-		char *q2 = q1 ? strchr(q1 + 1, '"') : NULL;
-		if (q1 && q2) {
-			char *out = g_strndup(q1 + 1, (gsize)(q2 - q1 - 1));
-			tam_exec_result_free(&res);
-			return out;
-		}
-	}
-	tam_exec_result_free(&res);
-	const char *pp[] = {"/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8",
-		"/usr/bin/powerprofilesctl", "get", NULL};
-	opts.timeout_ms = 800;
-	res = tam_exec_opts(pp, &opts);
-	if (res.exit_code == 0 && res.stdout_buf) {
-		g_strstrip(res.stdout_buf);
-		char *out = g_strdup(res.stdout_buf);
-		tam_exec_result_free(&res);
-		return out;
-	}
-	tam_exec_result_free(&res);
-	return g_strdup("balanced");
+	return dock_duplicate("balanced");
 }
 
 static size_t parse_proc_stat_cpu(const char *stat, double out[7])
 {
-	if (!stat || !g_str_has_prefix(stat, "cpu "))
+	if (!stat || !dock_has_prefix(stat, "cpu "))
 		return 0;
 	const char *p = stat + 4;
 	size_t n = 0;
@@ -829,7 +825,7 @@ static size_t parse_proc_stat_cpu(const char *stat, double out[7])
 		if (!*p || *p == '\n')
 			break;
 		char *end = NULL;
-		double v = g_ascii_strtod(p, &end);
+		double v = strtod(p, &end);
 		if (end == p)
 			break;
 		out[n++] = v;
@@ -844,13 +840,13 @@ static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 	dock_json_object_foreach(cpu_static_obj, key, val) {
 		dock_json_object_add(cpu, key, dock_json_get(val));
 	}
-	g_autoptr(GArray) freqs = g_array_new(false, false, sizeof(double));
+	DOCK_OWNED(tam_vec_t) *freqs = dock_vec_new(sizeof(double));
 	glob_foreach("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq", collect_freq, freqs);
 	double avg = 0, min_f = 0, max_f = 0;
 	if (freqs->len) {
-		min_f = max_f = g_array_index(freqs, double, 0);
-		for (guint i = 0; i < freqs->len; i++) {
-			double f = g_array_index(freqs, double, i);
+		min_f = max_f = DOCK_VEC_AT(freqs, double, 0);
+		for (size_t i = 0; i < freqs->len; i++) {
+			double f = DOCK_VEC_AT(freqs, double, i);
 			avg += f;
 			if (f < min_f)
 				min_f = f;
@@ -859,7 +855,7 @@ static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 		}
 		avg /= freqs->len;
 	}
-	g_autofree char *gov = read_file_trim(
+	DOCK_OWNED(char) *gov = read_file_trim(
 		"/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "performance");
 	set_int(cpu, "avg_freq_mhz", (int)llround(avg));
 	set_int(cpu, "min_freq_mhz", (int)llround(min_f));
@@ -867,14 +863,14 @@ static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 	set_str(cpu, "governor", gov);
 
 	double cur[7] = {0};
-	g_autofree char *stat = read_file_trim("/proc/stat", "");
+	DOCK_OWNED(char) *stat = read_file_trim("/proc/stat", "");
 	size_t nvals = parse_proc_stat_cpu(stat, cur);
 	double usage = -1.0;
-	double now = (double)g_get_real_time() / 1000000.0;
-	g_autoptr(GBytes) cached = read_private_file("cpu_stat.json", 60.0);
+	double now = (double)dock_wall_us() / 1000000.0;
+	size_t len = 0;
+	DOCK_OWNED(char) *cached = read_private_file("cpu_stat.json", 60.0, &len);
 	if (cached && nvals >= 4) {
-		gsize len = 0;
-		const char *bytes = g_bytes_get_data(cached, &len);
+		const char *bytes = cached;
 		dock_json *old = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
 		dock_json *vals = dock_json_member(old, "vals");
 		double prev_time = dock_json_num(old, "time", 0);
@@ -892,13 +888,13 @@ static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 	if (usage < 0.0 && nvals >= 4) {
 		struct timespec ts = { .tv_sec = 0, .tv_nsec = 40 * 1000 * 1000 };
 		nanosleep(&ts, NULL);
-		g_autofree char *stat2 = read_file_trim("/proc/stat", "");
+		DOCK_OWNED(char) *stat2 = read_file_trim("/proc/stat", "");
 		double cur2[7] = {0};
 		size_t n2 = parse_proc_stat_cpu(stat2, cur2);
 		usage = cpu_usage_from_delta(cur, cur2, MIN(nvals, n2));
 		memcpy(cur, cur2, sizeof(cur));
 		nvals = n2;
-		now = (double)g_get_real_time() / 1000000.0;
+		now = (double)dock_wall_us() / 1000000.0;
 	}
 	if (usage < 0.0)
 		usage = 0.0;
@@ -916,16 +912,16 @@ static dock_json *dynamic_cpu(dock_json *cpu_static_obj)
 	dock_json_put(store);
 
 	struct sysinfo si;
-	g_autofree char *load_str = NULL;
+	DOCK_OWNED(char) *load_str = NULL;
 	if (sysinfo(&si) == 0) {
 		const double scale = (double)(1UL << SI_LOAD_SHIFT);
-		load_str = g_strdup_printf("%.2f, %.2f, %.2f",
+		load_str = dock_format("%.2f, %.2f, %.2f",
 			si.loads[0] / scale, si.loads[1] / scale, si.loads[2] / scale);
 	} else {
-		load_str = g_strdup("0.00, 0.00, 0.00");
+		load_str = dock_duplicate("0.00, 0.00, 0.00");
 	}
 	set_str(cpu, "load_avg", load_str);
-	g_autofree char *profile = read_power_profile();
+	DOCK_OWNED(char) *profile = read_power_profile();
 	set_str(cpu, "power_profile", profile);
 	return cpu;
 }
@@ -941,94 +937,94 @@ static void scan_hwmon(dock_json *temps, dock_json *gpu_telem)
 	set_null(gpu_telem, "power_w");
 	set_null(gpu_telem, "clock_mhz");
 	set_null(gpu_telem, "voltage_v");
-	GArray *lan = g_array_new(false, false, sizeof(double));
-	g_autoptr(GDir) dir = g_dir_open("/sys/class/hwmon", 0, NULL);
+	tam_vec_t *lan = dock_vec_new(sizeof(double));
+	DOCK_OWNED(DIR) *dir = opendir("/sys/class/hwmon");
 	const char *name;
-	GPtrArray *entries = g_ptr_array_new_with_free_func(g_free);
-	while (dir && (name = g_dir_read_name(dir)))
-		g_ptr_array_add(entries, g_strdup(name));
-	g_ptr_array_sort(entries, (GCompareFunc)g_strcmp0);
-	for (guint i = 0; i < entries->len; i++) {
-		g_autofree char *path = g_build_filename("/sys/class/hwmon",
-			g_ptr_array_index(entries, i), NULL);
-		g_autofree char *hname = read_child(path, "name", "");
+	dock_list *entries = dock_list_new(free);
+	while (dir && (name = dock_dir_next(dir)))
+		dock_list_add(entries, dock_duplicate(name));
+	dock_list_sort(entries, compare_string_slots);
+	for (size_t i = 0; i < entries->len; i++) {
+		DOCK_OWNED(char) *path = dock_path("/sys/class/hwmon",
+			(entries)->data[i], NULL);
+		DOCK_OWNED(char) *hname = read_child(path, "name", "");
 		if (!strcmp(hname, "k10temp") || !strcmp(hname, "zenpower") ||
 		    !strcmp(hname, "coretemp") || !strcmp(hname, "cpu_thermal") ||
 		    !strcmp(hname, "soc_thermal")) {
-			g_autoptr(GDir) tdir = g_dir_open(path, 0, NULL);
-			GPtrArray *temps_paths = g_ptr_array_new_with_free_func(g_free);
+			DOCK_OWNED(DIR) *tdir = opendir(path);
+			dock_list *temps_paths = dock_list_new(free);
 			const char *tn;
-			while (tdir && (tn = g_dir_read_name(tdir))) {
-				if (g_str_has_prefix(tn, "temp") && g_str_has_suffix(tn, "_input"))
-					g_ptr_array_add(temps_paths, g_strdup(tn));
+			while (tdir && (tn = dock_dir_next(tdir))) {
+				if (dock_has_prefix(tn, "temp") && dock_has_suffix(tn, "_input"))
+					dock_list_add(temps_paths, dock_duplicate(tn));
 			}
-			g_ptr_array_sort(temps_paths, (GCompareFunc)g_strcmp0);
-			for (guint j = 0; j < temps_paths->len; j++) {
-				g_autofree char *raw = read_child(path,
-					g_ptr_array_index(temps_paths, j), "");
+			dock_list_sort(temps_paths, compare_string_slots);
+			for (size_t j = 0; j < temps_paths->len; j++) {
+				DOCK_OWNED(char) *raw = read_child(path,
+					(temps_paths)->data[j], "");
 				double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 				if (val > 0) {
 					set_double(temps, "cpu", val);
 					break;
 				}
 			}
-			g_ptr_array_unref(temps_paths);
+			dock_list_free(temps_paths);
 		} else if (!strcmp(hname, "amdgpu") || !strcmp(hname, "nouveau") ||
 			   !strcmp(hname, "i915") || !strcmp(hname, "xe") || !strcmp(hname, "nvidia")) {
-			g_autofree char *raw = read_child(path, "temp1_input", "");
+			DOCK_OWNED(char) *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
 				set_double(temps, "gpu", val);
-			g_autofree char *pwr = read_child(path, "power1_input", "");
+			DOCK_OWNED(char) *pwr = read_child(path, "power1_input", "");
 			if (*pwr)
 				set_double(gpu_telem, "power_w",
 					round(parse_long(pwr, 0) / 1000000.0 * 10.0) / 10.0);
-			g_autofree char *clk = read_child(path, "freq1_input", "");
+			DOCK_OWNED(char) *clk = read_child(path, "freq1_input", "");
 			if (*clk)
 				set_int(gpu_telem, "clock_mhz",
 					(int)llround(parse_long(clk, 0) / 1000000.0));
-			g_autofree char *volt = read_child(path, "in0_input", "");
+			DOCK_OWNED(char) *volt = read_child(path, "in0_input", "");
 			if (*volt)
 				set_double(gpu_telem, "voltage_v",
 					round(parse_long(volt, 0) / 1000.0 * 100.0) / 100.0);
 		} else if (!strcmp(hname, "nvme")) {
-			g_autofree char *raw = read_child(path, "temp1_input", "");
+			DOCK_OWNED(char) *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
 				set_double(temps, "nvme", val);
-		} else if (g_str_has_prefix(hname, "iwlwifi")) {
-			g_autofree char *raw = read_child(path, "temp1_input", "");
+		} else if (dock_has_prefix(hname, "iwlwifi")) {
+			DOCK_OWNED(char) *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
 				set_double(temps, "wifi", val);
-		} else if (g_str_has_prefix(hname, "r8169") || g_str_has_prefix(hname, "e1000") ||
-			   g_str_has_prefix(hname, "igc")) {
-			g_autofree char *raw = read_child(path, "temp1_input", "");
+		} else if (dock_has_prefix(hname, "r8169") || dock_has_prefix(hname, "e1000") ||
+			   dock_has_prefix(hname, "igc")) {
+			DOCK_OWNED(char) *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
-				g_array_append_val(lan, val);
-		} else if (g_str_has_prefix(hname, "acpitz") &&
+				tam_vec_push(lan, &val);
+		} else if (dock_has_prefix(hname, "acpitz") &&
 			   !dock_json_is_type(dock_json_member(temps, "cpu"), DOCK_JSON_DOUBLE)) {
-			g_autofree char *raw = read_child(path, "temp1_input", "");
+			DOCK_OWNED(char) *raw = read_child(path, "temp1_input", "");
 			double val = round(parse_long(raw, 0) / 1000.0 * 10.0) / 10.0;
 			if (val > 0)
 				set_double(temps, "cpu", val);
 		}
 	}
-	g_ptr_array_unref(entries);
+	dock_list_free(entries);
 	if (lan->len >= 1)
-		set_double(temps, "lan1", g_array_index(lan, double, 0));
+		set_double(temps, "lan1", DOCK_VEC_AT(lan, double, 0));
 	if (lan->len >= 2)
-		set_double(temps, "lan2", g_array_index(lan, double, 1));
-	g_array_unref(lan);
+		set_double(temps, "lan2", DOCK_VEC_AT(lan, double, 1));
+	dock_vec_free(lan);
 }
 
 static void memory_storage(dock_json *memory, dock_json *storage, const char *model)
 {
 	long mem_total = 0, mem_avail = 0, swap_total = 0, swap_free = 0;
-	g_autofree char *meminfo = NULL;
-	if (g_file_get_contents("/proc/meminfo", &meminfo, NULL, NULL) && meminfo) {
-		g_auto(GStrv) lines = g_strsplit(meminfo, "\n", -1);
+	DOCK_OWNED(char) *meminfo = NULL;
+	if ((meminfo = tam_fs_read("/proc/meminfo", 1 << 20, NULL)) && meminfo) {
+		DOCK_OWNED(string_list) lines = dock_split(meminfo, "\n", -1);
 		for (int i = 0; lines[i]; i++) {
 			char key[64];
 			long val = 0;
@@ -1071,7 +1067,7 @@ static void memory_storage(dock_json *memory, dock_json *storage, const char *mo
 		round((used_gb / total_gb) * 1000.0) / 10.0 : 0.0);
 }
 
-static bool netlink_best_iface(char best_iface[64], gint64 *best_rx, gint64 *best_tx)
+static bool netlink_best_iface(char best_iface[64], int64_t *best_rx, int64_t *best_tx)
 {
 	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
 	if (fd < 0)
@@ -1100,7 +1096,7 @@ static bool netlink_best_iface(char best_iface[64], gint64 *best_rx, gint64 *bes
 		return false;
 	}
 	char buf[32768];
-	gint64 best_total = -1;
+	int64_t best_total = -1;
 	bool done = false;
 	while (!done) {
 		ssize_t len = recv(fd, buf, sizeof(buf), 0);
@@ -1132,15 +1128,15 @@ static bool netlink_best_iface(char best_iface[64], gint64 *best_rx, gint64 *bes
 			}
 			if (!iface || !*iface || !has_stats ||
 			    !strcmp(iface, "lo") ||
-			    g_str_has_prefix(iface, "veth") ||
-			    g_str_has_prefix(iface, "br-"))
+			    dock_has_prefix(iface, "veth") ||
+			    dock_has_prefix(iface, "br-"))
 				continue;
-			gint64 rx = (gint64)st64.rx_bytes;
-			gint64 tx = (gint64)st64.tx_bytes;
-			gint64 total = rx + tx;
+			int64_t rx = (int64_t)st64.rx_bytes;
+			int64_t tx = (int64_t)st64.tx_bytes;
+			int64_t total = rx + tx;
 			if (total > best_total) {
 				best_total = total;
-				g_strlcpy(best_iface, iface, 64);
+				dock_copy(best_iface, iface, 64);
 				*best_rx = rx;
 				*best_tx = tx;
 			}
@@ -1160,25 +1156,25 @@ static dock_json *dynamic_network(void)
 	set_null(net, "tx_bytes");
 	dock_json_object_add(net, "available", dock_json_new_boolean(false));
 	char best_iface[64] = "";
-	gint64 best_rx = 0, best_tx = 0;
+	int64_t best_rx = 0, best_tx = 0;
 	if (!netlink_best_iface(best_iface, &best_rx, &best_tx) || !*best_iface)
 		return net;
 	set_str(net, "iface", best_iface);
 	dock_json_object_add(net, "rx_bytes", dock_json_new_int64(best_rx));
 	dock_json_object_add(net, "tx_bytes", dock_json_new_int64(best_tx));
 	dock_json_object_add(net, "available", dock_json_new_boolean(true));
-	double now = (double)g_get_real_time() / 1000000.0;
-	g_autoptr(GBytes) prev_raw = read_private_file("network-counters.json", 30);
+	double now = (double)dock_wall_us() / 1000000.0;
+	size_t len = 0;
+	DOCK_OWNED(char) *prev_raw = read_private_file("network-counters.json", 30, &len);
 	if (prev_raw) {
-		gsize len = 0;
-		const char *bytes = g_bytes_get_data(prev_raw, &len);
+		const char *bytes = prev_raw;
 		dock_json *prev = dock_json_parse_strict(bytes, len, DOCK_JSON_OBJECT);
 		if (prev && !strcmp(dock_json_str(prev, "iface", ""), best_iface)) {
 			double dt = now - dock_json_num(prev, "t", 0);
 			if (dt < 0.05)
 				dt = 0.05;
-			gint64 prx = dock_json_get_int64(dock_json_member(prev, "rx"));
-			gint64 ptx = dock_json_get_int64(dock_json_member(prev, "tx"));
+			int64_t prx = dock_json_get_int64(dock_json_member(prev, "rx"));
+			int64_t ptx = dock_json_get_int64(dock_json_member(prev, "tx"));
 			set_double(net, "rx_kbps", round(MAX(best_rx - prx, 0) / 1024.0 / dt * 10.0) / 10.0);
 			set_double(net, "tx_kbps", round(MAX(best_tx - ptx, 0) / 1024.0 / dt * 10.0) / 10.0);
 		}
@@ -1199,38 +1195,38 @@ static dock_json *dynamic_network(void)
 static dock_json *usb_peripherals(void)
 {
 	dock_json *arr = dock_json_new_array();
-	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-	g_autoptr(GDir) dir = g_dir_open("/sys/bus/usb/devices", 0, NULL);
-	GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
+	DOCK_OWNED(dock_table) *seen = dock_table_new(false);
+	DOCK_OWNED(DIR) *dir = opendir("/sys/bus/usb/devices");
+	dock_list *names = dock_list_new(free);
 	const char *name;
-	while (dir && (name = g_dir_read_name(dir))) {
-		if (!g_ascii_isdigit(name[0]))
+	while (dir && (name = dock_dir_next(dir))) {
+		if (!ascii_digit(name[0]))
 			continue;
-		g_ptr_array_add(names, g_strdup(name));
+		dock_list_add(names, dock_duplicate(name));
 	}
-	g_ptr_array_sort(names, (GCompareFunc)g_strcmp0);
-	for (guint i = 0; i < names->len; i++) {
-		g_autofree char *base = g_build_filename("/sys/bus/usb/devices",
-			g_ptr_array_index(names, i), NULL);
-		g_autofree char *prod_path = g_build_filename(base, "product", NULL);
-		if (!g_file_test(prod_path, G_FILE_TEST_EXISTS))
+	dock_list_sort(names, compare_string_slots);
+	for (size_t i = 0; i < names->len; i++) {
+		DOCK_OWNED(char) *base = dock_path("/sys/bus/usb/devices",
+			(names)->data[i], NULL);
+		DOCK_OWNED(char) *prod_path = dock_path(base, "product", NULL);
+		if (!tam_fs_file_exists(prod_path))
 			continue;
-		g_autofree char *prod = read_file_trim(prod_path, "");
-		g_autofree char *mfg = read_file_trim(g_build_filename(base, "manufacturer", NULL), "");
-		g_autofree char *desc = NULL;
+		DOCK_OWNED(char) *prod = read_file_trim(prod_path, "");
+		DOCK_OWNED(char) *mfg = read_child(base, "manufacturer", "");
+		DOCK_OWNED(char) *desc = NULL;
 		if (*mfg && !strcasestr(prod, mfg))
-			desc = g_strdup_printf("%s %s", mfg, prod);
+			desc = dock_format("%s %s", mfg, prod);
 		else
-			desc = g_strdup(prod);
-		g_autofree char *clean = join_spaced(desc);
+			desc = dock_duplicate(prod);
+		DOCK_OWNED(char) *clean = join_spaced(desc);
 		if (!*clean || strstr(clean, "Host Controller") || strcasestr(clean, "root hub"))
 			continue;
-		if (g_hash_table_contains(seen, clean))
+		if (dock_table_has(seen, clean))
 			continue;
-		g_hash_table_add(seen, g_strdup(clean));
+		dock_table_put(seen, clean, NULL);
 		dock_json_array_add(arr, dock_json_new_string(clean));
 	}
-	g_ptr_array_unref(names);
+	dock_list_free(names);
 	return arr;
 }
 
@@ -1248,15 +1244,15 @@ static dock_json *probe_stats(bool force_static)
 		dock_json_object_add(system, key, dock_json_get(val));
 	struct sysinfo si;
 	double up_secs = (sysinfo(&si) == 0 && si.uptime >= 0) ? (double)si.uptime : 0.0;
-	g_autofree char *uptime = format_uptime(up_secs);
+	DOCK_OWNED(char) *uptime = format_uptime(up_secs);
 	set_str(system, "uptime", uptime);
 	struct utsname uts;
 	uname(&uts);
-	g_autofree char *release = g_strdup(uts.release);
+	DOCK_OWNED(char) *release = dock_duplicate(uts.release);
 	char *dash = strchr(release, '-');
 	if (dash)
 		*dash = '\0';
-	g_autofree char *kernel = g_strdup_printf("Linux %s", release);
+	DOCK_OWNED(char) *kernel = dock_format("Linux %s", release);
 	set_str(system, "kernel", kernel);
 	dock_json_object_add(out, "system", system);
 
@@ -1304,8 +1300,8 @@ static dock_json *probe_stats(bool force_static)
 
 static dock_json *load_offline_fixture(void)
 {
-	const char *path = g_getenv("TAMLINUX_SYSINFO_FIXTURE");
-	if (!path || !*path || !g_path_is_absolute(path))
+	const char *path = getenv("TAMLINUX_SYSINFO_FIXTURE");
+	if (!path || !*path || !(path[0] == '/'))
 		return NULL;
 	return dock_json_read_file(path, MAX_CACHE_BYTES, DOCK_JSON_OBJECT, NULL);
 }
@@ -1317,7 +1313,7 @@ static void publish_stats(dock_json *doc)
 	dock_json_put(stats);
 	stats = doc;
 	last_probe_ms = now_ms();
-	g_free(tooltip);
+	free(tooltip);
 	tooltip = build_tooltip(stats);
 	if (changed_cb)
 		changed_cb();
@@ -1343,7 +1339,7 @@ static void refresh_internal(bool force_static)
 static void free_copy_text(atom_widget *widget, void *data)
 {
 	(void)widget;
-	g_free(data);
+	free(data);
 }
 
 static void ensure_styles(void)
@@ -1394,7 +1390,7 @@ static atom_widget *detail_row(atom_widget *parent, const char *label, const cha
 	atom_widget *val = atom_button_add(row, text);
 	if (val) {
 		atom_style(val, urgent ? "sysinfo-urgent" : "sysinfo-val");
-		char *copy = g_strdup(text);
+		char *copy = dock_duplicate(text);
 		atom_data_set(val, copy);
 		atom_on(val, ATOM_DESTROY, free_copy_text, copy);
 	}
@@ -1422,11 +1418,8 @@ static void pair(atom_widget *col, const char *label, const char *value, bool ur
 
 static void render_panel(void);
 
-static void profile_done(tam_exec_result_t *res, void *data)
+static void profiles_changed(void)
 {
-	(void)res;
-	(void)data;
-	g_clear_pointer(&profile_job, tam_exec_finish);
 	refresh_internal(false);
 	if (open_panel)
 		render_panel();
@@ -1434,31 +1427,15 @@ static void profile_done(tam_exec_result_t *res, void *data)
 
 static void set_profile(atom_widget *button, void *data)
 {
-	(void)button;
 	const char *profile = data;
-	if (!profile || profile_job)
-		return;
-	static const char *const keys[] = {
-		"HOME", "LC_ALL", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME", NULL
-	};
-	g_auto(GStrv) env = dock_closed_env(keys);
-	GPtrArray *argv = g_ptr_array_new();
-	for (size_t i = 0; env[i]; i++)
-		g_ptr_array_add(argv, env[i]);
-	g_ptr_array_add(argv, "/usr/bin/powerprofilesctl");
-	g_ptr_array_add(argv, "set");
-	g_ptr_array_add(argv, (char *)profile);
-	g_ptr_array_add(argv, NULL);
-	tam_exec_opts_t opts = { .timeout_ms = 3000, .max_output = 4096 };
-	profile_job = tam_exec_start(atom_main_loop(), (const char *const *)argv->pdata,
-		&opts, profile_done, NULL);
-	g_ptr_array_free(argv, true);
+	if (!offline && profile && !dock_profiles_set(profile))
+		atom_tooltip_show(button, "Power profile is unavailable");
 }
 
 static void open_btop(atom_widget *button, void *unused)
 {
 	(void)unused;
-	g_autofree char *helper = dock_tam_helper("tam-launch-terminal");
+	DOCK_OWNED(char) *helper = dock_tam_helper("tam-launch-terminal");
 	const char *argv[] = { helper ? helper : "tam-launch-terminal", "btop", NULL };
 	if (tam_spawn_detached(argv) != 0)
 		atom_tooltip_show(button, "Could not open btop");
@@ -1470,11 +1447,11 @@ static char *fmt_num(dock_json *obj, const char *key, const char *suffix, int di
 {
 	dock_json *v = dock_json_member(obj, key);
 	if (!dock_json_is_type(v, DOCK_JSON_DOUBLE) && !dock_json_is_type(v, DOCK_JSON_INT))
-		return g_strdup("--");
+		return dock_duplicate("--");
 	if (digits == 0)
-		return g_strdup_printf("%d%s", (int)llround(dock_json_get_double(v)), suffix);
-	g_autofree char *fmt = g_strdup_printf("%%.%df%%s", digits);
-	return g_strdup_printf(fmt, dock_json_get_double(v), suffix);
+		return dock_format("%d%s", (int)llround(dock_json_get_double(v)), suffix);
+	DOCK_OWNED(char) *fmt = dock_format("%%.%df%%s", digits);
+	return dock_format(fmt, dock_json_get_double(v), suffix);
 }
 
 static void render_panel(void)
@@ -1520,27 +1497,27 @@ static void render_panel(void)
 	atom_box_spacing_set(hero_text, 2);
 	const char *vendor = dock_json_str(system, "vendor", "");
 	const char *product = dock_json_str(system, "product", "");
-	g_autofree char *title = (*product)
-		? g_strdup_printf("%s%s%s", vendor, *vendor ? " " : "", product)
-		: g_strdup("System Hardware");
+	DOCK_OWNED(char) *title = (*product)
+		? dock_format("%s%s%s", vendor, *vendor ? " " : "", product)
+		: dock_duplicate("System Hardware");
 	atom_widget *title_l = atom_label_add(hero_text, title);
 	atom_style(title_l, "title");
-	g_autofree char *phrase = g_strdup(phrases[open_panel->phrase_index % G_N_ELEMENTS(phrases)]);
+	DOCK_OWNED(char) *phrase = dock_duplicate(phrases[open_panel->phrase_index % TAM_ARRAY_LEN(phrases)]);
 	for (char *p = phrase; *p; p++)
-		*p = (char)g_ascii_toupper(*p);
+		*p = (char)ascii_upper(*p);
 	open_panel->phrase_label = atom_label_add(hero_text, phrase);
 	atom_style(open_panel->phrase_label, "small");
-	g_autofree char *badge = NULL;
+	DOCK_OWNED(char) *badge = NULL;
 	dock_json *temp_c = dock_json_member(cpu, "temp_c");
 	dock_json *avg_mhz = dock_json_member(cpu, "avg_freq_mhz");
 	if (dock_json_is_type(temp_c, DOCK_JSON_DOUBLE) || dock_json_is_type(temp_c, DOCK_JSON_INT)) {
-		g_autofree char *ghz = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
+		DOCK_OWNED(char) *ghz = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
 			dock_json_is_type(avg_mhz, DOCK_JSON_INT))
-			? g_strdup_printf("%.1f GHz", dock_json_get_double(avg_mhz) / 1000.0)
-			: g_strdup(dock_json_str(cpu, "topology", "--"));
-		badge = g_strdup_printf("%.1f\xc2\xb0""C \xc2\xb7 %s", dock_json_get_double(temp_c), ghz);
+			? dock_format("%.1f GHz", dock_json_get_double(avg_mhz) / 1000.0)
+			: dock_duplicate(dock_json_str(cpu, "topology", "--"));
+		badge = dock_format("%.1f\xc2\xb0""C \xc2\xb7 %s", dock_json_get_double(temp_c), ghz);
 	} else {
-		badge = g_strdup(dock_json_str(cpu, "topology", "--"));
+		badge = dock_duplicate(dock_json_str(cpu, "topology", "--"));
 	}
 	atom_widget *badge_l = atom_label_add(hero, badge);
 	atom_style(badge_l, "small");
@@ -1561,27 +1538,27 @@ static void render_panel(void)
 	atom_box_spacing_set(cpu_r, 2);
 	pair(cpu_l, "Model", dock_json_str(cpu, "model", "--"), false);
 	pair(cpu_l, "Topology", dock_json_str(cpu, "topology", "--"), false);
-	g_autofree char *freq = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
+	DOCK_OWNED(char) *freq = (dock_json_is_type(avg_mhz, DOCK_JSON_DOUBLE) ||
 		dock_json_is_type(avg_mhz, DOCK_JSON_INT))
-		? g_strdup_printf("%.2f GHz", dock_json_get_double(avg_mhz) / 1000.0) : g_strdup("--");
+		? dock_format("%.2f GHz", dock_json_get_double(avg_mhz) / 1000.0) : dock_duplicate("--");
 	pair(cpu_l, "Frequency", freq, false);
 	dock_json *min_lim = dock_json_member(cpu, "min_limit_mhz");
 	dock_json *max_lim = dock_json_member(cpu, "max_limit_mhz");
-	g_autofree char *lim = (dock_json_is_type(min_lim, DOCK_JSON_INT) ||
+	DOCK_OWNED(char) *lim = (dock_json_is_type(min_lim, DOCK_JSON_INT) ||
 		dock_json_is_type(min_lim, DOCK_JSON_DOUBLE))
-		? g_strdup_printf("%.2f – %.2f GHz",
+		? dock_format("%.2f – %.2f GHz",
 			dock_json_get_double(min_lim) / 1000.0,
 			dock_json_get_double(max_lim) / 1000.0)
-		: g_strdup("--");
+		: dock_duplicate("--");
 	pair(cpu_l, "Freq Limits", lim, false);
 	dock_json *usage = dock_json_member(cpu, "usage_percent");
 	bool usage_urgent = dock_json_is_type(usage, DOCK_JSON_DOUBLE) &&
 		dock_json_get_double(usage) > 85.0;
-	g_autofree char *usage_s = fmt_num(cpu, "usage_percent", "%", 1);
+	DOCK_OWNED(char) *usage_s = fmt_num(cpu, "usage_percent", "%", 1);
 	/* fmt_num with % suffix is awkward; fix: */
-	g_free(usage_s);
+	free(usage_s);
 	usage_s = (dock_json_is_type(usage, DOCK_JSON_DOUBLE) || dock_json_is_type(usage, DOCK_JSON_INT))
-		? g_strdup_printf("%.1f%%", dock_json_get_double(usage)) : g_strdup("--");
+		? dock_format("%.1f%%", dock_json_get_double(usage)) : dock_duplicate("--");
 	pair(cpu_r, "CPU Usage", usage_s, usage_urgent);
 	pair(cpu_r, "Load Avg", dock_json_str(cpu, "load_avg", "--"), false);
 	pair(cpu_r, "Governor", dock_json_str(cpu, "governor", "--"), false);
@@ -1594,7 +1571,7 @@ static void render_panel(void)
 	struct { const char *id; const char *label; } opts[] = {
 		{"power-saver", "Saver"}, {"balanced", "Balanced"}, {"performance", "Performance"}
 	};
-	for (size_t i = 0; i < G_N_ELEMENTS(opts); i++) {
+	for (size_t i = 0; i < TAM_ARRAY_LEN(opts); i++) {
 		atom_widget *btn = dock_button_add(profiles, opts[i].label, set_profile, (void *)opts[i].id);
 		if (btn) {
 			atom_expand(btn, 1, 0);
@@ -1616,33 +1593,33 @@ static void render_panel(void)
 	atom_expand(tr, 1, 0);
 	atom_box_padding_set(tr, 0);
 	atom_box_spacing_set(tr, 2);
-	g_autofree char *cpu_temp_s = format_temp(temps, "cpu");
+	DOCK_OWNED(char) *cpu_temp_s = format_temp(temps, "cpu");
 	bool temp_urgent = dock_json_is_type(dock_json_member(temps, "cpu"), DOCK_JSON_DOUBLE) &&
 		dock_json_get_double(dock_json_member(temps, "cpu")) > 80.0;
 	pair(tl, "CPU Temp", cpu_temp_s, temp_urgent);
-	g_autofree char *nvme_s = format_temp(temps, "nvme");
+	DOCK_OWNED(char) *nvme_s = format_temp(temps, "nvme");
 	pair(tl, "NVMe Drive", nvme_s, false);
-	g_autofree char *lan1_s = format_temp(temps, "lan1");
+	DOCK_OWNED(char) *lan1_s = format_temp(temps, "lan1");
 	pair(tl, "LAN 1", lan1_s, false);
-	g_autofree char *pwr_s = fmt_num(gpu, "power_w", " W", 1);
+	DOCK_OWNED(char) *pwr_s = fmt_num(gpu, "power_w", " W", 1);
 	pair(tl, "GPU Power", pwr_s, false);
-	g_autofree char *gpu_temp_s = format_temp(temps, "gpu");
+	DOCK_OWNED(char) *gpu_temp_s = format_temp(temps, "gpu");
 	pair(tr, "GPU Temp", gpu_temp_s, false);
-	g_autofree char *wifi_s = format_temp(temps, "wifi");
+	DOCK_OWNED(char) *wifi_s = format_temp(temps, "wifi");
 	pair(tr, "Wi-Fi", wifi_s, false);
-	g_autofree char *lan2_s = format_temp(temps, "lan2");
+	DOCK_OWNED(char) *lan2_s = format_temp(temps, "lan2");
 	pair(tr, "LAN 2", lan2_s, false);
 	dock_json *clk = dock_json_member(gpu, "clock_mhz");
 	dock_json *volt = dock_json_member(gpu, "voltage_v");
-	g_autofree char *clk_s = NULL;
+	DOCK_OWNED(char) *clk_s = NULL;
 	if (dock_json_is_type(clk, DOCK_JSON_INT) || dock_json_is_type(clk, DOCK_JSON_DOUBLE)) {
 		if (dock_json_is_type(volt, DOCK_JSON_DOUBLE) || dock_json_is_type(volt, DOCK_JSON_INT))
-			clk_s = g_strdup_printf("%d MHz (%.2fV)", (int)dock_json_get_double(clk),
+			clk_s = dock_format("%d MHz (%.2fV)", (int)dock_json_get_double(clk),
 				dock_json_get_double(volt));
 		else
-			clk_s = g_strdup_printf("%d MHz", (int)dock_json_get_double(clk));
+			clk_s = dock_format("%d MHz", (int)dock_json_get_double(clk));
 	} else {
-		clk_s = g_strdup("--");
+		clk_s = dock_duplicate("--");
 	}
 	pair(tr, "GPU Clock", clk_s, false);
 
@@ -1663,7 +1640,7 @@ static void render_panel(void)
 	pair(ml, "Motherboard", dock_json_str(system, "board", "--"), false);
 	pair(ml, "Chassis", dock_json_str(system, "chassis", "--"), false);
 	pair(ml, "Kernel", dock_json_str(system, "kernel", "--"), false);
-	g_autofree char *bios = g_strdup_printf("%s (%s)",
+	DOCK_OWNED(char) *bios = dock_format("%s (%s)",
 		dock_json_str(system, "bios_version", "--"),
 		dock_json_str(system, "bios_date", ""));
 	pair(mr, "BIOS", bios, false);
@@ -1684,21 +1661,21 @@ static void render_panel(void)
 	atom_expand(sr, 1, 0);
 	atom_box_padding_set(sr, 0);
 	atom_box_spacing_set(sr, 2);
-	g_autofree char *ram_use = g_strdup_printf("%.1f / %.1f GB (%d%%)",
+	DOCK_OWNED(char) *ram_use = dock_format("%.1f / %.1f GB (%d%%)",
 		dock_json_num(memory, "used_gb", 0), dock_json_num(memory, "total_gb", 0),
 		(int)llround(dock_json_num(memory, "used_percent", 0)));
 	pair(sl, "RAM In-Use", ram_use, false);
-	g_autofree char *ram_av = g_strdup_printf("%.1f GB", dock_json_num(memory, "avail_gb", 0));
+	DOCK_OWNED(char) *ram_av = dock_format("%.1f GB", dock_json_num(memory, "avail_gb", 0));
 	pair(sl, "RAM Avail", ram_av, false);
 	pair(sl, "Drive Model", dock_json_str(storage, "model", "--"), false);
-	g_autofree char *swap = g_strdup_printf("%.1f / %.1f GB",
+	DOCK_OWNED(char) *swap = dock_format("%.1f / %.1f GB",
 		dock_json_num(memory, "swap_used_gb", 0), dock_json_num(memory, "swap_total_gb", 0));
 	pair(sr, "ZRAM / Swap", swap, false);
-	g_autofree char *root = g_strdup_printf("%.1f / %.1f GB (%d%%)",
+	DOCK_OWNED(char) *root = dock_format("%.1f / %.1f GB (%d%%)",
 		dock_json_num(storage, "used_gb", 0), dock_json_num(storage, "total_gb", 0),
 		(int)llround(dock_json_num(storage, "used_percent", 0)));
 	pair(sr, "Root (/)", root, false);
-	g_autofree char *free_d = g_strdup_printf("%.1f GB free", dock_json_num(storage, "free_gb", 0));
+	DOCK_OWNED(char) *free_d = dock_format("%.1f GB free", dock_json_num(storage, "free_gb", 0));
 	pair(sr, "Free Disk", free_d, false);
 
 	atom_separator_add(col);
@@ -1717,28 +1694,28 @@ static void render_panel(void)
 	atom_box_spacing_set(ir, 2);
 	pair(il, "Ethernet", dock_json_str(io, "ethernet", "--"), false);
 	pair(il, "Wireless", dock_json_str(io, "wifi", "--"), false);
-	g_autofree char *net_s = NULL;
+	DOCK_OWNED(char) *net_s = NULL;
 	if (dock_json_get_boolean(dock_json_member(network, "available"))) {
-		g_autofree char *rx = fmt_num(network, "rx_kbps", "", 1);
-		g_autofree char *tx = fmt_num(network, "tx_kbps", "", 1);
-		net_s = g_strdup_printf("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s",
+		DOCK_OWNED(char) *rx = fmt_num(network, "rx_kbps", "", 1);
+		DOCK_OWNED(char) *tx = fmt_num(network, "tx_kbps", "", 1);
+		net_s = dock_format("%s \xe2\x86\x93%s \xe2\x86\x91%s KB/s",
 			dock_json_str(network, "iface", "?"), rx, tx);
 	} else {
-		net_s = g_strdup("unavailable");
+		net_s = dock_duplicate("unavailable");
 	}
 	pair(il, "Net rate", net_s, false);
 	pair(ir, "Graphics", dock_json_str(io, "graphics", "--"), false);
 	pair(ir, "HD Audio", dock_json_str(io, "audio", "--"), false);
 	dock_json *usb = dock_json_member(io, "usb_peripherals");
 	if (dock_json_is_type(usb, DOCK_JSON_ARRAY) && dock_json_array_length(usb) > 0) {
-		GString *joined = g_string_new(NULL);
+		dock_text *joined = dock_text_new(NULL);
 		for (size_t i = 0; i < dock_json_array_length(usb); i++) {
-			if (joined->len)
-				g_string_append(joined, ", ");
-			g_string_append(joined, dock_json_get_string(dock_json_array_get_idx(usb, i)));
+			if (dock_text_len(joined))
+				dock_text_append(joined, ", ");
+			dock_text_append(joined, dock_json_get_string(dock_json_array_get_idx(usb, i)));
 		}
-		pair(col, "Connected USB", joined->str, false);
-		g_string_free(joined, true);
+		pair(col, "Connected USB", joined->text, false);
+		dock_text_free(joined);
 	}
 
 	atom_separator_add(col);
@@ -1768,9 +1745,9 @@ static bool phrase_tick(void *unused)
 		return false;
 	open_panel->phrase_index++;
 	if (open_panel->phrase_label) {
-		g_autofree char *phrase = g_strdup(phrases[open_panel->phrase_index % G_N_ELEMENTS(phrases)]);
+		DOCK_OWNED(char) *phrase = dock_duplicate(phrases[open_panel->phrase_index % TAM_ARRAY_LEN(phrases)]);
 		for (char *p = phrase; *p; p++)
-			*p = (char)g_ascii_toupper(*p);
+			*p = (char)ascii_upper(*p);
 		atom_label_text_set(open_panel->phrase_label, phrase);
 	}
 	return true;
@@ -1786,7 +1763,7 @@ static void panel_destroyed(atom_widget *widget, void *data)
 		atom_loop_timer_cancel(atom_main_loop(), view->phrase_timer);
 	if (open_panel == view)
 		open_panel = NULL;
-	g_free(view);
+	free(view);
 }
 
 bool sysinfo_panel(atom_widget *parent, void (*close_cb)(void))
@@ -1801,11 +1778,11 @@ bool sysinfo_panel(atom_widget *parent, void (*close_cb)(void))
 		return false;
 	atom_expand(root, 1, 1);
 	atom_box_padding_set(root, 0);
-	struct panel_view *view = g_new0(struct panel_view, 1);
+	struct panel_view *view = calloc(1, sizeof(struct panel_view));
 	view->root = root;
 	view->close_cb = close_cb;
 	if (atom_on(root, ATOM_DESTROY, panel_destroyed, view) != 0) {
-		g_free(view);
+		free(view);
 		atom_del(root);
 		return false;
 	}
@@ -1838,28 +1815,32 @@ void sysinfo_update(dock_json *settings, bool active)
 	(void)settings;
 	bool was = enabled;
 	enabled = active;
-	offline = g_strcmp0(g_getenv("TAMLINUX_SYSINFO_OFFLINE"), "1") == 0;
+	offline = dock_strcmp(getenv("TAMLINUX_SYSINFO_OFFLINE"), "1") == 0;
 	if (!enabled) {
-		g_clear_pointer(&profile_job, tam_exec_finish);
+		dock_profiles_unsubscribe(DOCK_PROFILE_SYSINFO);
 		return;
 	}
 	if (!was || !stats)
 		refresh_internal(true);
+	if (!offline)
+		dock_profiles_subscribe(DOCK_PROFILE_SYSINFO, profiles_changed);
+	else
+		dock_profiles_unsubscribe(DOCK_PROFILE_SYSINFO);
 }
 
 void sysinfo_start(void (*changed)(void))
 {
 	changed_cb = changed;
-	offline = g_strcmp0(g_getenv("TAMLINUX_SYSINFO_OFFLINE"), "1") == 0;
+	offline = dock_strcmp(getenv("TAMLINUX_SYSINFO_OFFLINE"), "1") == 0;
 }
 
 void sysinfo_stop(void)
 {
-	g_clear_pointer(&profile_job, tam_exec_finish);
+	dock_profiles_unsubscribe(DOCK_PROFILE_SYSINFO);
 	dock_json_put(stats);
 	stats = NULL;
-	g_clear_pointer(&tooltip, g_free);
-	g_clear_pointer(&cache_override, g_free);
+	DOCK_CLEAR(&tooltip, free);
+	DOCK_CLEAR(&cache_override, free);
 	changed_cb = NULL;
 	enabled = false;
 	open_panel = NULL;

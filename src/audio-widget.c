@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "audio-widget.h"
 #include "dock-util.h"
+#include <glib.h>
 
 #include <ctype.h>
 #include <math.h>

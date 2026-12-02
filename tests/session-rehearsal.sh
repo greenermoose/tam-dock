@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export PYTHONDONTWRITEBYTECODE=1
 binary=$(realpath "$1")
 prefix=${2:-}
 pane=${TAM_PANE:-../tam-pane/build/tam-pane}
@@ -14,11 +15,23 @@ if [ -n "$prefix" ]; then
 	menu_bin="$prefix/bin/tam-menu"
 	menu_default="$prefix/share/tamlinux/menu/default.jsonc"
 else
-	tamlinux_dir=$(realpath ../tamlinux)
+	if [ -f ../tam-stem/src/desktop/shell/host/dock_start.py ]; then
+		tamlinux_dir=$(realpath ../tam-stem)
+	else
+		tamlinux_dir=$(realpath ../tamlinux)
+	fi
 	host_dir="$tamlinux_dir/src/desktop/shell/host"
 	shell_bin="$tamlinux_dir/src/commands/tam-shell/tam-shell"
-	menu_bin="$tamlinux_dir/src/commands/tam-menu/tam-menu"
+	menu_bin="$tamlinux_dir/src/desktop/menu/tam-menu"
+	if [ ! -x "$menu_bin" ]; then
+		menu_bin="$tamlinux_dir/src/commands/tam-menu/tam-menu"
+	fi
 	menu_default=$(realpath tests/menu.jsonc)
+fi
+
+if [ ! -f "$host_dir/../bar/default-layout.json" ]; then
+	echo "rehearsal: skipped (Quickshell assets unavailable, pass a legacy prefix)"
+	exit 0
 fi
 
 if [ ! -f "$host_dir/dock_start.py" ] || [ ! -f "$host_dir/session_start.py" ] || [ ! -x "$shell_bin" ]; then
@@ -116,7 +129,7 @@ wait_ready() {
 
 # 1. Standby under default quickshell owner: dock_start.py exits 0, no socket, full work area.
 printf 'quickshell\n' > "$XDG_CONFIG_HOME/tamlinux/shell/owner"
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/standby.log" 2>&1
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/standby.log" 2>&1
 grep -Fq 'standing by' "$live/standby.log"
 if "$binary" menu ping >/dev/null 2>&1; then
 	echo 'session-rehearsal: dock responded while standing by under quickshell' >&2
@@ -146,7 +159,7 @@ assert env["TAMLINUX_PANELS"] == "", env
 PY
 
 # 3. Login via dock_start.py: seeds defaults, becomes ready, reserves single 34px bar.
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
 dock_pid=$!
 wait_ready
 test -f "$XDG_CONFIG_HOME/tamlinux/shell/layout.json"
@@ -190,7 +203,7 @@ fi
 expect_area full
 
 # 6. Restart on same display: rebinds cleanly and restores readiness + reservation.
-/usr/bin/python3 -I "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
+/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
 dock_pid=$!
 wait_ready
 expect_area top

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
 #include "dock-util.h"
+#include "dock-data.h"
+#include <limits.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -47,7 +49,8 @@ dock_json *dock_json_read_file(const char *path, size_t limit,
 		goto out;
 	if (stamp && dock_same_file(stamp, &info))
 		goto out;
-	bytes = g_malloc(limit + 1);
+	if (limit == SIZE_MAX || !(bytes = malloc(limit + 1)))
+		goto out;
 	size_t len = 0;
 	while (len <= limit) {
 		ssize_t n = read(fd, bytes + len, limit + 1 - len);
@@ -70,36 +73,51 @@ dock_json *dock_json_read_file(const char *path, size_t limit,
 	bytes[len] = 0;
 	doc = dock_json_parse_strict(bytes, len, expected);
 out:
-	g_free(bytes);
+	free(bytes);
 	close(fd);
 	return doc;
 }
 
 char **dock_closed_env(const char *const keys[])
 {
-	GPtrArray *env = g_ptr_array_new();
-	g_ptr_array_add(env, g_strdup("/usr/bin/env"));
-	g_ptr_array_add(env, g_strdup("-i"));
-	g_ptr_array_add(env, g_strdup("PATH=/usr/bin:/bin"));
-	for (size_t i = 0; keys && keys[i]; i++) {
-		const char *value = g_getenv(keys[i]);
-		if (value && *value)
-			g_ptr_array_add(env, g_strdup_printf("%s=%s", keys[i], value));
+	const char *const prefix[] = { "/usr/bin/env", "-i", "PATH=/usr/bin:/bin" };
+	size_t count = 0;
+	while (keys && keys[count])
+		++count;
+	char **env = calloc(count + TAM_ARRAY_LEN(prefix) + 1, sizeof *env);
+	if (!env)
+		return NULL;
+	size_t used = 0;
+	for (; used < TAM_ARRAY_LEN(prefix); ++used) {
+		env[used] = strdup(prefix[used]);
+		if (!env[used])
+			goto fail;
 	}
-	g_ptr_array_add(env, NULL);
-	return (char **)g_ptr_array_free(env, false);
+	for (size_t i = 0; i < count; ++i) {
+		const char *value = getenv(keys[i]);
+		if (value && *value) {
+			env[used] = dock_format("%s=%s", keys[i], value);
+			if (!env[used++])
+				goto fail;
+		}
+	}
+	return env;
+fail:
+	dock_strings_free(env);
+	return NULL;
 }
 
 char *dock_plugin_helper(const char *plugin_id, const char *rel_path)
 {
-	const char *root = g_getenv("TAMLINUX_PLUGINS_DIR");
+	const char *root = getenv("TAMLINUX_PLUGINS_DIR");
 	if (!root || !*root)
 		root = "/usr/lib/tamlinux/current/share/tamlinux/plugins";
-	if (!g_path_is_absolute(root))
+	if (*root != '/')
 		return NULL;
-	char *path = g_build_filename(root, plugin_id, rel_path, NULL);
-	if (!g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
-		g_free(path);
+	char *path = dock_path(root, plugin_id, rel_path, NULL);
+	struct stat info;
+	if (!path || stat(path, &info) < 0 || !S_ISREG(info.st_mode)) {
+		free(path);
 		return NULL;
 	}
 	return path;
@@ -122,16 +140,18 @@ void prog_keep(size_t count, size_t anchor, size_t keep, bool *kept)
 
 char *dock_tam_helper(const char *command)
 {
-	const char *bin = g_getenv("TAMLINUX_BIN");
+	const char *bin = getenv("TAMLINUX_BIN");
 	if (bin && *bin)
-		return g_path_is_absolute(bin) ? g_build_filename(bin, command, NULL) : NULL;
-	char *system = g_build_filename("/usr/bin/tamlinux", command, NULL);
-	if (g_file_test(system, G_FILE_TEST_IS_EXECUTABLE))
+		return *bin == '/' ? tam_path_join(bin, command) : NULL;
+	char *system = tam_path_join("/usr/bin/tamlinux", command);
+	if (system && access(system, X_OK) == 0)
 		return system;
-	g_free(system);
-	char *local = g_build_filename(g_get_home_dir(), ".local", "bin", command, NULL);
-	if (g_file_test(local, G_FILE_TEST_IS_EXECUTABLE))
+	free(system);
+	char *home = dock_home_dir();
+	char *local = dock_path(home, ".local", "bin", command, NULL);
+	free(home);
+	if (local && access(local, X_OK) == 0)
 		return local;
-	g_free(local);
-	return g_find_program_in_path(command);
+	free(local);
+	return tam_which(command);
 }
