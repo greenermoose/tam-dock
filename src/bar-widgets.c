@@ -13,19 +13,49 @@ enum state { UNAVAILABLE, INACTIVE, ACTIVE };
 
 struct indicator {
 	const char *id, *label;
+	const char *icon, *active_tip, *inactive_tip;
 	const char *probe[5];
 	enum state state;
 	tam_exec_proc_t *job, *action;
 	bool refresh;
+	char tip[256];
 };
 
+/* Icons match the Quickshell dock's BarIndicator activeText/inactiveText
+ * (archived indicator QML under tamlinux/scratch/.../shell/bar/indicators):
+ * each indicator uses one Nerd Font glyph for both states, with the
+ * English label kept as the hover tooltip instead of button text. */
 static struct indicator indicators[] = {
-	[RECORDING] = { "ScreenRecording", "Record", { "tam-capture-screenrecording", "--status" } },
-	[REMINDER] = { "Reminder", "Reminder", { "tam-reminder", "show", "--json" } },
-	[NIGHTLIGHT] = { "NightLight", "Night Light", { "tam-toggle-nightlight", "--status" } },
-	[DND] = { "Dnd", "DND", { "tam-shell", "notifications", "dndState" } },
-	[STAY_AWAKE] = { "StayAwake", "Stay Awake", { "tam-toggle-idle", "status" } },
+	[RECORDING] = { "ScreenRecording", "Record",
+		"\xf3\xb0\xbb\x82" /* 󰻂 */,
+		"Stop recording", "Screen recording",
+		{ "tam-capture-screenrecording", "--status" } },
+	[REMINDER] = { "Reminder", "Reminder",
+		"\xf3\xb0\xa2\x8c" /* 󰢌 */,
+		NULL, NULL,
+		{ "tam-reminder", "show", "--json" } },
+	[NIGHTLIGHT] = { "NightLight", "Night Light",
+		"\xf3\xb0\x94\x8e" /* 󰔎 */,
+		"Day Light", "Night Light",
+		{ "tam-toggle-nightlight", "--status" } },
+	[DND] = { "Dnd", "DND",
+		"\xf3\xb0\x82\x9b" /* 󰂛 */,
+		"Allow Notifications", "Silence Notifications",
+		{ "tam-shell", "notifications", "dndState" } },
+	[STAY_AWAKE] = { "StayAwake", "Stay Awake",
+		"\xf3\xb0\x85\xb6" /* 󰅶 */,
+		"Allow Idle Lock", "Stay Awake",
+		{ "tam-toggle-idle", "status" } },
 };
+
+static const char *indicator_tip(struct indicator *indicator)
+{
+	/* Reminder carries its tooltip in the probe payload (like the QML
+	 * indicator); the others use fixed per-state strings. */
+	if (indicator == &indicators[REMINDER])
+		return indicator->tip[0] ? indicator->tip : indicator->label;
+	return indicator->state == ACTIVE ? indicator->active_tip : indicator->inactive_tip;
+}
 
 struct tag_state {
 	unsigned view, occupied;
@@ -164,6 +194,15 @@ static enum state indicator_state(struct indicator *indicator, tam_exec_result_t
 		if (dock_json_object_get_ex(doc, "count", &value) &&
 		    dock_json_is_type(value, DOCK_JSON_INT) && dock_json_get_int64(value) >= 0)
 			state = dock_json_get_int64(value) ? ACTIVE : INACTIVE;
+		indicator->tip[0] = 0;
+		if (dock_json_object_get_ex(doc, "tooltip", &value) &&
+		    dock_json_is_type(value, DOCK_JSON_STRING)) {
+			size_t len = dock_json_get_string_len(value);
+			if (len >= sizeof(indicator->tip))
+				len = sizeof(indicator->tip) - 1;
+			memcpy(indicator->tip, dock_json_get_string(value), len);
+			indicator->tip[len] = 0;
+		}
 	} else if (dock_json_object_get_ex(doc, "enabled", &value) &&
 	    dock_json_is_type(value, DOCK_JSON_BOOL)) {
 		state = dock_json_get_boolean(value) ? ACTIVE : INACTIVE;
@@ -361,6 +400,9 @@ static void update_view(struct view *view)
 			view->rendered[i] = indicator->state;
 			atom_style(button, indicator->state == ACTIVE ? "accent" : "flat");
 		}
+		/* atom copies tooltip text, so passing the probe-derived
+		 * reminder buffer here is safe. */
+		atom_tooltip_set(button, indicator_tip(indicator));
 		visible |= show && button;
 	}
 	atom_visible_set(view->group, visible);
@@ -470,7 +512,7 @@ atom_widget *bar_widgets_add(atom_widget *parent, const char *id, const char *ou
 	size_t count = workspace ? TAG_COUNT : order_count;
 	for (size_t i = 0; i < count; i++) {
 		struct indicator *indicator = workspace ? NULL : &indicators[order[i]];
-		atom_widget *button = atom_button_add(view->group, indicator ? indicator->label : "");
+		atom_widget *button = atom_button_add(view->group, indicator ? indicator->icon : "");
 		view->buttons[i] = button;
 		if (button && indicator)
 			atom_data_set(button, indicator);
