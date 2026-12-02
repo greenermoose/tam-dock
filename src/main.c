@@ -234,9 +234,9 @@ static void close_action(atom_widget *widget, void *data)
 static void desktop_launch(atom_widget *widget, void *data)
 {
 	(void)widget;
-	const char *argv[] = {"/usr/bin/uwsm-app", "--", "/usr/bin/gtk-launch",
-		data, NULL};
-	if (tam_spawn_detached(argv) != 0)
+	const bool in_session = g_getenv("TAM_PANE_SOCKET") != NULL;
+	const char *argv[] = {"tam-app", "--", "/usr/bin/gtk-launch", data, NULL};
+	if (tam_spawn_detached(in_session ? argv : argv + 2) != 0)
 		perror("tam-dock: launch");
 	if (open_menu && atom_window(widget) == open_menu->menu)
 		close_menu();

@@ -1,0 +1,26 @@
+W43 SCOPED DESKTOP APP LAUNCH
+
+Date: 2026-12-02
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "We are preparing for the Tamlinux 0.7.14 version. Do the systemd
+  session migration, capture portal replacement, and wlroots removal."
+
+  Fred: "Implement the plan."
+
+DONE
+
+  - Launch desktop file entries through tam-app in the graphical
+    session. The standalone dock still launches entries directly.
+  - Built the dock with the updated launch path.
+
+FAILED
+
+  - Nothing in this slice.
+
+HANDOFF
+
+  - Check dock and menu app launch in the installed systemd session.

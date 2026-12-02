@@ -55,3 +55,4 @@ describes:
 | 0.4.4 Native tray and device D-Bus | Codex 0.172.0 | gpt-6.2-sol | [W40](work/W40-native-dbus) |
 | 0.4.5 hover stability (avoid forcing Overflow on mouseover) | Antigravity 1.5.22 | gemini-4-neon-medium | [W41](work/W41-hover-no-overflow) |
 | Native clipboard commands | Codex 0.173.0 | gpt-6.2-sol | [W42](work/W42-native-clipboard) |
+| Scoped desktop app launch | Codex 0.173.0 | gpt-6.2-sol | [W43](work/W43-scoped-app-launch) |

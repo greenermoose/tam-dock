@@ -1,6 +1,6 @@
 WHATNOW
 
-Updated: 2026-12-02, with W42
+Updated: 2026-12-02, with W43
 
 STATE
 
@@ -13,10 +13,9 @@ NEXT
   1. Teach the source installer to use tam-twig with new pins and old
      tam-dock pins for historical versions. Wire native clipboard into
      first-party consumers and verify screenshot paste.
-  2. Move graphical session ownership and capture portals into Twig.
-     Bring up the systemd user target and verify login and shutdown.
-  3. Integrate the independently built, wlroots-free tam-pane and
-     prove installation and rollback on Arch before promoting 0.7.14.
+  2. Verify scoped desktop app launch with the installed systemd
+     session and test the capture portal alongside the dock.
+  3. Continue wlroots removal through the later tam-pane P6 milestones.
 
 WAITING FOR FRED
 
