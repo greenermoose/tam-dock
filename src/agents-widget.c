@@ -13,7 +13,7 @@
 #include <sys/stat.h>
 #include <tam.h>
 
-#define AGENTS_VERSION "2.0.6"
+#define AGENTS_VERSION "2.0.7"
 
 enum {
 	JSON_LIMIT = 262144,
@@ -460,6 +460,8 @@ static struct provider *build_provider(dock_json *record, dock_json *synced,
 			double pct = dock_json_num(entry, "percent", -1.0);
 			const char *resets = dock_json_str(entry, "resetsAt", "");
 			gint64 rms = parse_iso_ms(resets);
+			if (rms > 0 && rms <= current_ms)
+				continue;
 			if (p->limits_stale && !(rms > current_ms))
 				continue;
 			if (pct < 0.0)
@@ -1122,7 +1124,8 @@ static void run_update(enum update_kind kind, const char *const *only_ids)
 		return;
 	static const char *const env_keys[] = {
 		"HOME", "TZ", "LANG", "LC_ALL",
-		"XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+		"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+		"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
 		"CLAUDE_CONFIG_DIR", "CODEX_HOME", NULL
 	};
 	g_auto(GStrv) env = dock_closed_env(env_keys);
