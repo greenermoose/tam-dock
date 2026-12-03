@@ -1,0 +1,27 @@
+W47 LUAJIT TESTS
+
+Date: 2026-12-03
+AI harness: Codex 0.173.0
+AI model: gpt-6.2-sol
+Transcript: Retained privately by the author.
+
+GUIDANCE
+
+  Fred: "Port our testing scripts for libtam, tam-bud, tam-alot, tam-stem,
+  and tam-twig to lua from python or shell or whatever other languages have
+  been used. Make them modular and runnable using LuaJIT. The goal is to
+  have a consistent testing framework so we don't have to keep rewriting
+  tests. We have determined that LuaJIT is overall the most efficient way to
+  run tests, so standardize on that."
+  Fred: "Implement the plan."
+
+DONE
+
+  The native checks, clipboard, headless smoke and session rehearsals use
+  the shared LuaJIT runner. Widget test fixtures use LuaJIT.
+  Clipboard, control routing, progressive rows, smoke and session passed.
+
+FAILED OR PENDING
+
+  The legacy rollback rehearsal skipped without a Quickshell payload.
+  Interactive preview launchers still need migration.

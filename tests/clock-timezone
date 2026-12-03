@@ -1,7 +1,11 @@
-#!/bin/sh
-set -eu
-case "$*" in
-	list-timezones) printf '%s\n' America/New_York Etc/UTC ;;
-	'set-timezone Etc/UTC') printf '%s\n' Etc/UTC > "$XDG_RUNTIME_DIR/clock-zone" ;;
-	*) exit 1 ;;
-esac
+#!/usr/bin/env luajit
+local call = table.concat(arg, " ")
+if call == "list-timezones" then
+    print("America/New_York\nEtc/UTC")
+elseif call == "set-timezone Etc/UTC" then
+    local file = assert(io.open(assert(os.getenv("XDG_RUNTIME_DIR")) .. "/clock-zone", "w"))
+    assert(file:write("Etc/UTC\n"))
+    assert(file:close())
+else
+    os.exit(1)
+end

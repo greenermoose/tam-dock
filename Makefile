@@ -1,3 +1,4 @@
+LUAJIT ?= luajit
 PREFIX ?= $(HOME)/.local
 LIBTAM_DIR ?= ../libtam
 ATOM_DIR ?= ../tam-atom
@@ -55,7 +56,7 @@ build/tam-paste build/wl-copy build/wl-paste: build/tam-copy
 	ln -sf tam-copy $@
 
 test-clipboard: clipboard
-	sh tests/clipboard.sh
+	$(LUAJIT) tests/clipboard.lua
 
 JSON_OBJECT = build/dock-json.o
 
@@ -161,35 +162,17 @@ build/test-native-device-bus: tests/native-device-bus.c $(NATIVE_OBJECTS) $(JSON
 		$(ATOM_LIB) $(LIBTAM_DBUS_LIB) $(LIBTAM_LIB) $(shell $(PKG_CONFIG) --libs dbus-1) -lm
 
 test: all test-clipboard check-native build/test-native-device-bus build/test-json build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-keyboard-board build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-monitor build/test-tray build/test-power build/test-overflow build/test-disk-speedtest
-	dbus-run-session -- env TAM_NATIVE_TEST_SYSINFO=$(abspath tests/sysinfo-fixture) build/test-native-device-bus
-	build/test-json
-	build/test-menu
-	build/test-version
-	build/test-clock
-	build/test-weather
-	build/test-tides
-	build/test-keyboard
-	build/test-keyboard-board
-	build/test-agents
-	build/test-sysinfo
-	build/test-network
-	build/test-bluetooth
-	build/test-audio
-	build/test-display
-	build/test-monitor
-	build/test-tray
-	build/test-power
-	build/test-overflow
-	build/test-disk-speedtest
-	tests/prog-rows.sh build/tam-dock
-	tests/smoke.sh build/tam-dock
-	tests/control-routing.sh build/tam-dock
-	tests/session-rehearsal.sh build/tam-dock
+	TAM_NATIVE_TEST_SYSINFO=$(abspath tests/sysinfo-fixture) $(LUAJIT) tests/run-native.lua --bus
+	$(LUAJIT) tests/run-native.lua build/test-json build/test-menu build/test-version build/test-clock build/test-weather build/test-tides build/test-keyboard build/test-keyboard-board build/test-agents build/test-sysinfo build/test-network build/test-bluetooth build/test-audio build/test-display build/test-monitor build/test-tray build/test-power build/test-overflow build/test-disk-speedtest
+	$(LUAJIT) tests/prog-rows.lua build/tam-dock
+	$(LUAJIT) tests/smoke.lua build/tam-dock
+	$(LUAJIT) tests/control-routing.lua build/tam-dock
+	$(LUAJIT) tests/rehearse.lua session build/tam-dock
 
 .PHONY: test-legacy-rollback
 test-legacy-rollback: build/tam-dock
 	@test -n "$(LEGACY_PREFIX)" || { echo "Set LEGACY_PREFIX to a Quickshell-era payload" >&2; exit 1; }
-	tests/rollback-rehearsal.sh build/tam-dock "$(LEGACY_PREFIX)"
+	$(LUAJIT) tests/rehearse.lua rollback build/tam-dock "$(LEGACY_PREFIX)"
 
 install: all
 	install -Dm644 data/dock-layout.json "$(DESTDIR)$(PREFIX)/share/tamlinux/shell/host/dock-layout.json"

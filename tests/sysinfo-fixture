@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline sysinfo sample data for the nested widget preview.
-set -eu
-root=${1:?usage: sysinfo-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/sysinfo-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("sysinfo-fixture.json", [=[
 {
   "system": {
     "vendor": "Playpen",
@@ -82,4 +86,4 @@ cat > "$root/sysinfo-fixture.json" <<'JSON'
     "usb_peripherals": ["Sample Keyboard", "Sample Mouse"]
   }
 }
-JSON
+]=])

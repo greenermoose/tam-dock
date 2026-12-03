@@ -1,0 +1,21 @@
+Tamlinux LuaJIT tests
+
+From the repository root, run a test file with LuaJIT and the framework
+runner. Use tests/tam_test/run.lua in libtam and
+tests/vendor/tam_test/run.lua in other checkouts.
+
+    local T = require("tam_test")
+    local suite = T.suite("example")
+    suite.test("addition", function() T.eq(2 + 2, 4) end)
+    return suite
+
+The process module takes an argument array and optional cwd, env, stdin and
+timeout. Results include code, stdout, stderr and timed_out. Use
+T.with_tempdir to clean up test fixtures even if assertions fail.
+
+Sync consumer snapshots with tools/sync-tam-test.lua REPOSITORY REVISION.
+Use tools/sync-tam-test.lua --check REPOSITORY to verify the pinned files.
+Both commands use the local libtam Git checkout.
+
+Use require("tam_test.pty").capture(argv, options) for a bounded transcript
+from a real terminal, including its terminal line endings and exit status.

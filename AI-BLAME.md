@@ -58,3 +58,6 @@ describes:
 | Scoped desktop app launch | Codex 0.173.0 | gpt-6.2-sol | [W43](work/W43-scoped-app-launch) |
 | 0.4.8 hover opens panels ephemeral, click pins them; notes panels fill width, overflowing label text top-aligns | Muse Code | Muse Spark | [W44](work/W44-hover-open-ephemeral) |
 | 0.4.9 Dock panel lifetime and layout | Codex 0.173.0 | gpt-6.2-sol | [W46](work/W46-dock-panel-lifetime) |
+
+Codex 0.173.0 with gpt-6.2-sol assisted with the
+[LuaJIT test migration](work/W47-luajit-tests).

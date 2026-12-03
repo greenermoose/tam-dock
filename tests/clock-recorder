@@ -1,8 +1,7 @@
-#!/bin/sh
-# Record a calendar helper call in the preview instead of acting on it.
-# Helpers get a closed environment; HOME is the one path every one keeps.
-set -eu
-log="$HOME/clock-actions.log"
-printf '%s' "${0##*/}" >> "$log"
-for arg in "$@"; do printf ' [%s]' "$arg" >> "$log"; done
-printf '\n' >> "$log"
+#!/usr/bin/env luajit
+-- Record helper arguments in the preview's home directory.
+local file = assert(io.open(assert(os.getenv("HOME")) .. "/clock-actions.log", "a"))
+assert(file:write(arg[0]:match("[^/]+$")))
+for _, value in ipairs(arg) do assert(file:write(" [", value, "]")) end
+assert(file:write("\n"))
+assert(file:close())

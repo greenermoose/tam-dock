@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline tray sample data for the nested widget preview.
-set -eu
-root=${1:?usage: tray-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/tray-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("tray-fixture.json", [=[
 {
   "items": [
     {"id": "net", "title": "Network", "status": "Active"},
@@ -13,11 +17,12 @@ cat > "$root/tray-fixture.json" <<'JSON'
   "pinned": ["net"],
   "hidden": []
 }
-JSON
-cat > "$root/tray-no-items.json" <<'JSON'
+]=])
+
+write("tray-no-items.json", [=[
 {
   "items": [],
   "pinned": [],
   "hidden": []
 }
-JSON
+]=])

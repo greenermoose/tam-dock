@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline Audio sample data for the nested widget preview.
-set -eu
-root=${1:?usage: audio-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/audio-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("audio-fixture.json", [=[
 {
   "default_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
   "default_source": "alsa_input.pci-0000_00_1f.3.analog-stereo",
@@ -73,8 +77,9 @@ cat > "$root/audio-fixture.json" <<'JSON'
     }
   ]
 }
-JSON
-cat > "$root/audio-muted.json" <<'JSON'
+]=])
+
+write("audio-muted.json", [=[
 {
   "default_sink": "alsa_output.pci-0000_00_1f.3.analog-stereo",
   "default_source": "alsa_input.pci-0000_00_1f.3.analog-stereo",
@@ -100,8 +105,9 @@ cat > "$root/audio-muted.json" <<'JSON'
     }
   ]
 }
-JSON
-cat > "$root/audio-no-sink.json" <<'JSON'
+]=])
+
+write("audio-no-sink.json", [=[
 {
   "default_sink": "",
   "default_source": "",
@@ -109,8 +115,9 @@ cat > "$root/audio-no-sink.json" <<'JSON'
   "sinks": [],
   "sources": []
 }
-JSON
-cat > "$root/audio-headphones.json" <<'JSON'
+]=])
+
+write("audio-headphones.json", [=[
 {
   "default_sink": "bluez_output.11_22_33_44_55_66.1",
   "default_source": "bluez_input.11_22_33_44_55_66.1",
@@ -143,4 +150,4 @@ cat > "$root/audio-headphones.json" <<'JSON'
     }
   ]
 }
-JSON
+]=])

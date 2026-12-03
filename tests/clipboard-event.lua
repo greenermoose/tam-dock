@@ -1,0 +1,5 @@
+local event = assert(arg[1])
+local file = assert(io.open(event .. ".tmp", "wb"))
+assert(file:write(assert(os.getenv("CLIPBOARD_STATE")), ":", io.read("*a")))
+assert(file:close())
+assert(os.rename(event .. ".tmp", event))

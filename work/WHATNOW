@@ -4,6 +4,8 @@ Updated: 2026-12-03, with W46
 
 STATE
 
+  W47 records the test migration. The native checks, clipboard, headless smoke and session rehearsals use
+
   0.4.9 tracks live panel controls together and owns the default layout.
   The native rehearsal runs with tam-pane.
 

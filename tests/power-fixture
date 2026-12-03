@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline Power sample data for the nested widget preview.
-set -eu
-root=${1:?usage: power-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/power-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("power-fixture.json", [=[
 {
   "battery": {
     "percentage": "72%",
@@ -17,9 +21,10 @@ cat > "$root/power-fixture.json" <<'JSON'
   "profiles": ["power-saver", "balanced", "performance"],
   "active_profile": "balanced"
 }
-JSON
-cat > "$root/power-no-battery.json" <<'JSON'
+]=])
+
+write("power-no-battery.json", [=[
 {
   "profiles": []
 }
-JSON
+]=])

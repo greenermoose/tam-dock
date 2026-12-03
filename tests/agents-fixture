@@ -1,21 +1,21 @@
-#!/bin/sh
-# Seed sample agent usage JSON records under <root>/tamlinux/agents/usage
-# for playpen/widgets and offline previews.
-set -eu
-root=$1
-dir="$root/tamlinux/agents/usage"
-mkdir -p "$dir"
-today=$(date +%Y-%m-%d)
-d1=$(date -d '1 day ago' +%Y-%m-%d)
-d2=$(date -d '2 days ago' +%Y-%m-%d)
-d3=$(date -d '3 days ago' +%Y-%m-%d)
-d4=$(date -d '4 days ago' +%Y-%m-%d)
-d5=$(date -d '5 days ago' +%Y-%m-%d)
-d6=$(date -d '6 days ago' +%Y-%m-%d)
-reset_5h=$(date -u -d '+3 hours 20 minutes' +%Y-%m-%dT%H:%M:%SZ)
-reset_7d=$(date -u -d '+4 days 6 hours' +%Y-%m-%dT%H:%M:%SZ)
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+local dir = root .. "/tamlinux/agents/usage"
+D.checked({ "mkdir", "-p", dir })
+local dates = { today = os.date("%Y-%m-%d"),
+    reset_5h = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 12000),
+    reset_7d = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + (4 * 24 + 6) * 3600),
+}
+for days = 1, 6 do
+    dates["d" .. days] = D.command({ "date", "-d", days .. " days ago", "+%Y-%m-%d" })
+end
+local function write(name, template)
+    D.P.write(dir .. "/" .. name, (template:gsub("%$([%w_]+)", dates)))
+end
 
-cat > "$dir/claude.json" <<JSON
+write("claude.json", [=[
 {
   "schemaVersion": 1,
   "id": "claude",
@@ -51,9 +51,9 @@ cat > "$dir/claude.json" <<JSON
     "claude-sonnet-4-6": {"inputTokens": 220000, "outputTokens": 850000, "cacheReadInputTokens": 42000000, "cacheCreationInputTokens": 3100000}
   }
 }
-JSON
+]=])
 
-cat > "$dir/codex.json" <<JSON
+write("codex.json", [=[
 {
   "schemaVersion": 1,
   "id": "codex",
@@ -87,9 +87,9 @@ cat > "$dir/codex.json" <<JSON
     "gpt-6.1-sol": {"inputTokens": 1200000, "outputTokens": 900000, "cacheReadInputTokens": 52000000, "cacheCreationInputTokens": 0}
   }
 }
-JSON
+]=])
 
-cat > "$dir/cursor.json" <<JSON
+write("cursor.json", [=[
 {
   "schemaVersion": 1,
   "id": "cursor",
@@ -118,4 +118,4 @@ cat > "$dir/cursor.json" <<JSON
     {"date": "$today", "messageCount": 14}
   ]
 }
-JSON
+]=])

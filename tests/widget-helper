@@ -1,21 +1,38 @@
-#!/bin/sh
-set -eu
-if [ "${0##*/}" = tam-pane ]; then
-	if [ "${1:-}" = msg ] && [ "${2:-}" = tags ] && [ -f "$XDG_RUNTIME_DIR/dock-tags-invalid" ]; then
-		printf 'tag\tmonitor=HEADLESS-1\tview=2\toccupied=512\n'
-		exit 0
-	fi
-	exec "$TAM_DOCK_TEST_PANE" "$@"
-fi
-test "$1" = notifications
-state="$XDG_RUNTIME_DIR/dock-dnd"
-case "$2" in
-	dndState)
-		test ! -f "$XDG_RUNTIME_DIR/dock-dnd-unavailable" || exit 1
-		if [ -f "$state" ]; then echo on; else echo off; fi
-		;;
-	toggleDnd)
-		if [ -f "$state" ]; then rm "$state"; else touch "$state"; fi
-		;;
-	*) exit 2 ;;
-esac
+#!/usr/bin/env luajit
+local function exists(path)
+    local file = io.open(path, "rb")
+    if not file then return false end
+    file:close()
+    return true
+end
+
+local runtime = assert(os.getenv("XDG_RUNTIME_DIR"))
+if arg[0]:match("[^/]+$") == "tam-pane" then
+    if arg[1] == "msg" and arg[2] == "tags" and exists(runtime .. "/dock-tags-invalid") then
+        print("tag\tmonitor=HEADLESS-1\tview=2\toccupied=512")
+        return
+    end
+    local ffi = require("ffi")
+    ffi.cdef[[int execv(const char *file, char *const argv[]);]]
+    local pane = assert(os.getenv("TAM_DOCK_TEST_PANE"))
+    local argv = ffi.new("char *[?]", #arg + 2)
+    argv[0] = ffi.cast("char *", pane)
+    for i, value in ipairs(arg) do argv[i] = ffi.cast("char *", value) end
+    ffi.C.execv(pane, argv)
+    os.exit(127)
+end
+
+if arg[1] ~= "notifications" then os.exit(1) end
+local state = runtime .. "/dock-dnd"
+if arg[2] == "dndState" then
+    if exists(runtime .. "/dock-dnd-unavailable") then os.exit(1) end
+    print(exists(state) and "on" or "off")
+elseif arg[2] == "toggleDnd" then
+    if exists(state) then
+        assert(os.remove(state))
+    else
+        assert(assert(io.open(state, "w")):close())
+    end
+else
+    os.exit(2)
+end

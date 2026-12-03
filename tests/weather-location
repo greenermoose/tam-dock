@@ -1,19 +1,43 @@
-#!/bin/sh
-# Preview stand-in for the installed location helper. Only writes preview state.
-set -eu
-state=${XDG_STATE_HOME:?}/tamlinux/settings
-umask 077
-case "$1" in
-	--set)
-		mkdir -p "$state"
-		temp=$(mktemp "$state/.weather.XXXXXX")
-		trap 'rm -f "$temp"' EXIT HUP INT TERM
-		jq -n --arg name "$2" --arg pin "${3:-}" '
-			{name: $name} + if $pin == "" then {} else
-				($pin | split(",") | map(tonumber)) as $c |
-				{latitude: $c[0], longitude: $c[1]} end' > "$temp"
-		mv "$temp" "$state/weather.json"
-		;;
-	--clear) rm -f "$state/weather.json" ;;
-	*) exit 2 ;;
-esac
+#!/usr/bin/env luajit
+-- Preview stand-in for the installed location helper.
+local ffi = require("ffi")
+ffi.cdef[[
+unsigned int umask(unsigned int mask);
+int mkstemp(char *path);
+int close(int fd);
+]]
+local dir = assert(os.getenv("XDG_STATE_HOME")) .. "/tamlinux/settings"
+local path = dir .. "/weather.json"
+ffi.C.umask(63)
+if arg[1] == "--clear" then
+    local ok, message, errno = os.remove(path)
+    if not ok and errno ~= 2 then error(message, 0) end
+elseif arg[1] == "--set" then
+    assert(os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'") == 0)
+    local name = assert(arg[2]):gsub('[%z\1-\31\\"]', function(char)
+        if char == '"' or char == "\\" then return "\\" .. char end
+        return ("\\u%04x"):format(char:byte())
+    end)
+    local coordinates = ""
+    if arg[3] and arg[3] ~= "" then
+        local lat, lon = arg[3]:match("^([^,]+),([^,]+)$")
+        lat, lon = tonumber(lat), tonumber(lon)
+        assert(lat and lon and math.abs(lat) < math.huge and math.abs(lon) < math.huge, "invalid coordinates")
+        coordinates = (',"latitude":%.17g,"longitude":%.17g'):format(lat, lon)
+    end
+    local template = dir .. "/.weather.XXXXXX"
+    local buffer = ffi.new("char[?]", #template + 1, template)
+    local fd = ffi.C.mkstemp(buffer)
+    assert(fd >= 0)
+    ffi.C.close(fd)
+    local tmp = ffi.string(buffer)
+    local ok, err = pcall(function()
+        local file = assert(io.open(tmp, "wb"))
+        assert(file:write('{"name":"', name, '"', coordinates, '}\n'))
+        assert(file:close())
+        assert(os.rename(tmp, path))
+    end)
+    if not ok then os.remove(tmp); error(err, 0) end
+else
+    os.exit(2)
+end

@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline Display sample data for the nested widget preview.
-set -eu
-root=${1:?usage: display-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/display-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("display-fixture.json", [=[
 {
   "monitors": [
     {
@@ -37,8 +41,9 @@ cat > "$root/display-fixture.json" <<'JSON'
   "nightlight": {"enabled": true, "temperature": 4500},
   "brightness": {"supported": true, "percent": 60, "device": "intel_backlight"}
 }
-JSON
-cat > "$root/display-no-brightness.json" <<'JSON'
+]=])
+
+write("display-no-brightness.json", [=[
 {
   "monitors": [
     {
@@ -59,4 +64,4 @@ cat > "$root/display-no-brightness.json" <<'JSON'
   "nightlight": {"enabled": false, "temperature": 6500},
   "brightness": {"supported": false}
 }
-JSON
+]=])

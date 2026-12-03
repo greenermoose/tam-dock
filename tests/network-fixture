@@ -1,9 +1,13 @@
-#!/bin/sh
-# Seed offline network sample data for the nested widget preview.
-set -eu
-root=${1:?usage: network-fixture ROOT}
-mkdir -p "$root"
-cat > "$root/network-fixture.json" <<'JSON'
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local D = dofile(here .. "/dock-test.lua")
+local root = assert(arg[1], "expected fixture directory")
+D.checked({ "mkdir", "-p", root })
+local function write(name, text)
+    D.P.write(root .. "/" .. name, text)
+end
+
+write("network-fixture.json", [=[
 {
   "kind": "wifi",
   "label": "PlaypenNet",
@@ -51,9 +55,9 @@ cat > "$root/network-fixture.json" <<'JSON'
     }
   ]
 }
-JSON
-# Also leave a disconnected sample beside it for manual swaps.
-cat > "$root/network-disconnected.json" <<'JSON'
+]=])
+
+write("network-disconnected.json", [=[
 {
   "kind": "disconnected",
   "label": "",
@@ -72,4 +76,4 @@ cat > "$root/network-disconnected.json" <<'JSON'
     }
   ]
 }
-JSON
+]=])

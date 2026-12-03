@@ -1,28 +1,31 @@
-#!/bin/sh
-set -eu
-root=$1
-umask 077
-mkdir -p "$root/fred.weather"
-jq -n '
-  now * 1000 as $stamp |
-  now / 3600 | floor * 3600 as $start |
-  {version: 1, locationQuery: "",
-   report: {updatedAt: $stamp, data: {
-     nearest_area: [{areaName: [{value: "Fixture City"}], region: [{value: "Maine"}],
-                     country: [{value: "United States"}], latitude: "43.9", longitude: "-69.9"}],
-     current_condition: [{temp_C: "10", FeelsLikeC: "8", weatherCode: "119",
-                           humidity: "73", windspeedKmph: "16", winddirDegree: "335"}]}},
-   dailyForecast: {updatedAt: $stamp, data: {utc_offset_seconds: 0,
-     hourly: {time: [range(0; 48) | $start + . * 3600 | strftime("%Y-%m-%dT%H:%M")],
-              temperature_2m: [range(0; 48) | 5 + (. % 12)],
-              weather_code: [range(0; 48) | 3],
-              precipitation_probability: [range(0; 48) | (. % 5) * 10],
-              precipitation: [range(0; 48) | 0]},
-     daily: {time: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%d")],
-             sunrise: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%dT07:15")],
-             sunset: [range(0; 10) | $start + . * 86400 | strftime("%Y-%m-%dT17:02")],
-             weather_code: [range(0; 10) | 2],
-             temperature_2m_max: [range(10; 20)],
-             temperature_2m_min: [range(0; 10)],
-             precipitation_probability_max: [range(0; 10) | . * 5]}}}}
-' > "$root/fred.weather/weather-cache.json"
+#!/usr/bin/env luajit
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local F = dofile(here .. "/fixture-data.lua")
+local dir = assert(arg[1], "expected fixture directory") .. "/fred.weather"
+F.private()
+F.D.checked({ "mkdir", "-p", dir })
+local now = os.time()
+local start = now - now % 3600
+local function hourly(fn) return F.series(48, fn) end
+local function daily(fn) return F.series(10, fn) end
+F.D.P.write(dir .. "/weather-cache.json", ([[{
+  "version": 1, "locationQuery": "",
+  "report": {"updatedAt": %d, "data": {
+    "nearest_area": [{"areaName": [{"value":"Fixture City"}], "region": [{"value":"Maine"}],
+      "country": [{"value":"United States"}], "latitude":"43.9", "longitude":"-69.9"}],
+    "current_condition": [{"temp_C":"10", "FeelsLikeC":"8", "weatherCode":"119",
+      "humidity":"73", "windspeedKmph":"16", "winddirDegree":"335"}]}},
+  "dailyForecast": {"updatedAt": %d, "data": {"utc_offset_seconds": 0,
+    "hourly": {"time": %s, "temperature_2m": %s, "weather_code": %s,
+      "precipitation_probability": %s, "precipitation": %s},
+    "daily": {"time": %s, "sunrise": %s, "sunset": %s, "weather_code": %s,
+      "temperature_2m_max": %s, "temperature_2m_min": %s, "precipitation_probability_max": %s}}}
+}
+]]):format(now * 1000, now * 1000,
+    F.dates(start, 48, 3600, "%Y-%m-%dT%H:%M"),
+    hourly(function(i) return 5 + i % 12 end), hourly(function() return 3 end),
+    hourly(function(i) return (i % 5) * 10 end), hourly(function() return 0 end),
+    F.dates(start, 10, 86400, "%Y-%m-%d"), F.dates(start, 10, 86400, "%Y-%m-%dT07:15"),
+    F.dates(start, 10, 86400, "%Y-%m-%dT17:02"),
+    daily(function() return 2 end), daily(function(i) return 10 + i end),
+    daily(function(i) return i end), daily(function(i) return i * 5 end)))
