@@ -1,0 +1,23 @@
+W45 SHARED FORECAST I/O
+
+Date: 2026-12-02
+AI harness: codex 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Implement the plan."
+
+DONE
+
+  Weather and tides share bounded subprocess and cache handling. Their
+  jobs use the dock loop. Weather tests exercise the live chart model.
+
+VERIFICATION
+
+  The dock linked in an isolated source tree. Weather and tides
+  fixtures passed.
+
+HANDOFF
+
+  First-pass consolidation is complete for this repository.

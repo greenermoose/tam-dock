@@ -165,7 +165,7 @@ int main(void)
 	assert(!strcmp(title, "Tides for Bath, Maine"));
 	assert(save_place("Harpswell", 43.8, -69.98, false, "Maine"));
 	assert(own_place && !place.feet && !strcmp(query, "43.8,-69.98"));
-	dock_json *written = read_json(AT_FDCWD, tides_path, 4096, true);
+	dock_json *written = forecast_cache_read(AT_FDCWD, tides_path, 4096, true);
 	assert(!strcmp(str(key(written, "unit")), "m") && !strcmp(str(key(written, "region")), "Maine"));
 	dock_json_put(written);
 	assert(follow_weather() && !own_place && !strcmp(query, "43.66,-70.25"));
@@ -184,10 +184,10 @@ int main(void)
 	/* A location change cancels the request for the old place. */
 	write_text(weather_path, "{\"name\":\"Portland\",\"latitude\":43.66,\"longitude\":-70.25}");
 	reload_location(false);
-	loop = tam_loop_new();
+	tam_loop_t *loop = atom_main_loop();
 	assert(loop);
 	const char *args[] = {"/usr/bin/true", NULL};
-	jobs[REPORT] = tam_exec_start(loop, args, NULL, unexpected_reply, NULL);
+	jobs[REPORT] = forecast_start(args, 1000, 4096, false, unexpected_reply, NULL);
 	assert(jobs[REPORT]);
 	write_text(tides_path, "{\"name\":\"Bath\",\"latitude\":43.9,\"longitude\":-69.8}");
 	reload_location(false);

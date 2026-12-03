@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _GNU_SOURCE
+#include "forecast-io.h"
 #include "weather-widget.h"
 #include <tam.h>
 #include <glib.h>
@@ -24,11 +25,6 @@ struct location {
 };
 
 enum { FORECAST_HOURS = 48, MAX_HOURLY_ITEMS = 64, MAX_DAILY_ITEMS = 10 };
-struct temperature_curve {
-	double values[FORECAST_HOURS];
-	double low, high;
-};
-
 struct hourly_item {
 	char time_label[12];
 	char date_label[8];
@@ -74,7 +70,6 @@ enum wx_pending {
 };
 
 struct panel {
-	struct temperature_curve curve;
 	struct hero_data hero;
 	struct hourly_item hourly[MAX_HOURLY_ITEMS];
 	size_t hourly_count;
@@ -95,9 +90,7 @@ struct panel {
 };
 
 static const char *const cache_keys[] = {"report", "dailyForecast"};
-static tam_loop_t *loop;
 static tam_exec_proc_t *jobs[REQUEST_COUNT];
-static int pump_timer;
 static struct panel *page;
 static struct location place, choices[5];
 static char *query, *location_path, *native_cache, *stock_cache;
@@ -156,18 +149,6 @@ static char *plain(const char *s)
 	return g_strdup(g_strstrip(valid));
 }
 
-static dock_json *parse(const char *bytes, size_t n)
-{
-	if (!bytes || !n || memchr(bytes, 0, n))
-		return NULL;
-	dock_json *result = dock_json_parse_n(bytes, n, 32);
-	if (!dock_json_is_type(result, DOCK_JSON_OBJECT)) {
-		dock_json_put(result);
-		result = NULL;
-	}
-	return result;
-}
-
 static bool coordinates(double lat, double lon)
 {
 	return fabs(lat) <= 90 && fabs(lon) <= 180;
@@ -187,43 +168,6 @@ static char *coordinate_text(double lat, double lon)
 	return g_strdup_printf("%s,%s", a, b);
 }
 
-static dock_json *read_json(int dir, const char *name, size_t cap, bool private)
-{
-	int fd = openat(dir, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-	if (fd < 0)
-		return NULL;
-	struct stat st;
-	dock_json *result = NULL;
-	if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
-	    !(st.st_mode & (private ? 077 : 022)) && st.st_size <= (off_t)cap) {
-		g_autofree char *buf = g_malloc(cap + 1);
-		size_t n = 0;
-		while (n <= cap) {
-			ssize_t got = read(fd, buf + n, cap + 1 - n);
-			if (got < 0 && errno == EINTR)
-				continue;
-			if (got == 0) result = parse(buf, n);
-			if (got <= 0) break;
-			n += (size_t)got;
-		}
-	}
-	close(fd);
-	return result;
-}
-
-static int cache_dir(const char *path)
-{
-	if (!path)
-		return -1;
-	int fd = open(path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-	struct stat st;
-	if (fd >= 0 && (fstat(fd, &st) < 0 || st.st_uid != getuid() || (st.st_mode & 077))) {
-		close(fd);
-		return -1;
-	}
-	return fd;
-}
-
 static bool valid_payload(enum request source, dock_json *payload)
 {
 	if (source == REPORT)
@@ -237,10 +181,10 @@ static bool valid_payload(enum request source, dock_json *payload)
 
 static void load_cache(const char *path)
 {
-	int dir = cache_dir(path);
+	int dir = forecast_cache_open(path);
 	if (dir < 0)
 		return;
-	dock_json *cache = read_json(dir, CACHE_FILE, CACHE_LIMIT, true);
+	dock_json *cache = forecast_cache_read(dir, CACHE_FILE, CACHE_LIMIT, true);
 	close(dir);
 	if (number(key(cache, "version")) == 1 &&
 	    dock_json_is_type(key(cache, "locationQuery"), DOCK_JSON_STRING) &&
@@ -262,19 +206,6 @@ static void load_cache(const char *path)
 
 static void save_cache(void)
 {
-	if (!native_cache || !tam_fs_mkdir_p(native_cache, 0700))
-		return;
-	int dir = cache_dir(native_cache);
-	if (dir < 0)
-		return;
-	struct stat st;
-	int status = fstatat(dir, CACHE_FILE, &st, AT_SYMLINK_NOFOLLOW);
-	if ((status == 0 && (!S_ISREG(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077))) ||
-	    (status < 0 && errno != ENOENT)) {
-		close(dir);
-		return;
-	}
-
 	dock_json *cache = dock_json_new_object();
 	dock_json_object_add(cache, "version", dock_json_new_int(1));
 	dock_json_object_add(cache, "locationQuery", dock_json_new_string(query));
@@ -286,28 +217,8 @@ static void save_cache(void)
 		}
 		dock_json_object_add(cache, cache_keys[i], entry);
 	}
-	const char *bytes = dock_json_format(cache, DOCK_JSON_COMPACT);
-	size_t length = strlen(bytes);
-	g_autofree char *uuid = g_uuid_string_random();
-	g_autofree char *tmp = g_strdup_printf(".weather-%s", uuid);
-	int fd = length <= CACHE_LIMIT ? openat(dir, tmp,
-		O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600) : -1;
-	if (fd >= 0) {
-		size_t n = 0;
-		while (n < length) {
-			ssize_t written = write(fd, bytes + n, length - n);
-			if (written < 0 && errno == EINTR) continue;
-			if (written <= 0) break;
-			n += (size_t)written;
-		}
-		bool ok = n == length && fsync(fd) == 0;
-		if (close(fd) == 0 && ok && renameat(dir, tmp, dir, CACHE_FILE) == 0)
-			tam_fs_sync_dirat(dir, ".");
-		else
-			unlinkat(dir, tmp, 0);
-	}
+	forecast_cache_write(native_cache, CACHE_FILE, CACHE_LIMIT, cache);
 	dock_json_put(cache);
-	close(dir);
 }
 
 static dock_json *area(void)
@@ -586,41 +497,6 @@ static size_t hourly_rows(struct forecast_row rows[260], gint64 now)
 
 /* Provider times are local wall-clock values. Parse them against a common
  * UTC origin so their spacing agrees with the hourly list across midnight. */
-static gint64 forecast_hour(const char *time)
-{
-	char iso[21];
-	g_snprintf(iso, sizeof(iso), "%.16s:00Z", time);
-	g_autoptr(GDateTime) hour = g_date_time_new_from_iso8601(iso, NULL);
-	return hour ? g_date_time_to_unix(hour) : G_MININT64;
-}
-
-G_GNUC_UNUSED static struct temperature_curve hourly_curve(const struct forecast_row *rows, size_t used,
-	dock_json *temperatures, gint64 now)
-{
-	struct temperature_curve curve = {.low = INFINITY, .high = -INFINITY};
-	for (size_t i = 0; i < G_N_ELEMENTS(curve.values); i++)
-		curve.values[i] = NAN;
-	g_autofree char *start = local_iso(now);
-	g_autofree char *start_time = g_strconcat(start, ":00", NULL);
-	gint64 origin = forecast_hour(start_time);
-	for (size_t i = 0; i < used; i++) {
-		if (rows[i].solar)
-			continue;
-		double value = number(at(temperatures, rows[i].index));
-		gint64 time = forecast_hour(rows[i].time);
-		if (time == G_MININT64 || origin == G_MININT64 || time < origin ||
-		    (time - origin) % 3600 || fabs(value) >= 100000 || !isfinite(value))
-			continue;
-		gint64 slot = (time - origin) / 3600;
-		if (slot < FORECAST_HOURS && !isfinite(curve.values[slot])) {
-			curve.values[slot] = value;
-			curve.low = MIN(curve.low, value);
-			curve.high = MAX(curve.high, value);
-		}
-	}
-	return curve;
-}
-
 static atom_color wx_alpha(atom_color c, uint8_t a)
 {
 	return ((atom_color)a << 24) | (c & 0x00ffffffu);
@@ -1432,72 +1308,21 @@ static void cancel(enum request kind)
 	}
 }
 
-static bool pump(void *unused)
-{
-	(void)unused;
-	tam_loop_iterate(loop, 0);
-	for (int i = 0; i < REQUEST_COUNT; i++)
-		if (jobs[i]) return true;
-	pump_timer = 0;
-	return false;
-}
-
 static void finished(tam_exec_result_t *result, void *arg);
 
 static bool start_job(enum request kind, const char *const args[], int ms, size_t cap)
 {
-	if (!loop || jobs[kind]) return false;
-	GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
-	const char *const base[] = {"/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C"};
-	for (size_t i = 0; i < G_N_ELEMENTS(base); i++) g_ptr_array_add(argv, g_strdup(base[i]));
-	if (kind >= SAVE) {
-		const char *const keys[] = {"HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
-			"XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY",
-			"DISPLAY", "XDG_CURRENT_DESKTOP"};
-		for (size_t i = 0; i < G_N_ELEMENTS(keys); i++) {
-			const char *v = g_getenv(keys[i]);
-			if (v && *v) g_ptr_array_add(argv, g_strdup_printf("%s=%s", keys[i], v));
-		}
-		const char *bin = g_getenv("TAMLINUX_BIN");
-		g_autofree char *fallback = g_build_filename(g_get_home_dir(), ".local", "bin", NULL);
-		if (!bin || !*bin) bin = fallback;
-		if (g_path_is_absolute(bin)) {
-			g_ptr_array_add(argv, g_strdup_printf("TAMLINUX_BIN=%s", bin));
-			g_ptr_array_add(argv, g_strdup_printf("PATH=%s:/usr/bin:/bin", bin));
-		}
-	}
-	for (size_t i = 0; args[i]; i++) g_ptr_array_add(argv, g_strdup(args[i]));
-	g_ptr_array_add(argv, NULL);
-	tam_exec_opts_t opts = {.timeout_ms = ms, .max_output = cap};
-	jobs[kind] = tam_exec_start(loop, (const char *const *)argv->pdata, &opts,
+	if (jobs[kind]) return false;
+	jobs[kind] = forecast_start(args, ms, cap, kind >= SAVE,
 		finished, GINT_TO_POINTER(kind));
-	g_ptr_array_unref(argv);
-	if (!jobs[kind]) return false;
-	if (!pump_timer) pump_timer = atom_loop_timer(atom_main_loop(), 50, pump, NULL);
-	if (pump_timer <= 0) {
-		cancel(kind);
-		pump_timer = 0;
-		return false;
-	}
-	return true;
+	return jobs[kind] != NULL;
 }
 
 static bool curl(enum request kind, const char *url, unsigned seconds, size_t cap)
 {
-	if (offline) return false;
-	g_autofree char *max_time = g_strdup_printf("%u", seconds);
-	g_autofree char *max_bytes = g_strdup_printf("%zu", cap);
-	const char *args[] = {"/usr/bin/curl", "-q", "-gfsS", "--proto", "=https",
-		"--connect-timeout", "5", "--max-time", max_time, "--max-filesize",
-		max_bytes, "--", url, NULL};
-	return start_job(kind, args, seconds * 1000 + 250, cap);
-}
-
-static char *helper(const char *command)
-{
-	const char *bin = g_getenv("TAMLINUX_BIN");
-	if (bin && *bin) return g_path_is_absolute(bin) ? g_build_filename(bin, command, NULL) : NULL;
-	return g_build_filename(g_get_home_dir(), ".local", "bin", command, NULL);
+	if (offline || jobs[kind]) return false;
+	jobs[kind] = forecast_fetch(url, seconds, cap, finished, GINT_TO_POINTER(kind));
+	return jobs[kind] != NULL;
 }
 
 static void start_forecast(void)
@@ -1547,7 +1372,7 @@ void weather_refresh(void)
 
 static void reload_location(void)
 {
-	dock_json *config = location_path ? read_json(AT_FDCWD, location_path, 4096, false) : NULL;
+	dock_json *config = location_path ? forecast_cache_read(AT_FDCWD, location_path, 4096, false) : NULL;
 	g_autofree char *name = plain(str(key(config, "name")));
 	double lat = number(key(config, "latitude")), lon = number(key(config, "longitude"));
 	bool pinned = coordinates(lat, lon);
@@ -1639,7 +1464,7 @@ static void save_choice(atom_widget *widget, void *arg)
 	(void)widget;
 	if (jobs[SAVE]) return;
 	struct location *selected = arg;
-	g_autofree char *command = helper("tam-weather-location");
+	g_autofree char *command = forecast_helper("tam-weather-location");
 	g_autofree char *pin = selected && selected->pinned ?
 		coordinate_text(selected->lat, selected->lon) : NULL;
 	const char *args[] = {command, selected ? "--set" : "--clear",
@@ -1681,7 +1506,7 @@ static void finished(tam_exec_result_t *result, void *arg)
 {
 	enum request kind = GPOINTER_TO_INT(arg);
 	bool ok = result->exit_code == 0 && !result->timed_out && !result->truncated;
-	dock_json *payload = ok && kind <= SEARCH ? parse(result->stdout_buf, result->stdout_len) : NULL;
+	dock_json *payload = ok && kind <= SEARCH ? forecast_parse(result->stdout_buf, result->stdout_len) : NULL;
 	cancel(kind);
 	if (kind <= FORECAST) request_finished(kind, payload);
 	if (kind == SEARCH && page) search_results(payload);
@@ -1774,7 +1599,7 @@ static void map_location(atom_widget *widget, void *arg)
 
 void weather_notify(void)
 {
-	g_autofree char *command = helper("tam-notification-send");
+	g_autofree char *command = forecast_helper("tam-notification-send");
 	g_autofree char *headline = notice && *notice == '-' ?
 		g_strconcat("Weather · ", notice, NULL) : NULL;
 	const char *args[] = {command, headline ? headline : notice, NULL};
@@ -1943,7 +1768,6 @@ void weather_update(dock_json *settings, bool active)
 void weather_start(void (*changed)(void))
 {
 	changed_cb = changed;
-	loop = tam_loop_new();
 	offline = !g_strcmp0(g_getenv("TAMLINUX_WEATHER_OFFLINE"), "1");
 	location_path = tam_xdg_path(TAM_XDG_STATE, "settings", "weather.json", false);
 	stock_cache = tam_xdg_path(TAM_XDG_CACHE, "weather", NULL, false);
@@ -1955,11 +1779,6 @@ void weather_start(void (*changed)(void))
 void weather_stop(void)
 {
 	for (int i = 0; i < REQUEST_COUNT; i++) cancel(i);
-	if (pump_timer) {
-		atom_loop_timer_cancel(atom_main_loop(), pump_timer);
-		pump_timer = 0;
-	}
-	g_clear_pointer(&loop, tam_loop_free);
 	for (int i = REPORT; i <= FORECAST; i++)
 		g_clear_pointer(&data[i], dock_json_put);
 	for (size_t i = 0; i < G_N_ELEMENTS(choices); i++)

@@ -3,6 +3,7 @@
  * lows, and a 24-hour curve that the pointer and keyboard can scrub. It
  * keeps the stock widget's location file, units and helper commands. */
 #define _GNU_SOURCE
+#include "forecast-io.h"
 #include "tides-widget.h"
 #include "weather-widget.h"
 #include <tam.h>
@@ -53,9 +54,7 @@ struct seen {
 	bool exists;
 };
 
-static tam_loop_t *loop;
 static tam_exec_proc_t *jobs[REQUEST_COUNT];
-static int pump_timer;
 static struct panel *page;
 static struct place place, choices[5];
 static bool own_place;
@@ -123,18 +122,6 @@ static char *plain(const char *s)
 	return g_strdup(g_strstrip(valid));
 }
 
-static dock_json *parse(const char *bytes, size_t n)
-{
-	if (!bytes || !n || memchr(bytes, 0, n))
-		return NULL;
-	dock_json *result = dock_json_parse_n(bytes, n, 32);
-	if (!dock_json_is_type(result, DOCK_JSON_OBJECT)) {
-		dock_json_put(result);
-		result = NULL;
-	}
-	return result;
-}
-
 static bool coordinates(double lat, double lon)
 {
 	return fabs(lat) <= 90 && fabs(lon) <= 180;
@@ -152,43 +139,6 @@ static char *coordinate_text(double lat, double lon)
 		if (*end == '.') *end = '\0';
 	}
 	return g_strdup_printf("%s,%s", a, b);
-}
-
-static dock_json *read_json(int dir, const char *name, size_t cap, bool private)
-{
-	int fd = openat(dir, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-	if (fd < 0)
-		return NULL;
-	struct stat st;
-	dock_json *result = NULL;
-	if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid() &&
-	    !(st.st_mode & (private ? 077 : 022)) && st.st_size <= (off_t)cap) {
-		g_autofree char *buf = g_malloc(cap + 1);
-		size_t n = 0;
-		while (n <= cap) {
-			ssize_t got = read(fd, buf + n, cap + 1 - n);
-			if (got < 0 && errno == EINTR)
-				continue;
-			if (got == 0) result = parse(buf, n);
-			if (got <= 0) break;
-			n += (size_t)got;
-		}
-	}
-	close(fd);
-	return result;
-}
-
-static int cache_dir(const char *path)
-{
-	if (!path)
-		return -1;
-	int fd = open(path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-	struct stat st;
-	if (fd >= 0 && (fstat(fd, &st) < 0 || st.st_uid != getuid() || (st.st_mode & 077))) {
-		close(fd);
-		return -1;
-	}
-	return fd;
 }
 
 /* The model. Times are seconds since the epoch; heights are metres. */
@@ -498,10 +448,10 @@ static bool cache_entry(dock_json *cache, gint64 *when)
 
 static void load_cache(void)
 {
-	int dir = cache_dir(native_cache);
+	int dir = forecast_cache_open(native_cache);
 	if (dir < 0)
 		return;
-	dock_json *cache = read_json(dir, CACHE_FILE, CACHE_LIMIT, true);
+	dock_json *cache = forecast_cache_read(dir, CACHE_FILE, CACHE_LIMIT, true);
 	close(dir);
 	gint64 when;
 	dock_json *payload = key(cache, "data");
@@ -516,10 +466,10 @@ static void load_cache(void)
  * place. */
 static void load_stock_cache(void)
 {
-	int dir = cache_dir(stock_cache);
+	int dir = forecast_cache_open(stock_cache);
 	if (dir < 0)
 		return;
-	dock_json *cache = read_json(dir, "cache.json", CACHE_LIMIT, true);
+	dock_json *cache = forecast_cache_read(dir, "cache.json", CACHE_LIMIT, true);
 	close(dir);
 	dock_json *where = key(cache, "location"), *payload = key(cache, "report");
 	double lat = number(key(where, "latitude")), lon = number(key(where, "longitude"));
@@ -535,45 +485,14 @@ static void load_stock_cache(void)
 
 static void save_cache(void)
 {
-	if (!native_cache || !report || !query || !tam_fs_mkdir_p(native_cache, 0700))
-		return;
-	int dir = cache_dir(native_cache);
-	if (dir < 0)
-		return;
-	struct stat st;
-	int status = fstatat(dir, CACHE_FILE, &st, AT_SYMLINK_NOFOLLOW);
-	if ((status == 0 && (!S_ISREG(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077))) ||
-	    (status < 0 && errno != ENOENT)) {
-		close(dir);
-		return;
-	}
+	if (!report || !query) return;
 	dock_json *cache = dock_json_new_object();
 	dock_json_object_add(cache, "version", dock_json_new_int(1));
 	dock_json_object_add(cache, "location", dock_json_new_string(query));
 	dock_json_object_add(cache, "updatedAt", dock_json_new_int64(stamp));
 	dock_json_object_add(cache, "data", dock_json_get(report));
-	const char *bytes = dock_json_format(cache, DOCK_JSON_COMPACT);
-	size_t length = strlen(bytes);
-	g_autofree char *uuid = g_uuid_string_random();
-	g_autofree char *tmp = g_strdup_printf(".tides-%s", uuid);
-	int fd = length <= CACHE_LIMIT ? openat(dir, tmp,
-		O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600) : -1;
-	if (fd >= 0) {
-		size_t n = 0;
-		while (n < length) {
-			ssize_t written = write(fd, bytes + n, length - n);
-			if (written < 0 && errno == EINTR) continue;
-			if (written <= 0) break;
-			n += (size_t)written;
-		}
-		bool ok = n == length && fsync(fd) == 0;
-		if (close(fd) == 0 && ok && renameat(dir, tmp, dir, CACHE_FILE) == 0)
-			tam_fs_sync_dirat(dir, ".");
-		else
-			unlinkat(dir, tmp, 0);
-	}
+	forecast_cache_write(native_cache, CACHE_FILE, CACHE_LIMIT, cache);
 	dock_json_put(cache);
-	close(dir);
 }
 
 /* Jobs. */
@@ -586,72 +505,21 @@ static void cancel(enum request kind)
 	}
 }
 
-static bool pump(void *unused)
-{
-	(void)unused;
-	tam_loop_iterate(loop, 0);
-	for (int i = 0; i < REQUEST_COUNT; i++)
-		if (jobs[i]) return true;
-	pump_timer = 0;
-	return false;
-}
-
 static void finished(tam_exec_result_t *result, void *arg);
 
 static bool start_job(enum request kind, const char *const args[], int ms, size_t cap)
 {
-	if (!loop || jobs[kind]) return false;
-	GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
-	const char *const base[] = {"/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C"};
-	for (size_t i = 0; i < G_N_ELEMENTS(base); i++) g_ptr_array_add(argv, g_strdup(base[i]));
-	if (kind == NOTICE) {
-		const char *const keys[] = {"HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
-			"XDG_DATA_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY",
-			"DISPLAY", "XDG_CURRENT_DESKTOP"};
-		for (size_t i = 0; i < G_N_ELEMENTS(keys); i++) {
-			const char *v = g_getenv(keys[i]);
-			if (v && *v) g_ptr_array_add(argv, g_strdup_printf("%s=%s", keys[i], v));
-		}
-		const char *bin = g_getenv("TAMLINUX_BIN");
-		g_autofree char *fallback = g_build_filename(g_get_home_dir(), ".local", "bin", NULL);
-		if (!bin || !*bin) bin = fallback;
-		if (g_path_is_absolute(bin)) {
-			g_ptr_array_add(argv, g_strdup_printf("TAMLINUX_BIN=%s", bin));
-			g_ptr_array_add(argv, g_strdup_printf("PATH=%s:/usr/bin:/bin", bin));
-		}
-	}
-	for (size_t i = 0; args[i]; i++) g_ptr_array_add(argv, g_strdup(args[i]));
-	g_ptr_array_add(argv, NULL);
-	tam_exec_opts_t opts = {.timeout_ms = ms, .max_output = cap};
-	jobs[kind] = tam_exec_start(loop, (const char *const *)argv->pdata, &opts,
+	if (jobs[kind]) return false;
+	jobs[kind] = forecast_start(args, ms, cap, kind == NOTICE,
 		finished, GINT_TO_POINTER(kind));
-	g_ptr_array_unref(argv);
-	if (!jobs[kind]) return false;
-	if (!pump_timer) pump_timer = atom_loop_timer(atom_main_loop(), 50, pump, NULL);
-	if (pump_timer <= 0) {
-		cancel(kind);
-		pump_timer = 0;
-		return false;
-	}
-	return true;
+	return jobs[kind] != NULL;
 }
 
 static bool curl(enum request kind, const char *url, unsigned seconds, size_t cap)
 {
-	if (offline) return false;
-	g_autofree char *max_time = g_strdup_printf("%u", seconds);
-	g_autofree char *max_bytes = g_strdup_printf("%zu", cap);
-	const char *args[] = {"/usr/bin/curl", "-q", "-gfsS", "--proto", "=https",
-		"--connect-timeout", "5", "--max-time", max_time, "--max-filesize",
-		max_bytes, "--", url, NULL};
-	return start_job(kind, args, (int)seconds * 1000 + 250, cap);
-}
-
-static char *helper(const char *command)
-{
-	const char *bin = g_getenv("TAMLINUX_BIN");
-	if (bin && *bin) return g_path_is_absolute(bin) ? g_build_filename(bin, command, NULL) : NULL;
-	return g_build_filename(g_get_home_dir(), ".local", "bin", command, NULL);
+	if (offline || jobs[kind]) return false;
+	jobs[kind] = forecast_fetch(url, seconds, cap, finished, GINT_TO_POINTER(kind));
+	return jobs[kind] != NULL;
 }
 
 static void tick(void)
@@ -715,7 +583,7 @@ static void place_clear(struct place *p)
 
 static struct place read_place(const char *path)
 {
-	dock_json *config = path ? read_json(AT_FDCWD, path, 4096, false) : NULL;
+	dock_json *config = path ? forecast_cache_read(AT_FDCWD, path, 4096, false) : NULL;
 	const char *unit = str(key(config, "unit"));
 	struct place p = {
 		.name = plain(str(key(config, "name"))),
@@ -1123,7 +991,7 @@ static void publish(void)
 
 void tides_notify(void)
 {
-	g_autofree char *command = helper("tam-notification-send");
+	g_autofree char *command = forecast_helper("tam-notification-send");
 	g_autofree char *body = summary ? g_strndup(summary, 4096) : NULL;
 	const char *args[] = {command, "Tides", body, NULL};
 	if (command && body) start_job(NOTICE, args, 15000, 4096);
@@ -1190,7 +1058,7 @@ static void finished(tam_exec_result_t *result, void *arg)
 {
 	enum request kind = GPOINTER_TO_INT(arg);
 	bool ok = result->exit_code == 0 && !result->timed_out && !result->truncated;
-	dock_json *payload = ok && kind != NOTICE ? parse(result->stdout_buf, result->stdout_len) : NULL;
+	dock_json *payload = ok && kind != NOTICE ? forecast_parse(result->stdout_buf, result->stdout_len) : NULL;
 	cancel(kind);
 	if (kind == REPORT) request_finished(payload);
 	if (kind == SEARCH && page) search_results(payload);
@@ -1365,7 +1233,6 @@ void tides_update(dock_json *settings, bool active)
 void tides_start(void (*changed)(void))
 {
 	changed_cb = changed;
-	loop = tam_loop_new();
 	offline = !g_strcmp0(g_getenv("TAMLINUX_TIDES_OFFLINE"), "1");
 	label = g_strdup(WAVE);
 	tides_path = tam_xdg_path(TAM_XDG_STATE, "settings", "tides.json", false);
@@ -1379,10 +1246,6 @@ void tides_start(void (*changed)(void))
 void tides_stop(void)
 {
 	for (int i = 0; i < REQUEST_COUNT; i++) cancel(i);
-	if (pump_timer) atom_loop_timer_cancel(atom_main_loop(), pump_timer);
-	pump_timer = 0;
-	if (loop) tam_loop_free(loop);
-	loop = NULL;
 	clear_report();
 	place_clear(&place);
 	for (size_t i = 0; i < G_N_ELEMENTS(choices); i++) place_clear(&choices[i]);

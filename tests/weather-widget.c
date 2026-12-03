@@ -5,7 +5,7 @@
 
 static dock_json *fixture(const char *text)
 {
-	dock_json *object = parse(text, strlen(text));
+	dock_json *object = forecast_parse(text, strlen(text));
 	assert(object);
 	return object;
 }
@@ -21,7 +21,7 @@ int main(void)
 {
 	assert(zip_code("04086") && zip_code("04086-1000") && !zip_code("0408x"));
 	assert(!coordinates(91, 0) && !coordinates(1, NAN) && coordinates(0, -180));
-	assert(parse("{} extra", 8) == NULL);
+	assert(forecast_parse("{} extra", 8) == NULL);
 	g_autofree char *coords = coordinate_text(0.0, -72.5);
 	assert(!strcmp(coords, "0,-72.5"));
 
@@ -49,18 +49,24 @@ int main(void)
 	assert(hourly_rows(rows, 1767226800) == 3);
 	assert(rows[0].index == 2 && !rows[0].solar && rows[1].solar == 1 && rows[2].index == 1);
 
-	struct temperature_curve curve = hourly_curve(rows, 3,
-		key(key(data[FORECAST], "hourly"), "temperature_2m"), 1767226800);
-	assert(curve.low == 2 && curve.high == 3);
-	assert(curve.values[0] == 3 && curve.values[1] == 2 && isnan(curve.values[2]));
-	dock_json *flat = dock_json_parse("[null,null,5]");
-	assert(flat);
-	curve = hourly_curve(rows, 3, flat, 1767226800);
-	dock_json_put(flat);
-	assert(curve.low == 5 && curve.high == 5);
-	assert(curve.values[0] == 5 && isnan(curve.values[1]));
-	curve = hourly_curve(rows, 3, NULL, 1767226800);
-	assert(!isfinite(curve.low));
+	struct panel chart = {0};
+	page = &chart;
+	populate_panel_data(1767226800);
+	assert(chart.hourly_low == 2 && chart.hourly_high == 3);
+	assert(chart.hourly_count == 3 && chart.hourly[0].temp_val == 3);
+	assert(chart.hourly[1].is_solar && isnan(chart.hourly[1].temp_val));
+	assert(chart.hourly[2].temp_val == 2);
+
+	dock_json *hourly = key(data[FORECAST], "hourly");
+	dock_json_object_add(hourly, "temperature_2m", dock_json_parse("[null,null,5]"));
+	populate_panel_data(1767226800);
+	assert(chart.hourly_low == 5 && chart.hourly_high == 5);
+	assert(chart.hourly[0].temp_val == 5 && isnan(chart.hourly[2].temp_val));
+	dock_json_object_add(hourly, "temperature_2m", NULL);
+	populate_panel_data(1767226800);
+	assert(!isfinite(chart.hourly_low));
+	dock_json_object_add(hourly, "temperature_2m", dock_json_parse("[1,2,3,4]"));
+	page = NULL;
 
 	data[REPORT] = fixture("{\"current_condition\":[{\"temp_C\":\"0\"}],"
 		"\"nearest_area\":[{\"country\":[{\"value\":\"United States\"}]}]}");
@@ -99,10 +105,10 @@ int main(void)
 
 	const char *location = "{\"name\":\"New city\",\"latitude\":3,\"longitude\":4}";
 	assert(tam_fs_write_atomic(location_path, location, strlen(location), 0, 0600) == 0);
-	loop = tam_loop_new();
+	tam_loop_t *loop = atom_main_loop();
 	assert(loop);
 	const char *args[] = {"/usr/bin/true", NULL};
-	jobs[FORECAST] = tam_exec_start(loop, args, NULL, unexpected_reply, NULL);
+	jobs[FORECAST] = forecast_start(args, 1000, 4096, false, unexpected_reply, NULL);
 	assert(jobs[FORECAST]);
 	reload_location();
 	assert(!jobs[FORECAST]);

@@ -63,9 +63,9 @@ $(JSON_OBJECT): src/dock-json.c src/dock-json.h
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-SOURCES = src/dock-data.c src/dock-bus.c src/network-bus.c src/power-profiles.c src/main.c src/dock-util.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/calendar-widget.c src/keyboard-widget.c src/keyboard-board.c src/weather-widget.c src/tides-widget.c src/agents-widget.c src/sysinfo-widget.c src/network-widget.c src/bluetooth-widget.c src/audio-widget.c src/display-widget.c src/monitor-widget.c src/tray-widget.c src/power-widget.c src/disk-speedtest-panel.c
+SOURCES = src/forecast-io.c src/dock-data.c src/dock-bus.c src/network-bus.c src/power-profiles.c src/main.c src/dock-util.c src/bar-widgets.c src/menu-control.c src/menu-model.c src/menu-runtime.c src/menu-prompt.c src/version-widget.c src/clock-widget.c src/calendar-widget.c src/keyboard-widget.c src/keyboard-board.c src/weather-widget.c src/tides-widget.c src/agents-widget.c src/sysinfo-widget.c src/network-widget.c src/bluetooth-widget.c src/audio-widget.c src/display-widget.c src/monitor-widget.c src/tray-widget.c src/power-widget.c src/disk-speedtest-panel.c
 
-build/tam-dock: $(SOURCES) src/dock-util.h src/dock-data.h src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/calendar-widget.h src/clock-private.h src/keyboard-widget.h src/keyboard-board.h src/weather-widget.h src/tides-widget.h src/agents-widget.h src/sysinfo-widget.h src/network-widget.h src/bluetooth-widget.h src/audio-widget.h src/display-widget.h src/monitor-widget.h src/tray-widget.h src/power-widget.h src/disk-speedtest-panel.h VERSION src/dock-bus.h src/network-bus.h src/power-profiles.h $(ATOM_LIB) $(LIBTAM_DBUS_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
+build/tam-dock: $(SOURCES) src/forecast-io.h src/dock-util.h src/dock-data.h src/bar-widgets.h src/menu-control.h src/menu-model.h src/menu-runtime.h src/menu-prompt.h src/version-widget.h src/clock-widget.h src/calendar-widget.h src/clock-private.h src/keyboard-widget.h src/keyboard-board.h src/weather-widget.h src/tides-widget.h src/agents-widget.h src/sysinfo-widget.h src/network-widget.h src/bluetooth-widget.h src/audio-widget.h src/display-widget.h src/monitor-widget.h src/tray-widget.h src/power-widget.h src/disk-speedtest-panel.h VERSION src/dock-bus.h src/network-bus.h src/power-profiles.h $(ATOM_LIB) $(LIBTAM_DBUS_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(JSON_OBJECT) $(LDLIBS)
 
@@ -81,13 +81,13 @@ build/test-clock: tests/clock-widget.c src/clock-widget.c src/calendar-widget.c 
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.c,$^) $(JSON_OBJECT) $(LDLIBS)
 
-build/test-weather: tests/weather-widget.c src/weather-widget.c src/weather-widget.h $(ATOM_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
+build/test-weather: tests/weather-widget.c src/weather-widget.c src/weather-widget.h src/forecast-io.c src/forecast-io.h $(ATOM_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
 	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(JSON_OBJECT) $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< src/forecast-io.c $(JSON_OBJECT) $(LDLIBS)
 
-build/test-tides: tests/tides-widget.c src/tides-widget.c src/tides-widget.h src/weather-widget.h $(ATOM_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
+build/test-tides: tests/tides-widget.c src/tides-widget.c src/tides-widget.h src/weather-widget.h src/forecast-io.c src/forecast-io.h $(ATOM_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
 	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(JSON_OBJECT) $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< src/forecast-io.c $(JSON_OBJECT) $(LDLIBS)
 
 build/test-keyboard: tests/keyboard-widget.c src/keyboard-widget.c src/keyboard-widget.h $(ATOM_LIB) $(LIBTAM_LIB) $(JSON_OBJECT)
 	mkdir -p build
