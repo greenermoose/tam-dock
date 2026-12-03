@@ -128,10 +128,14 @@ BUILD AND USE
   To pin a program, include an entry such as
   {"id":"app:org.gnome.Nautilus.desktop"} in a layout group. Use
   fred.clock to place the clock and centerAnchor to center a named
-  control from the center group. Blank left and right clicks open the
-  menu. On narrow outputs, click Overflow, then use Tab, arrow keys,
-  or Enter to reach Go and displaced pins. Escape or an outside press
-  closes the popup. --menu FILE or TAMLINUX_MENU_DEFAULT selects the
+  control from the center group. Hover over Go at the left end of either
+  bar position. Move into the menu to browse, or click inside or type to
+  keep it open when the pointer leaves. Left-clicking the empty desktop
+  opens Go at that point with room for the whole menu above the bottom
+  bar or screen edge. Blank bar clicks also open the menu. On narrow
+  outputs, use Overflow to reach displaced pins. Escape or an outside
+  press closes Go. A click outside Go only dismisses it. --menu FILE or
+  TAMLINUX_MENU_DEFAULT selects the
   catalog. The installed Tamlinux catalog is used by default. The user
   extension comes from TAMLINUX_MENU_EXTENSION or the usual Tamlinux
   menu/extension.jsonc under XDG_CONFIG_HOME. Catalog edits take effect

@@ -46,7 +46,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, OVERFLOW_WIDTH = 360, OVERLAY_INSET = 34,
+enum { BAR_HEIGHT = 34, MENU_WIDTH = 400, MENU_HEIGHT = 500, OVERFLOW_WIDTH = 360, OVERLAY_INSET = 34,
 	SYSINFO_WIDTH = 680,
 	MAX_OUTPUTS = 24, FILE_LIMIT = 262144 };
 enum { GROUP_LIMIT = 32, CONTROL_LIMIT = 3 * GROUP_LIMIT, OVERFLOW_COLS = 3 };
@@ -61,6 +61,7 @@ enum { HOVER_OPEN_MS = 250, EPHEMERAL_GRACE_MS = 120 };
 
 enum panel_kind {
 	PANEL_NONE,
+	PANEL_GO,
 	PANEL_CLOCK,
 	PANEL_WEATHER,
 	PANEL_TIDES,
@@ -85,7 +86,7 @@ struct panel_control {
 
 /* One full row, one compact anchor, and at most one full set per
  * progressive row. */
-enum { PANEL_CONTROL_LIMIT = CONTROL_LIMIT * (1 + PROG_LEVELS) + 1 };
+enum { PANEL_CONTROL_LIMIT = CONTROL_LIMIT * (1 + PROG_LEVELS) + 1 + PROG_LEVELS + 3 };
 
 struct dock {
 	struct menu_prompt *prompt;
@@ -133,6 +134,15 @@ struct dock {
 	GPtrArray *menu_history;
 };
 static struct dock docks[MAX_OUTPUTS];
+static struct dock desktop_menu;
+static struct {
+	int x, y;
+	int top, bottom;
+	atom_widget *above, *below, *left, *right;
+	atom_widget *shields[MAX_OUTPUTS];
+	struct atom_output_info outputs[MAX_OUTPUTS];
+	size_t count;
+} desktop_go;
 static dock_json *layout, *settings, *menu_data;
 static struct menu_model *catalog;
 static bool bottom, exclusive = true, hidden;
@@ -226,6 +236,11 @@ static void menu_destroyed(atom_widget *widget, void *data)
 {
 	(void)widget;
 	struct dock *dock = data;
+	if (dock == &desktop_menu) {
+		for (size_t i = 0; i < desktop_go.count; i++)
+			atom_del(desktop_go.shields[i]);
+		memset(&desktop_go, 0, sizeof(desktop_go));
+	}
 	menu_prompt_finish(dock->prompt, NULL);
 	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
@@ -621,7 +636,7 @@ static bool open_popup_sized(struct dock *dock, atom_widget *anchor,
 	const struct atom_rect *rect, int width, bool ephemeral)
 {
 	close_menu();
-	dock->menu = atom_layer_popup_add(anchor, rect, width, 500);
+	dock->menu = atom_layer_popup_add(anchor, rect, width, MENU_HEIGHT);
 	if (!register_menu(dock))
 		return false;
 	if (ephemeral) {
@@ -691,6 +706,138 @@ static bool open_overlay(struct dock *dock)
 	return true;
 }
 
+static void desktop_surface_closed(atom_widget *widget, void *data)
+{
+	(void)widget;
+	(void)data;
+	if (open_menu == &desktop_menu)
+		close_menu();
+}
+
+static bool desktop_press(atom_widget *hit, int x, int y,
+	enum atom_pointer_button button, void *data)
+{
+	(void)button;
+	return overlay_press(hit, x, y, data);
+}
+
+static atom_widget *desktop_box(atom_widget *parent, enum atom_orient orientation)
+{
+	atom_widget *box = atom_box_add(parent, orientation);
+	atom_box_padding_set(box, 0);
+	atom_box_spacing_set(box, 0);
+	atom_style(box, "dock-prompt-layout");
+	return box;
+}
+
+static void prepare_desktop_go(atom_widget *win, int inner_width, void *data)
+{
+	(void)data;
+	int scaled = atom_widget_px(win, 1200);
+	if (scaled <= 0)
+		return;
+	int width = (int)(((long)inner_width * 1200 + scaled / 2) / scaled);
+	int height = (int)(((long)atom_geometry(win).h * 1200 + scaled / 2) / scaled);
+	int top = MIN(desktop_go.top, MAX(0, height - 1));
+	int end = MAX(top + 1, height - desktop_go.bottom);
+	int menu_width = MIN(MENU_WIDTH, width);
+	int menu_height = MIN(MENU_HEIGHT, end - top);
+	int x = CLAMP(desktop_go.x, 0, width - menu_width);
+	int y = CLAMP(desktop_go.y, top, end - menu_height);
+	atom_min_size(desktop_go.left, x, 0);
+	atom_min_size(desktop_go.right, width - x - menu_width, 0);
+	atom_min_size(desktop_go.above, 0, y);
+	atom_min_size(desktop_go.below, 0, height - y - menu_height);
+}
+
+static bool desktop_go_layout(atom_widget *win)
+{
+	atom_widget *col = desktop_box(win, ATOM_VERTICAL);
+	desktop_go.above = desktop_box(col, ATOM_VERTICAL);
+	atom_widget *row = desktop_box(col, ATOM_HORIZONTAL);
+	desktop_go.below = desktop_box(col, ATOM_VERTICAL);
+	desktop_go.left = desktop_box(row, ATOM_VERTICAL);
+	atom_widget *card = atom_box_add(row, ATOM_VERTICAL);
+	desktop_go.right = desktop_box(row, ATOM_VERTICAL);
+	if (!col || !row || !card || !desktop_go.above || !desktop_go.below ||
+	    !desktop_go.left || !desktop_go.right)
+		return false;
+	atom_style(card, "card");
+	atom_box_padding_set(card, 0);
+	atom_expand(col, 1, 1);
+	atom_expand(row, 1, 1);
+	atom_expand(card, 1, 1);
+	desktop_menu.menu_parent = card;
+	atom_win_prepare_layout_set(win, prepare_desktop_go, NULL);
+	return true;
+}
+
+static atom_widget *desktop_surface(uint32_t output, bool keyboard)
+{
+	unsigned anchors = ATOM_ANCHOR_TOP | ATOM_ANCHOR_BOTTOM |
+		ATOM_ANCHOR_LEFT | ATOM_ANCHOR_RIGHT;
+	atom_widget *win = atom_layer_add(keyboard ? "org.tamlinux.dock.go" :
+		"org.tamlinux.dock.go-dismiss", output, ATOM_LAYER_OVERLAY, anchors, 0, 0);
+	if (!win)
+		return NULL;
+	if (atom_layer_alpha_enable(win) != 0 ||
+	    atom_on(win, ATOM_CLOSE, desktop_surface_closed, NULL) != 0) {
+		atom_del(win);
+		return NULL;
+	}
+	atom_style(win, "dock-desktop-go");
+	atom_layer_exclusive_zone_set(win, -1);
+	atom_layer_keyboard_set(win, keyboard);
+	atom_win_button_press_set(win, desktop_press, &desktop_menu);
+	return win;
+}
+
+static void desktop_go_click(const char *output, int x, int y)
+{
+	if (!output) {
+		desktop_surface_closed(NULL, NULL);
+		return;
+	}
+	if (open_menu) {
+		close_menu();
+		return;
+	}
+	struct atom_output_info outputs[MAX_OUTPUTS];
+	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
+	size_t clicked = 0;
+	while (clicked < count && strcmp(output, outputs[clicked].name))
+		clicked++;
+	if (clicked == count)
+		return;
+	refresh_catalog();
+	desktop_menu.output = outputs[clicked];
+	desktop_menu.menu = desktop_surface(outputs[clicked].id, true);
+	if (!register_menu(&desktop_menu))
+		return;
+	desktop_go.x = x;
+	desktop_go.y = y;
+	if (find_dock(output)) {
+		desktop_go.top = bottom ? 0 : BAR_HEIGHT;
+		desktop_go.bottom = bottom ? BAR_HEIGHT : 0;
+	}
+	desktop_go.count = count;
+	memcpy(desktop_go.outputs, outputs, count * sizeof(outputs[0]));
+	for (size_t i = 0; i < count; i++) {
+		if (i == clicked)
+			continue;
+		desktop_go.shields[i] = desktop_surface(outputs[i].id, false);
+		if (!desktop_go.shields[i]) {
+			close_menu();
+			return;
+		}
+	}
+	if (!desktop_go_layout(desktop_menu.menu)) {
+		close_menu();
+		return;
+	}
+	set_menu_route(&desktop_menu, "root");
+}
+
 static bool open_menu_route_mode(const char *input, const char *focused,
 	const char *pointer, bool allow_toggle)
 {
@@ -721,7 +868,7 @@ static bool open_menu_route_mode(const char *input, const char *focused,
 	}
 	atom_style(card, "card");
 	atom_box_padding_set(card, 0);
-	atom_min_size(card, MENU_WIDTH, 500);
+	atom_min_size(card, MENU_WIDTH, MENU_HEIGHT);
 	atom_expand(card, 1, 1);
 	atom_align(card, ATOM_CENTER, bottom ? ATOM_END : ATOM_START);
 	dock->menu_parent = card;
@@ -1768,6 +1915,15 @@ static bool bar_open_panel(struct dock *dock, struct panel_control panel,
 	const struct atom_rect *rect, bool ephemeral, bool middle)
 {
 	switch (panel.kind) {
+	case PANEL_GO: {
+		struct atom_rect area = atom_geometry(panel.widget);
+		int scale = atom_widget_px(panel.widget, 1200);
+		int x = scale ? (int)((long)area.x * 1200 / scale) : rect->x;
+		struct atom_rect anchor = {x, 0, 1, BAR_HEIGHT};
+		if (open_popup(dock, panel.widget, &anchor, ephemeral))
+			set_menu_route(dock, "root");
+		return true;
+	}
 	case PANEL_CLOCK:
 		if (open_popup(dock, dock->window, centered_under(panel.widget, rect->x),
 		    ephemeral))
@@ -1854,6 +2010,9 @@ static bool bar_press(atom_widget *hit, int x, int y,
 	if (panel.widget)
 		hit = panel.widget;
 	switch (panel.kind) {
+	case PANEL_GO:
+		return button == ATOM_POINTER_LEFT &&
+			bar_open_panel(dock, panel, &anchor, false, false);
 	case PANEL_CLOCK:
 		if (button == ATOM_POINTER_RIGHT) {
 			if (!cycle_clock() && dock->window)
@@ -2483,6 +2642,14 @@ static void dock_closed(atom_widget *widget, void *data)
 	atom_del(widget);
 }
 
+static atom_widget *add_go(struct dock *dock, atom_widget *row)
+{
+	atom_widget *go = atom_button_add(row, "Go");
+	if (go)
+		atom_style(go, "flat");
+	return go ? register_panel(dock, go, PANEL_GO) : NULL;
+}
+
 /* The bar window has no padding, so its rows fill the bar's height and
  * the controls center vertically. A small end piece keeps the old inset
  * from the screen edges; with the row spacing it makes 10 pixels. */
@@ -2632,7 +2799,8 @@ static atom_widget *add_overflow_row(struct dock *dock, const char *anchor_id,
 	atom_box_spacing_set(row, 8);
 	atom_visible_set(row, false);
 	size_t panel_count = dock->panel_count;
-	atom_widget *left = edge_add(dock, row) ? gap_add(row) : NULL;
+	atom_widget *left = edge_add(dock, row) && add_go(dock, row) ?
+		gap_add(row) : NULL;
 	atom_data_set(left, dock);
 	if (!left)
 		goto failed;
@@ -2677,7 +2845,8 @@ static atom_widget *add_prog_row(struct dock *dock, size_t keep, bool *kept,
 	atom_box_spacing_set(row, 8);
 	atom_visible_set(row, false);
 	size_t panel_count = dock->panel_count;
-	atom_widget *left = edge_add(dock, row) ? gap_add(row) : NULL;
+	atom_widget *left = edge_add(dock, row) && add_go(dock, row) ?
+		gap_add(row) : NULL;
 	atom_data_set(left, dock);
 	if (!left)
 		goto failed;
@@ -2761,6 +2930,7 @@ static bool add_dock(struct dock *dock)
 	}
 	atom_box_spacing_set(dock->row, 8);
 	edge_add(dock, dock->row);
+	add_go(dock, dock->row);
 	add_group(dock, dock->row, 0);
 	dock->gap_left = gap_add(dock->row);
 	dock->center = dock->clock_anchor = NULL;
@@ -2854,6 +3024,7 @@ static void refresh_layout(void)
 {
 	dock_json *next = layout_path ? load_object(layout_path, &layout_stamp) : NULL;
 	if (valid_layout(next) && !dock_json_equal(next, layout)) {
+		desktop_surface_closed(NULL, NULL);
 		for (size_t i = 0; i < MAX_OUTPUTS; i++)
 			if (docks[i].window)
 				dock_closed(docks[i].window, &docks[i]);
@@ -2890,7 +3061,20 @@ static bool refresh_outputs(void *unused)
 	refresh_catalog();
 	update_clock();
 	struct atom_output_info outputs[MAX_OUTPUTS];
-	size_t count = hidden ? 0 : atom_outputs(outputs, MAX_OUTPUTS);
+	size_t count = atom_outputs(outputs, MAX_OUTPUTS);
+	if (open_menu == &desktop_menu) {
+		bool changed = count != desktop_go.count ||
+			(find_dock(desktop_menu.output.name) != NULL && hidden);
+		for (size_t i = 0; !changed && i < count; i++) {
+			const struct atom_output_info *prev = &desktop_go.outputs[i];
+			changed = prev->id != outputs[i].id || prev->width != outputs[i].width ||
+				prev->height != outputs[i].height || prev->scale != outputs[i].scale;
+		}
+		if (changed)
+			close_menu();
+	}
+	if (hidden)
+		count = 0;
 	size_t selected = 0;
 	for (size_t i = 0; i < count; i++)
 		if (selected_output(&outputs[i], i))
@@ -3456,7 +3640,11 @@ int main(int argc, char **argv)
 		atom_outputs(NULL, 0);
 		if (!*atom_error() && (!control || dock_menu_listen(handle_menu_cmd, open_prompt_menu, close_menu, handle_shell_cmd))) {
 			struct atom_theme theme = *atom_theme_get();
-			atom_theme_load_string(&theme, "[style]\nwindow.dock-bar.padding = 0\n");
+			atom_theme_load_string(&theme, "[style]\n"
+				"window.dock-bar.padding = 0\n"
+				"window.dock-desktop-go.bg = #00000000\n"
+				"window.dock-desktop-go.padding = 0\n"
+				"box.dock-prompt-layout.bg = #00000000\n");
 			if (control)
 				atom_theme_load_string(&theme, "[style]\n"
 					"window.dock-menu-overlay.bg = #00000000\n"
@@ -3484,6 +3672,7 @@ int main(int argc, char **argv)
 			atom_keep_running_set(true);
 			install_exit_signals();
 			refresh_outputs(NULL);
+			dock_desktop_start(desktop_go_click);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
 			status = atom_run();
 			cleanup_exit_signals();
@@ -3493,6 +3682,7 @@ int main(int argc, char **argv)
 			else
 				fputs("tam-dock: could not start menu control listener\n", stderr);
 		}
+		dock_desktop_stop();
 		dock_menu_stop();
 		close_menu();
 		menu_runtime_stop();

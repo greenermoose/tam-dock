@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -65,18 +66,23 @@ static bool output_name_valid(const char *name)
 	return strlen(name) < 64 && !strpbrk(name, "\t\r\n");
 }
 
-static void compositor_output(bool pointer, char output[64])
+static char *compositor_path(void)
 {
 	const char *path = g_getenv("TAM_PANE_SOCKET");
-	g_autofree char *fallback = NULL;
-	if (!path || !*path) {
-		const char *runtime = g_getenv("XDG_RUNTIME_DIR");
-		const char *display = wayland_display();
-		if (!runtime || !*runtime || strchr(display, '/'))
-			return;
-		fallback = g_strdup_printf("%s/tam-pane/%s.sock", runtime, display);
-		path = fallback;
-	}
+	if (path && *path)
+		return g_strdup(path);
+	const char *runtime = g_getenv("XDG_RUNTIME_DIR");
+	const char *display = wayland_display();
+	if (!runtime || !*runtime || strchr(display, '/'))
+		return NULL;
+	return g_strdup_printf("%s/tam-pane/%s.sock", runtime, display);
+}
+
+static void compositor_output(bool pointer, char output[64])
+{
+	g_autofree char *path = compositor_path();
+	if (!path)
+		return;
 	int fd = tam_sock_connect(path, TIMEOUT_MS);
 	if (fd < 0)
 		return;
@@ -453,4 +459,125 @@ void dock_menu_stop(void)
 		listener = -1;
 	}
 	g_clear_pointer(&socket_path, g_free);
+}
+
+/* A separate subscription keeps menu-control requests independent of input. */
+static int desktop_fd = -1, desktop_retry;
+static char desktop_line[512];
+static size_t desktop_len;
+static bool desktop_ready;
+static void (*desktop_click)(const char *, int, int);
+
+static void desktop_disconnect(void)
+{
+	if (desktop_fd < 0)
+		return;
+	atom_loop_unwatch(atom_main_loop(), desktop_fd);
+	close(desktop_fd);
+	desktop_fd = -1;
+	desktop_len = 0;
+	desktop_ready = false;
+	desktop_click(NULL, 0, 0);
+}
+
+static bool desktop_coordinate(const char *field, const char *prefix, int *value)
+{
+	if (!g_str_has_prefix(field, prefix))
+		return false;
+	const char *number = field + strlen(prefix);
+	gint64 parsed;
+	if (!g_ascii_string_to_signed(number, 10, 0, INT_MAX, &parsed, NULL))
+		return false;
+	*value = (int)parsed;
+	return true;
+}
+
+static void desktop_event(char *line)
+{
+	if (!desktop_ready) {
+		if (!strcmp(line, "OK")) {
+			desktop_ready = true;
+		} else {
+			/* Older compositors reject the subscription. */
+			dock_desktop_stop();
+		}
+		return;
+	}
+	if (!strcmp(line, "event\tsession.lock\tlocked=1")) {
+		desktop_click(NULL, 0, 0);
+		return;
+	}
+	const char prefix[] = "event\tdesktop.click\tmonitor=";
+	if (!g_str_has_prefix(line, prefix))
+		return;
+	char **fields = g_strsplit(line + sizeof(prefix) - 1, "\t", 4);
+	int x, y;
+	if (g_strv_length(fields) == 3 &&
+	    desktop_coordinate(fields[1], "x=", &x) &&
+	    desktop_coordinate(fields[2], "y=", &y)) {
+		g_autofree char *output = g_strcompress(fields[0]);
+		if (*output && output_name_valid(output))
+			desktop_click(output, x, y);
+	}
+	g_strfreev(fields);
+}
+
+static void desktop_read(int fd, unsigned events, void *data)
+{
+	(void)events;
+	(void)data;
+	char buffer[512];
+	ssize_t n = recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+	if (n < 0 && (errno == EAGAIN || errno == EINTR))
+		return;
+	if (n <= 0) {
+		desktop_disconnect();
+		return;
+	}
+	for (ssize_t i = 0; i < n && desktop_fd >= 0; i++) {
+		if (buffer[i] == '\n') {
+			desktop_line[desktop_len] = '\0';
+			desktop_len = 0;
+			desktop_event(desktop_line);
+		} else if (desktop_len == sizeof(desktop_line) - 1 || buffer[i] == '\0') {
+			desktop_disconnect();
+		} else {
+			desktop_line[desktop_len++] = buffer[i];
+		}
+	}
+}
+
+static bool desktop_connect(void *data)
+{
+	(void)data;
+	if (desktop_fd >= 0)
+		return true;
+	g_autofree char *path = compositor_path();
+	int fd = path ? tam_sock_connect(path, 5) : -1;
+	if (fd < 0)
+		return true;
+	const char request[] = "subscribe desktop.click session.lock\n";
+	if (same_user(fd) &&
+	    send(fd, request, sizeof(request) - 1, MSG_DONTWAIT | MSG_NOSIGNAL) ==
+		(ssize_t)(sizeof(request) - 1) &&
+	    atom_loop_watch(atom_main_loop(), fd, ATOM_FD_READ, desktop_read, NULL) == 0)
+		desktop_fd = fd;
+	else
+		close(fd);
+	return true;
+}
+
+void dock_desktop_start(void (*click)(const char *, int, int))
+{
+	desktop_click = click;
+	desktop_connect(NULL);
+	desktop_retry = atom_loop_timer(atom_main_loop(), 1000, desktop_connect, NULL);
+}
+
+void dock_desktop_stop(void)
+{
+	if (desktop_retry)
+		atom_loop_timer_cancel(atom_main_loop(), desktop_retry);
+	desktop_retry = 0;
+	desktop_disconnect();
 }
