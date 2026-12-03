@@ -42,16 +42,23 @@ BUILD AND USE
   tamlinux.indicators entry in shell/settings.json to keep them visible.
   The items or indicators setting selects their order and membership.
 
+  Hovering a visible widget opens its panel directly. The panel opens
+  ephemeral with focus and closes when the pointer leaves it. Clicking
+  or typing inside pins it; a pinned panel closes on an outside click,
+  its close action, or Escape. Hidden widgets keep their click behavior:
+  hovering the bar reveals their icons and a click opens them.
+
   Use fred.tamversion to show the session's TAMLINUX_VERSION. Hover
-  for system identity and left-click for matching version notes.
+  for the matching version notes and left-click to keep them open.
   The same notes are available from the version row in Overflow.
   The fred.tamversion entry in shell/settings.json accepts
   milestoneVersion, a three-part version for the running series.
 
-  Use fred.clock to show the clock and upcoming event countdown. Left
-  click opens the calendar, centered under the clock, right click saves
-  the next time format, and middle click opens the timezone picker. The
-  Clock row in Overflow offers all three actions. The clock reads
+  Use fred.clock to show the clock and upcoming event countdown. Hover
+  to open the calendar, centered under the clock. Left click opens it
+  and keeps it, right click saves the next time format, and middle click
+  opens the timezone picker. The Clock row in Overflow offers all
+  three actions. The clock reads
   format, formatAlt, badgeMinutes, weekStartDay, birthYear and
   lifeExpectancy in shell/settings.json, and the calendar writes the
   last three back, keeping other entries.
@@ -78,14 +85,16 @@ BUILD AND USE
   Use tamlinux.keyboard-layout to cycle the active tam-pane layout.
   The control only appears with multiple layouts and shows the full name
   on hover. xkbcli supplies the language codes when available. Use
-  fred.keyboard to open the native tam-keys shortcut explorer. Both
+  fred.keyboard to open the native tam-keys shortcut explorer; hover
+  opens it too. Both
   actions are available in Overflow. tests/keyboard-preview top or
   bottom uses US and German layouts. Add us as the second argument to
   try a single-layout seat.
 
   Use fred.weather for current conditions and an inward-opening forecast.
-  Hover for a briefing. Left click opens hourly and daily forecasts,
-  middle click refreshes, and right click sends a weather notification.
+  Hover to open the forecast. Left click opens hourly and daily forecasts
+  and keeps them, middle click refreshes, and right click sends a weather
+  notification.
   The Weather row in Overflow gives keyboard access to every action.
   Settings are unit (auto, metric, or imperial) and refreshMinutes.
   The Hourly view plots the next 48 hours of temperatures above the
@@ -98,7 +107,7 @@ BUILD AND USE
   with sample data, fixture helpers, and no provider requests.
 
   Use fred.tides for sea level and the next high and low tides. Hover
-  for a briefing. Left click opens the tide panel, middle click
+  to open the tide panel. Left click opens it and keeps it, middle click
   refreshes, and right click sends a tide notification. The Tides row
   in Overflow opens the same panel. The panel draws the 24 hours from
   six hours ago, with the current level, today's range, a range bar,

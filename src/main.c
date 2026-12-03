@@ -57,10 +57,20 @@ enum { PROG_LEVELS = 2 };
  * The Overflow button stays flush right so the bar-end seat click lands. */
 static const size_t prog_keeps[PROG_LEVELS] = { 5, 2 };
 
+enum { HOVER_OPEN_MS = 250, EPHEMERAL_GRACE_MS = 120 };
+
 struct dock {
 	struct menu_prompt *prompt;
 	bool revealed, frozen, centered;
 	int hover_timer;
+	/* Hover-open: hovering a panel widget opens its panel as an
+	 * ephemeral popup with focus. A click or keypress inside pins it
+	 * (menu_ephemeral clears); moving out closes it after a grace
+	 * that bridges the gap between the bar and the popup. */
+	bool menu_ephemeral, popup_inside;
+	int hover_open_timer, hover_close_timer;
+	atom_widget *hover_anchor;
+	char hover_panel[64];
 	struct atom_output_info output, menu_output;
 	atom_widget *window, *row, *menu, *gap_left, *gap_right, *center;
 	atom_widget *compact, *overflow_only, *shown;
@@ -98,6 +108,8 @@ struct dock {
 	size_t tray_count, tray_index;
 	atom_widget *power[CONTROL_LIMIT + 1];
 	size_t power_count, power_index;
+	atom_widget *version_widgets[CONTROL_LIMIT + 1];
+	size_t version_count;
 	atom_widget *keyboard_board[CONTROL_LIMIT + 1];
 	size_t keyboard_board_count, keyboard_board_index;
 	size_t notes_index, clock_index;
@@ -214,6 +226,10 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	open_panel_id[0] = '\0';
 	disk_speedtest_stop();
 	dock->frozen = false;
+	dock->menu_ephemeral = false;
+	dock->popup_inside = false;
+	dock->hover_anchor = NULL;
+	dock->hover_panel[0] = '\0';
 	atom_loop_defer(atom_main_loop(), update_bar_widgets, NULL);
 	g_clear_pointer(&menu_callback_data, g_ptr_array_unref);
 }
@@ -580,12 +596,28 @@ static bool register_menu(struct dock *dock)
 	return true;
 }
 
+static void bar_widget_hover(atom_widget *window, atom_widget *hover, void *data);
+static void popup_hover(atom_widget *window, bool inside, void *data);
+static void popup_pinned(atom_widget *hit, int x, int y, void *data);
+static bool popup_key_filter(atom_widget *window, uint32_t code,
+	unsigned mods, const char *keysym, bool pressed, void *data);
+static bool hover_close_fire(void *data);
+
 static bool open_popup_sized(struct dock *dock, atom_widget *anchor,
-	const struct atom_rect *rect, int width)
+	const struct atom_rect *rect, int width, bool ephemeral)
 {
 	close_menu();
 	dock->menu = atom_layer_popup_add(anchor, rect, width, 500);
-	return register_menu(dock);
+	if (!register_menu(dock))
+		return false;
+	if (ephemeral) {
+		dock->menu_ephemeral = true;
+		dock->popup_inside = false;
+		atom_win_hover_set(dock->menu, popup_hover, dock);
+		atom_win_click_set(dock->menu, popup_pinned, dock);
+		atom_win_key_filter_set(dock->menu, popup_key_filter, dock);
+	}
+	return true;
 }
 
 static void fit_popup(struct dock *dock, int preferred_width)
@@ -597,9 +629,9 @@ static void fit_popup(struct dock *dock, int preferred_width)
 }
 
 static bool open_popup(struct dock *dock, atom_widget *anchor,
-	const struct atom_rect *rect)
+	const struct atom_rect *rect, bool ephemeral)
 {
-	return open_popup_sized(dock, anchor, rect, MENU_WIDTH);
+	return open_popup_sized(dock, anchor, rect, MENU_WIDTH, ephemeral);
 }
 
 static bool overlay_press(atom_widget *hit, int x, int y, void *data)
@@ -789,6 +821,10 @@ static void show_overflow_notes(atom_widget *button, void *data)
 	atom_expand(scroll, 1, 1);
 	atom_scroller_keyboard_set(scroll, true);
 	atom_label_wrap_set(label, true);
+	/* Fill the viewport width so the label measures and draws at the
+	 * same width; a shrunk label centers overflowing text and hides
+	 * its top where no scroll can reach it. */
+	atom_align(label, ATOM_FILL, ATOM_CENTER);
 	atom_focus(back);
 }
 
@@ -1282,7 +1318,7 @@ static bool tray_open_popup(void *data, atom_widget *anchor, int x)
 {
 	struct dock *dock = data;
 	struct atom_rect rect = {x, 0, 1, BAR_HEIGHT};
-	return open_popup(dock, anchor, &rect);
+	return open_popup(dock, anchor, &rect, false);
 }
 
 static void tray_ui_show(void *data)
@@ -1330,7 +1366,6 @@ static atom_widget *keyboard_explorer_add(struct dock *dock, atom_widget *parent
 	atom_widget *button = atom_button_add(parent, "\xf3\xb0\x8c\x8c"); /* 󰌌 */
 	if (button) {
 		atom_style(button, "flat");
-		atom_tooltip_set(button, keyboard_board_tooltip());
 		dock->keyboard_board[dock->keyboard_board_count++] = button;
 	}
 	return button;
@@ -1555,11 +1590,373 @@ static const struct atom_rect *centered_under(atom_widget *widget, int fallback_
 	return &rect;
 }
 
+/* Match a hovered or pressed widget to the panel it opens, walking up
+ * through parents like the tooltip path does. Returns the widget that owns
+ * the panel and its canonical id, or NULL for action buttons, pins,
+ * Overflow controls and gaps, which keep their click behavior. */
+static atom_widget *hit_panel_widget(struct dock *dock, atom_widget *hit,
+	const char **id)
+{
+	const char *found = NULL;
+	atom_widget *owner = NULL;
+	for (atom_widget *node = hit; node != NULL; node = atom_parent(node)) {
+		bool done = false;
+		for (size_t i = 0; i < dock->clock_count && !done; i++)
+			if (node == dock->clocks[i]) {
+				found = "fred.clock";
+				owner = dock->clocks[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->weather_count && !done; i++)
+			if (node == dock->weather[i]) {
+				found = WEATHER_ID;
+				owner = dock->weather[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->tides_count && !done; i++)
+			if (node == dock->tides[i]) {
+				found = TIDES_ID;
+				owner = dock->tides[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->agents_count && !done; i++)
+			if (node == dock->agents[i]) {
+				found = AGENTS_ID;
+				owner = dock->agents[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->sysinfo_count && !done; i++)
+			if (node == dock->sysinfo[i]) {
+				found = SYSINFO_ID;
+				owner = dock->sysinfo[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->network_count && !done; i++)
+			if (node == dock->network[i]) {
+				found = NETWORK_ID;
+				owner = dock->network[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->bluetooth_count && !done; i++)
+			if (node == dock->bluetooth[i]) {
+				found = BLUETOOTH_ID;
+				owner = dock->bluetooth[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->audio_count && !done; i++)
+			if (node == dock->audio[i]) {
+				found = AUDIO_ID;
+				owner = dock->audio[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->display_count && !done; i++)
+			if (node == dock->display[i]) {
+				found = DISPLAY_ID;
+				owner = dock->display[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->monitor_count && !done; i++)
+			if (node == dock->monitor[i]) {
+				found = MONITOR_ID;
+				owner = dock->monitor[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->tray_count && !done; i++)
+			if (node == dock->tray[i]) {
+				found = TRAY_ID;
+				owner = dock->tray[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->power_count && !done; i++)
+			if (node == dock->power[i]) {
+				found = POWER_ID;
+				owner = dock->power[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->keyboard_board_count && !done; i++)
+			if (node == dock->keyboard_board[i]) {
+				found = KEYBOARD_EXPLORER_ID;
+				owner = dock->keyboard_board[i];
+				done = true;
+			}
+		for (size_t i = 0; i < dock->version_count && !done; i++)
+			if (node == dock->version_widgets[i]) {
+				found = "fred.tamversion";
+				owner = dock->version_widgets[i];
+				done = true;
+			}
+		if (done)
+			break;
+	}
+	if (id != NULL)
+		*id = found;
+	return owner;
+}
+
+/* Open the panel for a matched widget, sharing the click layout. Hover
+ * callers pass ephemeral with a centered anchor; clicks pass through the
+ * press position. Tray opens only from hover: clicks stay with the tray's
+ * own icon handling. */
+static void show_version_notes_panel(struct dock *dock);
+static bool bar_open_panel(struct dock *dock, atom_widget *hit,
+	const struct atom_rect *rect, bool ephemeral, bool allow_tray,
+	bool middle);
+
+/* A click or keypress inside an ephemeral popup pins it: later mouse-out
+ * no longer closes it, and Esc or an outside click does. */
+static void popup_pinned(atom_widget *hit, int x, int y, void *data)
+{
+	(void)hit;
+	(void)x;
+	(void)y;
+	struct dock *dock = data;
+	dock->menu_ephemeral = false;
+}
+
+/* Any non-Escape keypress with focus pins an ephemeral popup; Escape
+ * keeps its dismiss binding. The event always passes through. */
+static bool popup_key_filter(atom_widget *window, uint32_t code,
+	unsigned mods, const char *keysym, bool pressed, void *data)
+{
+	(void)window;
+	(void)mods;
+	(void)keysym;
+	struct dock *dock = data;
+	if (pressed && dock->menu_ephemeral && code != ATOM_KEY_ESC)
+		dock->menu_ephemeral = false;
+	return false;
+}
+
+static void hover_cancel_close(struct dock *dock)
+{
+	if (dock->hover_close_timer) {
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_close_timer);
+		dock->hover_close_timer = 0;
+	}
+}
+
+static void hover_arm_close(struct dock *dock)
+{
+	if (open_menu != dock || !dock->menu_ephemeral)
+		return;
+	hover_cancel_close(dock);
+	dock->hover_close_timer = atom_loop_timer(atom_main_loop(),
+		EPHEMERAL_GRACE_MS, hover_close_fire, dock);
+	if (!dock->hover_close_timer)
+		hover_close_fire(dock);
+}
+
+static bool hover_close_fire(void *data)
+{
+	struct dock *dock = data;
+	dock->hover_close_timer = 0;
+	if (open_menu == dock && dock->menu_ephemeral &&
+	    !dock->popup_inside && dock->hover_anchor == NULL)
+		close_menu();
+	return false;
+}
+
+static void popup_hover(atom_widget *window, bool inside, void *data)
+{
+	struct dock *dock = data;
+	if (dock->menu != window)
+		return;
+	dock->popup_inside = inside;
+	if (inside)
+		hover_cancel_close(dock);
+	else
+		hover_arm_close(dock);
+}
+
+static bool hover_open_fire(void *data);
+
+static void bar_widget_hover(atom_widget *window, atom_widget *hover, void *data)
+{
+	struct dock *dock = data;
+	if (dock->window != window)
+		return;
+	const char *id = NULL;
+	atom_widget *owner = hit_panel_widget(dock, hover, &id);
+	if (owner == NULL) {
+		if (dock->hover_open_timer) {
+			atom_loop_timer_cancel(atom_main_loop(),
+				dock->hover_open_timer);
+			dock->hover_open_timer = 0;
+		}
+		dock->hover_anchor = NULL;
+		dock->hover_panel[0] = '\0';
+		hover_arm_close(dock);
+		return;
+	}
+	if (open_menu == dock && !dock->menu_ephemeral)
+		return;
+	if (open_menu == dock && dock->menu_ephemeral) {
+		if (strcmp(dock->hover_panel, id) == 0) {
+			hover_cancel_close(dock);
+			dock->hover_anchor = owner;
+			return;
+		}
+		close_menu();
+	}
+	dock->hover_anchor = owner;
+	g_strlcpy(dock->hover_panel, id, sizeof(dock->hover_panel));
+	hover_cancel_close(dock);
+	if (dock->hover_open_timer)
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_open_timer);
+	dock->hover_open_timer = atom_loop_timer(atom_main_loop(),
+		HOVER_OPEN_MS, hover_open_fire, dock);
+	if (!dock->hover_open_timer)
+		hover_open_fire(dock);
+}
+
+static bool hover_open_fire(void *data)
+{
+	struct dock *dock = data;
+	dock->hover_open_timer = 0;
+	if (open_menu != NULL || dock->hover_anchor == NULL)
+		return false;
+	const char *id = NULL;
+	atom_widget *anchor = hit_panel_widget(dock, dock->hover_anchor, &id);
+	if (anchor == NULL || anchor != dock->hover_anchor)
+		return false;
+	/* Center like a click at the widget middle so the panel covers it. */
+	struct atom_rect rect = *centered_under(anchor, 0);
+	if (!bar_open_panel(dock, anchor, &rect, true, true, false) ||
+	    open_menu != dock) {
+		dock->hover_anchor = NULL;
+		dock->hover_panel[0] = '\0';
+		return false;
+	}
+	g_strlcpy(dock->hover_panel, id, sizeof(dock->hover_panel));
+	dock->hover_anchor = anchor;
+	return false;
+}
+
+/* Shared panel opener for clicks and hover. middle selects the clock
+ * timezone view; hover always passes false. */
+static bool bar_open_panel(struct dock *dock, atom_widget *hit,
+	const struct atom_rect *rect, bool ephemeral, bool allow_tray,
+	bool middle)
+{
+	for (size_t i = 0; i < dock->clock_count; i++) {
+		if (hit != dock->clocks[i])
+			continue;
+		if (open_popup(dock, dock->window, centered_under(hit, rect->x),
+		    ephemeral))
+			show_clock_page(dock, middle);
+		return true;
+	}
+	for (size_t i = 0; i < dock->weather_count; i++) {
+		if (hit != dock->weather[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_weather(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->tides_count; i++) {
+		if (hit != dock->tides[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_tides(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->agents_count; i++) {
+		if (hit != dock->agents[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_agents(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->tray_count && allow_tray; i++) {
+		if (hit != dock->tray[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_tray(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->sysinfo_count; i++) {
+		if (hit != dock->sysinfo[i])
+			continue;
+		if (!middle &&
+		    open_popup_sized(dock, dock->window, rect, SYSINFO_WIDTH,
+		    ephemeral))
+			show_sysinfo(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->network_count; i++) {
+		if (hit != dock->network[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_network(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->bluetooth_count; i++) {
+		if (hit != dock->bluetooth[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_bluetooth(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->audio_count; i++) {
+		if (hit != dock->audio[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_audio(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->display_count; i++) {
+		if (hit != dock->display[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_display(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->monitor_count; i++) {
+		if (hit != dock->monitor[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_monitor(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->power_count; i++) {
+		if (hit != dock->power[i])
+			continue;
+		if (open_popup(dock, dock->window, rect, ephemeral))
+			show_power(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->keyboard_board_count; i++) {
+		if (hit != dock->keyboard_board[i])
+			continue;
+		if (!middle && open_popup(dock, dock->window, rect, ephemeral))
+			show_keyboard_board(dock);
+		return true;
+	}
+	for (size_t i = 0; i < dock->version_count; i++) {
+		if (hit != dock->version_widgets[i])
+			continue;
+		if (!middle && open_popup(dock, dock->window, rect, ephemeral))
+			show_version_notes_panel(dock);
+		return true;
+	}
+	return false;
+}
+
+/* Middle/right gestures run before the shared panel pass so a press never
+ * opens a panel it was meant to act on. Left (and right where it opened
+ * before) falls through to bar_open_panel with the press position. */
 static bool bar_press(atom_widget *hit, int x, int y,
 	enum atom_pointer_button button, void *data)
 {
 	(void)y;
 	struct dock *dock = data;
+	/* A press wins over a pending hover-open: it opens permanent. */
+	if (dock->hover_open_timer) {
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_open_timer);
+		dock->hover_open_timer = 0;
+	}
+	dock->hover_anchor = NULL;
+	dock->hover_panel[0] = '\0';
 	struct atom_rect anchor = {x, 0, 1, BAR_HEIGHT};
 	for (size_t i = 0; i < dock->clock_count; i++) {
 		if (hit != dock->clocks[i])
@@ -1567,133 +1964,156 @@ static bool bar_press(atom_widget *hit, int x, int y,
 		if (button == ATOM_POINTER_RIGHT) {
 			if (!cycle_clock() && dock->window)
 				atom_tooltip_show(hit, "Could not save clock format");
-		} else if (open_popup(dock, dock->window, centered_under(hit, x))) {
-			show_clock_page(dock, button == ATOM_POINTER_MIDDLE);
+			return true;
 		}
-		return true;
+		return bar_open_panel(dock, hit, &anchor, false, false,
+			button == ATOM_POINTER_MIDDLE);
 	}
 	for (size_t i = 0; i < dock->weather_count; i++) {
 		if (hit != dock->weather[i])
 			continue;
-		if (button == ATOM_POINTER_MIDDLE)
+		if (button == ATOM_POINTER_MIDDLE) {
 			weather_refresh();
-		else if (button == ATOM_POINTER_RIGHT)
+			return true;
+		}
+		if (button == ATOM_POINTER_RIGHT) {
 			weather_notify();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_weather(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->tides_count; i++) {
 		if (hit != dock->tides[i])
 			continue;
-		if (button == ATOM_POINTER_MIDDLE)
+		if (button == ATOM_POINTER_MIDDLE) {
 			tides_refresh();
-		else if (button == ATOM_POINTER_RIGHT)
+			return true;
+		}
+		if (button == ATOM_POINTER_RIGHT) {
 			tides_notify();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_tides(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->agents_count; i++) {
 		if (hit != dock->agents[i])
 			continue;
-		if (button == ATOM_POINTER_MIDDLE)
+		if (button == ATOM_POINTER_MIDDLE) {
 			agents_next();
-		else if (button == ATOM_POINTER_RIGHT)
+			return true;
+		}
+		if (button == ATOM_POINTER_RIGHT) {
 			agents_launch(hit);
-		else if (open_popup(dock, dock->window, &anchor))
-			show_agents(dock);
-		return true;
-	}
-	for (size_t i = 0; i < dock->sysinfo_count; i++) {
-		if (hit != dock->sysinfo[i])
-			continue;
-		if (button != ATOM_POINTER_MIDDLE &&
-		    open_popup_sized(dock, dock->window, &anchor, SYSINFO_WIDTH))
-			show_sysinfo(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->network_count; i++) {
 		if (hit != dock->network[i])
 			continue;
-		if (button == ATOM_POINTER_MIDDLE)
+		if (button == ATOM_POINTER_MIDDLE) {
 			network_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_network(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->bluetooth_count; i++) {
 		if (hit != dock->bluetooth[i])
 			continue;
-		if (button == ATOM_POINTER_RIGHT)
+		if (button == ATOM_POINTER_RIGHT) {
 			bluetooth_toggle_power();
-		else if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		}
+		if (button == ATOM_POINTER_MIDDLE) {
 			bluetooth_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_bluetooth(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->audio_count; i++) {
 		if (hit != dock->audio[i])
 			continue;
-		if (button == ATOM_POINTER_RIGHT)
+		if (button == ATOM_POINTER_RIGHT) {
 			audio_toggle_mute();
-		else if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		}
+		if (button == ATOM_POINTER_MIDDLE) {
 			audio_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_audio(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->display_count; i++) {
 		if (hit != dock->display[i])
 			continue;
-		if (button == ATOM_POINTER_RIGHT)
+		if (button == ATOM_POINTER_RIGHT) {
 			display_toggle_nightlight();
-		else if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		}
+		if (button == ATOM_POINTER_MIDDLE) {
 			display_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_display(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->monitor_count; i++) {
 		if (hit != dock->monitor[i])
 			continue;
-		if (button == ATOM_POINTER_RIGHT)
+		if (button == ATOM_POINTER_RIGHT) {
 			display_toggle_nightlight();
-		else if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		}
+		if (button == ATOM_POINTER_MIDDLE) {
 			monitor_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_monitor(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->power_count; i++) {
 		if (hit != dock->power[i])
 			continue;
-		if (button == ATOM_POINTER_RIGHT)
+		if (button == ATOM_POINTER_RIGHT) {
 			power_toggle_percentage();
-		else if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		}
+		if (button == ATOM_POINTER_MIDDLE) {
 			power_refresh();
-		else if (open_popup(dock, dock->window, &anchor))
-			show_power(dock);
-		return true;
+			return true;
+		}
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
+	}
+	for (size_t i = 0; i < dock->sysinfo_count; i++) {
+		if (hit != dock->sysinfo[i])
+			continue;
+		if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	for (size_t i = 0; i < dock->keyboard_board_count; i++) {
 		if (hit != dock->keyboard_board[i])
 			continue;
-		if (button != ATOM_POINTER_MIDDLE && open_popup(dock, dock->window, &anchor))
-			show_keyboard_board(dock);
-		return true;
+		if (button == ATOM_POINTER_MIDDLE)
+			return true;
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
+	}
+	for (size_t i = 0; i < dock->version_count; i++) {
+		if (hit != dock->version_widgets[i])
+			continue;
+		if (button == ATOM_POINTER_MIDDLE)
+			return false;
+		return bar_open_panel(dock, hit, &anchor, false, false, false);
 	}
 	if (button == ATOM_POINTER_MIDDLE)
 		return false;
 	if (hit == dock->compact_button || hit == dock->only_button ||
 	    prog_overflow_hit(dock, hit)) {
-		if (open_popup_sized(dock, hit, &anchor, OVERFLOW_WIDTH))
+		if (open_popup_sized(dock, hit, &anchor, OVERFLOW_WIDTH, false))
 			show_overflow(dock, SIZE_MAX);
 		return true;
 	}
 	if (bar_widgets_recording_idle(hit)) {
-		if (member(menu_data, recording_route) && open_popup(dock, hit, &anchor))
+		if (member(menu_data, recording_route) &&
+		    open_popup(dock, hit, &anchor, false))
 			set_menu_route(dock, recording_route);
 		return true;
 	}
@@ -1701,7 +2121,7 @@ static bool bar_press(atom_widget *hit, int x, int y,
 	    hit != dock->gap_left && hit != dock->gap_right && hit != dock->center &&
 	    atom_data_get(hit) != dock)
 		return false;
-	if (open_popup(dock, dock->window, &anchor))
+	if (open_popup(dock, dock->window, &anchor, false))
 		set_menu_route(dock, "");
 	return true;
 }
@@ -1726,13 +2146,17 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		return keyboard_layout_add(row, false);
 	if (!strcmp(id, KEYBOARD_EXPLORER_ID))
 		return keyboard_explorer_add(dock, row);
-	if (!strcmp(id, "fred.tamversion"))
-		return version_widget_add(row, show_bar_notes, NULL, true);
+	if (!strcmp(id, "fred.tamversion")) {
+		atom_widget *version = version_widget_add(row, show_bar_notes,
+			NULL, false);
+		if (version)
+			dock->version_widgets[dock->version_count++] = version;
+		return version;
+	}
 	if (strcmp(id, "fred.clock") == 0) {
 		atom_widget *clock = atom_button_add(row, clock_label());
 		if (clock) {
 			atom_style(clock, "flat");
-			atom_tooltip_set(clock, clock_tooltip());
 			dock->clocks[dock->clock_count++] = clock;
 		}
 		return clock;
@@ -1741,7 +2165,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *weather = atom_button_add(row, weather_label());
 		if (weather) {
 			atom_style(weather, "flat");
-			atom_tooltip_set(weather, weather_tooltip());
 			dock->weather[dock->weather_count++] = weather;
 		}
 		return weather;
@@ -1750,7 +2173,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *tides = atom_button_add(row, tides_label());
 		if (tides) {
 			atom_style(tides, "flat");
-			atom_tooltip_set(tides, tides_tooltip());
 			dock->tides[dock->tides_count++] = tides;
 		}
 		return tides;
@@ -1759,7 +2181,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *agents = atom_button_add(row, AGENTS_GLYPH);
 		if (agents) {
 			atom_style(agents, agents_alarming() ? "danger" : "flat");
-			atom_tooltip_set(agents, agents_tooltip());
 			atom_visible_set(agents, agents_visible());
 			dock->agents[dock->agents_count++] = agents;
 		}
@@ -1769,7 +2190,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *sysinfo = atom_button_add(row, SYSINFO_GLYPH);
 		if (sysinfo) {
 			atom_style(sysinfo, "flat");
-			atom_tooltip_set(sysinfo, sysinfo_tooltip());
 			dock->sysinfo[dock->sysinfo_count++] = sysinfo;
 		}
 		return sysinfo;
@@ -1778,7 +2198,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *network = atom_button_add(row, network_label());
 		if (network) {
 			atom_style(network, "flat");
-			atom_tooltip_set(network, network_tooltip());
 			dock->network[dock->network_count++] = network;
 		}
 		return network;
@@ -1787,7 +2206,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *bluetooth = atom_button_add(row, bluetooth_label());
 		if (bluetooth) {
 			atom_style(bluetooth, "flat");
-			atom_tooltip_set(bluetooth, bluetooth_tooltip());
 			atom_visible_set(bluetooth, bluetooth_visible());
 			dock->bluetooth[dock->bluetooth_count++] = bluetooth;
 		}
@@ -1797,7 +2215,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *audio = atom_button_add(row, audio_label());
 		if (audio) {
 			atom_style(audio, "flat");
-			atom_tooltip_set(audio, audio_tooltip());
 			dock->audio[dock->audio_count++] = audio;
 		}
 		return audio;
@@ -1806,7 +2223,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *display = atom_button_add(row, display_label());
 		if (display) {
 			atom_style(display, "flat");
-			atom_tooltip_set(display, display_tooltip());
 			dock->display[dock->display_count++] = display;
 		}
 		return display;
@@ -1815,7 +2231,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *mon = atom_button_add(row, monitor_label());
 		if (mon) {
 			atom_style(mon, "flat");
-			atom_tooltip_set(mon, monitor_tooltip());
 			dock->monitor[dock->monitor_count++] = mon;
 		}
 		return mon;
@@ -1824,7 +2239,6 @@ static atom_widget *add_control(struct dock *dock, atom_widget *row, const char 
 		atom_widget *power = atom_button_add(row, power_label());
 		if (power) {
 			atom_style(power, "flat");
-			atom_tooltip_set(power, power_tooltip());
 			atom_visible_set(power, power_visible());
 			dock->power[dock->power_count++] = power;
 		}
@@ -1940,7 +2354,6 @@ static void update_clock(void)
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->clock_count; j++) {
 			atom_button_text_set(dock->clocks[j], clock_label());
-			atom_tooltip_set(dock->clocks[j], clock_tooltip());
 		}
 	}
 }
@@ -1951,7 +2364,6 @@ static void weather_changed(void)
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->weather_count; j++) {
 			atom_button_text_set(dock->weather[j], weather_label());
-			atom_tooltip_set(dock->weather[j], weather_tooltip());
 		}
 	}
 }
@@ -1962,7 +2374,6 @@ static void tides_changed(void)
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->tides_count; j++) {
 			atom_button_text_set(dock->tides[j], tides_label());
-			atom_tooltip_set(dock->tides[j], tides_tooltip());
 		}
 	}
 }
@@ -1980,37 +2391,28 @@ static void agents_changed(void)
 {
 	bool vis = agents_visible();
 	bool alarm = agents_alarming();
-	const char *tip = agents_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->agents_count; j++) {
 			bool show = vis && !control_is_displaced(dock, dock->agents[j]);
 			atom_visible_set(dock->agents[j], show);
 			atom_style(dock->agents[j], alarm ? "danger" : "flat");
-			atom_tooltip_set(dock->agents[j], tip);
 		}
 	}
 }
 
 static void sysinfo_changed(void)
 {
-	const char *tip = sysinfo_tooltip();
-	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
-		struct dock *dock = &docks[i];
-		for (size_t j = 0; j < dock->sysinfo_count; j++)
-			atom_tooltip_set(dock->sysinfo[j], tip);
-	}
+	(void)docks;
 }
 
 static void network_changed(void)
 {
 	const char *label = network_label();
-	const char *tip = network_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->network_count; j++) {
 			atom_button_text_set(dock->network[j], label);
-			atom_tooltip_set(dock->network[j], tip);
 		}
 	}
 }
@@ -2019,14 +2421,12 @@ static void bluetooth_changed(void)
 {
 	bool vis = bluetooth_visible();
 	const char *label = bluetooth_label();
-	const char *tip = bluetooth_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->bluetooth_count; j++) {
 			bool show = vis && !control_is_displaced(dock, dock->bluetooth[j]);
 			atom_visible_set(dock->bluetooth[j], show);
 			atom_button_text_set(dock->bluetooth[j], label);
-			atom_tooltip_set(dock->bluetooth[j], tip);
 		}
 	}
 }
@@ -2034,14 +2434,12 @@ static void bluetooth_changed(void)
 static void audio_changed(void)
 {
 	const char *label = audio_label();
-	const char *tip = audio_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->audio_count; j++) {
 			bool show = !control_is_displaced(dock, dock->audio[j]);
 			atom_visible_set(dock->audio[j], show);
 			atom_button_text_set(dock->audio[j], label);
-			atom_tooltip_set(dock->audio[j], tip);
 		}
 	}
 }
@@ -2049,14 +2447,12 @@ static void audio_changed(void)
 static void monitor_changed(void)
 {
 	const char *label = monitor_label();
-	const char *tip = monitor_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->monitor_count; j++) {
 			bool show = !control_is_displaced(dock, dock->monitor[j]);
 			atom_visible_set(dock->monitor[j], show);
 			atom_button_text_set(dock->monitor[j], label);
-			atom_tooltip_set(dock->monitor[j], tip);
 		}
 	}
 }
@@ -2064,14 +2460,12 @@ static void monitor_changed(void)
 static void display_changed(void)
 {
 	const char *label = display_label();
-	const char *tip = display_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->display_count; j++) {
 			bool show = !control_is_displaced(dock, dock->display[j]);
 			atom_visible_set(dock->display[j], show);
 			atom_button_text_set(dock->display[j], label);
-			atom_tooltip_set(dock->display[j], tip);
 		}
 	}
 }
@@ -2092,7 +2486,6 @@ static void tray_changed(void)
 static void power_changed(void)
 {
 	const char *label = power_label();
-	const char *tip = power_tooltip();
 	for (size_t i = 0; i < MAX_OUTPUTS; i++) {
 		struct dock *dock = &docks[i];
 		for (size_t j = 0; j < dock->power_count; j++) {
@@ -2100,7 +2493,6 @@ static void power_changed(void)
 				!control_is_displaced(dock, dock->power[j]);
 			atom_visible_set(dock->power[j], show);
 			atom_button_text_set(dock->power[j], label);
-			atom_tooltip_set(dock->power[j], tip);
 		}
 	}
 }
@@ -2181,11 +2573,21 @@ static void dock_closed(atom_widget *widget, void *data)
 	if (dock->hover_timer)
 		atom_loop_timer_cancel(atom_main_loop(), dock->hover_timer);
 	dock->hover_timer = 0;
+	if (dock->hover_open_timer)
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_open_timer);
+	dock->hover_open_timer = 0;
+	if (dock->hover_close_timer)
+		atom_loop_timer_cancel(atom_main_loop(), dock->hover_close_timer);
+	dock->hover_close_timer = 0;
+	dock->menu_ephemeral = false;
+	dock->popup_inside = false;
+	dock->hover_anchor = NULL;
+	dock->hover_panel[0] = '\0';
 	dock->revealed = false;
 	dock->clock_count = dock->weather_count = dock->tides_count = dock->agents_count =
 		dock->sysinfo_count = dock->network_count = dock->bluetooth_count =
 		dock->audio_count = dock->display_count = dock->tray_count =
-		dock->power_count = dock->control_count = 0;
+		dock->power_count = dock->version_count = dock->control_count = 0;
 	dock->window = NULL;
 	atom_del(widget);
 }
@@ -2480,6 +2882,7 @@ static bool add_dock(struct dock *dock)
 	atom_on(dock->window, ATOM_CLOSE, dock_closed, dock);
 	atom_win_button_press_set(dock->window, bar_press, dock);
 	atom_win_hover_set(dock->window, bar_hover, dock);
+	atom_win_widget_hover_set(dock->window, bar_widget_hover, dock);
 	dock->anchor_index = SIZE_MAX;
 	dock->compact = dock->compact_button = dock->only_button = NULL;
 	for (size_t l = 0; l < PROG_LEVELS; l++)
@@ -2769,6 +3172,10 @@ static void show_version_notes_panel(struct dock *dock)
 	atom_expand(scroll, 1, 1);
 	atom_scroller_keyboard_set(scroll, true);
 	atom_label_wrap_set(label, true);
+	/* Fill the viewport width so the label measures and draws at the
+	 * same width; a shrunk label centers overflowing text and hides
+	 * its top where no scroll can reach it. */
+	atom_align(label, ATOM_FILL, ATOM_CENTER);
 }
 
 static bool open_panel_by_id(const char *focused, const char *raw_id)

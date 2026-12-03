@@ -1,9 +1,15 @@
 WHATNOW
 
-Updated: 2026-12-02, with W43
+Updated: 2026-12-03, with W44
 
 STATE
 
+  tam-twig 0.4.8 on dev: hovering a visible widget opens its panel
+  ephemeral with focus (W44, needs tam-atom 0.4.17); click/keypress
+  pins it, mouse-out/Escape/outside-click closes. Hidden widgets
+  stay click-to-open. Version notes panel fills its width with the
+  header on top. Headless proofs pass both edges; Fred's
+  desktop trial and per-widget follow-ups are open.
   tam-twig 0.4.6 on dev provides tam-dock, tam-copy and tam-paste.
   The clipboard commands passed an isolated headless tam-pane trial.
   Tamlinux 0.7.13 pins the earlier 0.4.5 dock from the same history.

@@ -1790,7 +1790,6 @@ void tray_bar_sync(atom_widget *canvas)
 	if (slots < 1)
 		slots = 1;
 	atom_min_size(canvas, slots * SLOT_PX, SLOT_PX);
-	atom_tooltip_set(canvas, tooltip ? tooltip : "Tray");
 	atom_canvas_redraw(canvas);
 }
 

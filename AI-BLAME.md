@@ -56,3 +56,4 @@ describes:
 | 0.4.5 hover stability (avoid forcing Overflow on mouseover) | Antigravity 1.5.22 | gemini-4-neon-medium | [W41](work/W41-hover-no-overflow) |
 | Native clipboard commands | Codex 0.173.0 | gpt-6.2-sol | [W42](work/W42-native-clipboard) |
 | Scoped desktop app launch | Codex 0.173.0 | gpt-6.2-sol | [W43](work/W43-scoped-app-launch) |
+| 0.4.8 hover opens panels ephemeral, click pins them; notes panels fill width, overflowing label text top-aligns | Muse Code | Muse Spark | [W44](work/W44-hover-open-ephemeral) |

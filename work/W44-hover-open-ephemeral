@@ -1,0 +1,87 @@
+W44 HOVER OPENS PANELS EPHEMERAL
+
+Date: 2026-12-03
+AI harness: Muse Code
+AI model: Muse Spark
+Transcript: Retained privately by the author.
+Commits: This record's commit.
+Continues: W43
+
+GUIDANCE
+
+  Fred: "Change how tam-dock works. Rather than having to click to
+  open a widget, I would like visible widgets to open automatically
+  when you mouse over. ... When the widget windows first open, have
+  them in ephemeral mode with focus. A mouse out closes the window.
+  If you click in the window or do a keypress while the widget window
+  has focus, then the widget window goes to permanent mode."
+  Fred: "Show me a list of widgets that run in tam-dock and I'll tell
+  you more about each one. For widgets that are not visible normally,
+  mouse over the area of the bar that shows them will still show the
+  icons for them. Per usual, you then need to click to open one of
+  those hidden widgets."
+  Plan approved, then Fred: "go".
+
+DONE
+
+  - Visible widgets (clock, weather, tides, agents, sysinfo, network,
+    bluetooth, audio, display, monitor, tray, keyboard explorer,
+    fred.tamversion) open their panel on hover after a 250 ms dwell
+    (HOVER_OPEN_MS), as an ephemeral grabbing popup with focus.
+    Moving off the widget and the popup closes it after a 120 ms
+    grace (EPHEMERAL_GRACE_MS) that bridges the gap between bar and
+    popup. Clicking inside or pressing a non-Escape key pins it to
+    permanent; permanent closes on outside click, close button, or
+    Escape. Clicks still open permanent directly; a press cancels a
+    pending hover-open. Middle/right gestures are unchanged.
+  - Hover-open shares one ladder with clicks (bar_open_panel in
+    src/main.c): gesture handling runs first, then the panel pass, so
+    hover and click stay identical. Hidden widgets (Overflow grid,
+    indicators, workspaces, pins, keyboard-layout cycler) keep
+    click-only behavior; bar-hover icon reveal is unchanged.
+  - Removed the bar-button mouseover tooltips that the panels replace
+    (clock, weather, tides, agents, sysinfo, network, bluetooth,
+    audio, display, monitor, power, keyboard explorer, tray canvas,
+    version hover). Indicator/error toasts stay. fred.tamversion bar
+    clicks now open the notes panel instead of a tooltip.
+  - Needed a tam-atom per-widget hover observer plus accepting the
+    pointer-enter serial for hover-opened grabs (W26), and tam-pane
+    seat-proof updates for the new behavior (W68).
+  - Bumped VERSION to 0.4.7 and updated the README widget docs.
+  - Verified: 19 dock unit tests, native-device-bus, prog-rows.sh,
+    headless smoke.sh (all proofs both edges), control-routing.sh.
+    Session/rollback rehearsals skip here (Quickshell assets
+    unavailable), as before.
+
+FAILED
+
+  - First cut threaded the popup serial only from press dispatch, so
+    hover-opened popups never mapped; the wire layer rejected the
+    enter serial. Fixed by accepting it (tam-atom W26).
+  - The seat proof needed rework, not the dock: tooltip fits required
+    an empty input region, the park point landed inside wide scaled
+    panels, and the bottom-edge "outside" click named the same output
+    as the panel. Fixed in the harness (W68).
+  - Sandboxed runs cannot open Wayland/dbus sockets; unit binaries
+    and the seat proof ran with the approved escalated permission.
+  - 0.4.8 fix (same session): the version notes panel opened with
+    its top rows cut off and unreachable by scrolling. Root cause
+    is display, not data (notes verified byte-correct, header
+    first): atom_text_width stops at the first newline, so a wrapped
+    label's horizontal nat is only its first line wide; atom__place
+    shrinks the label to that nat while its height was measured for
+    the wider scroller width; label_draw then vertically centers the
+    overflowing text, pushing the top rows above the clip where no
+    scroll offset can reach them. Fixed by ATOM_FILL on the two
+    notes labels (measure and draw widths agree; reproduced
+    offscreen and verified fixed by pixel render), plus a toolkit
+    backstop that top-aligns overflowing label text (tam-atom
+    0.4.17). Bumped VERSION to 0.4.8.
+
+HANDOFF
+
+  Desktop trial is Fred's: hover each visible widget (panel opens,
+  mouse-out closes), click/keypress inside (pins), Escape and
+  outside-click (closes), and middle/right gestures. Per-widget
+  follow-ups (dwell, pinned-only widgets) are still open; Fred will
+  say more about each widget.
