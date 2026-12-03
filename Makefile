@@ -185,15 +185,21 @@ test: all test-clipboard check-native build/test-native-device-bus build/test-js
 	tests/smoke.sh build/tam-dock
 	tests/control-routing.sh build/tam-dock
 	tests/session-rehearsal.sh build/tam-dock
-	tests/rollback-rehearsal.sh build/tam-dock
+
+.PHONY: test-legacy-rollback
+test-legacy-rollback: build/tam-dock
+	@test -n "$(LEGACY_PREFIX)" || { echo "Set LEGACY_PREFIX to a Quickshell-era payload" >&2; exit 1; }
+	tests/rollback-rehearsal.sh build/tam-dock "$(LEGACY_PREFIX)"
 
 install: all
+	install -Dm644 data/dock-layout.json "$(DESTDIR)$(PREFIX)/share/tamlinux/shell/host/dock-layout.json"
 	install -Dm755 build/tam-dock "$(DESTDIR)$(PREFIX)/bin/tam-dock"
 	for name in $(CLIP_PROGRAMS); do \
 	  install -Dm755 build/tam-copy "$(DESTDIR)$(PREFIX)/bin/$$name" || exit; \
 	done
 
 uninstall:
+	rm -f "$(DESTDIR)$(PREFIX)/share/tamlinux/shell/host/dock-layout.json"
 	rm -f "$(DESTDIR)$(PREFIX)/bin/tam-dock" $(addprefix "$(DESTDIR)$(PREFIX)/bin/",$(CLIP_PROGRAMS))
 
 clean:

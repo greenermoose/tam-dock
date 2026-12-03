@@ -1,10 +1,13 @@
 WHATNOW
 
-Updated: 2026-12-03, with W44
+Updated: 2026-12-03, with W46
 
 STATE
 
-  tam-twig 0.4.8 on dev: hovering a visible widget opens its panel
+  0.4.9 tracks live panel controls together and owns the default layout.
+  The native rehearsal runs with tam-pane.
+
+  Since 0.4.8, hovering a visible widget opens its panel
   ephemeral with focus (W44, needs tam-atom 0.4.17); click/keypress
   pins it, mouse-out/Escape/outside-click closes. Hidden widgets
   stay click-to-open. Version notes panel fills its width with the

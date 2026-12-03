@@ -15,29 +15,16 @@ if [ -n "$prefix" ]; then
 	menu_bin="$prefix/bin/tam-menu"
 	menu_default="$prefix/share/tamlinux/menu/default.jsonc"
 else
-	if [ -f ../tam-stem/src/desktop/shell/host/dock_start.py ]; then
-		tamlinux_dir=$(realpath ../tam-stem)
-	else
-		tamlinux_dir=$(realpath ../tamlinux)
-	fi
-	host_dir="$tamlinux_dir/src/desktop/shell/host"
-	shell_bin="$tamlinux_dir/src/commands/tam-shell/tam-shell"
-	menu_bin="$tamlinux_dir/src/desktop/menu/tam-menu"
-	if [ ! -x "$menu_bin" ]; then
-		menu_bin="$tamlinux_dir/src/commands/tam-menu/tam-menu"
-	fi
+	stem_dir=$(realpath ../tam-stem)
+	host_dir="$stem_dir/src/desktop/shell/host"
+	shell_bin="$stem_dir/src/commands/tam-shell/tam-shell"
+	menu_bin="$stem_dir/src/desktop/menu/tam-menu"
 	menu_default=$(realpath tests/menu.jsonc)
 fi
 
-if [ ! -f "$host_dir/../bar/default-layout.json" ]; then
-	echo "rehearsal: skipped (Quickshell assets unavailable, pass a legacy prefix)"
-	exit 0
-fi
-
-if [ ! -f "$host_dir/dock_start.py" ] || [ ! -f "$host_dir/session_start.py" ] || [ ! -x "$shell_bin" ]; then
-	echo 'session-rehearsal: skipped (tamlinux host scripts unavailable)'
-	exit 0
-fi
+test -f "$host_dir/dock_start.py"
+test -x "$shell_bin"
+test -x "$menu_bin"
 
 runtime=$(mktemp -d)
 cleanup() {
@@ -62,9 +49,7 @@ export TAMLINUX_POWER_OFFLINE=1 TAMLINUX_DISK_SPEEDTEST_OFFLINE=1
 
 ln -s "$binary" "$runtime/bin/tam-dock"
 ln -s "$shell_bin" "$runtime/bin/tam-shell"
-if [ -x "$menu_bin" ]; then
-	ln -s "$menu_bin" "$runtime/bin/tam-menu"
-fi
+ln -s "$menu_bin" "$runtime/bin/tam-menu"
 export PATH="$runtime/bin:$PATH"
 
 printf '' > "$live/init.lua"
@@ -127,38 +112,7 @@ wait_ready() {
 	exit 1
 }
 
-# 1. Standby under default quickshell owner: dock_start.py exits 0, no socket, full work area.
-printf 'quickshell\n' > "$XDG_CONFIG_HOME/tamlinux/shell/owner"
-/usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/standby.log" 2>&1
-grep -Fq 'standing by' "$live/standby.log"
-if "$binary" menu ping >/dev/null 2>&1; then
-	echo 'session-rehearsal: dock responded while standing by under quickshell' >&2
-	exit 1
-fi
-expect_area full
-
-# 2. Switch owner to tam-dock and verify Quickshell suppression preserves unrelated services.
-printf 'tam-dock\n' > "$XDG_CONFIG_HOME/tamlinux/shell/owner"
-/usr/bin/python3 -I - "$host_dir" <<'PY'
-import sys
-sys.path.insert(0, sys.argv[1])
-import session_start
-
-env, notes = session_start.session_environment({
-    "HOME": "",
-    "XDG_CONFIG_HOME": __import__("os").environ["XDG_CONFIG_HOME"],
-    "TAMLINUX_SERVICES": "theme,notifications,osd,clipboard,menu,polkit,keybindings,panels",
-    "TAMLINUX_PANELS": "audio,bluetooth,network,power,disk-speedtest",
-})
-assert env["TAMLINUX_BAR"] == "0", env
-services = env["TAMLINUX_SERVICES"].split(",")
-assert "menu" not in services and "panels" not in services, services
-for kept in ("theme", "notifications", "osd", "clipboard", "polkit", "keybindings"):
-    assert kept in services, (kept, services)
-assert env["TAMLINUX_PANELS"] == "", env
-PY
-
-# 3. Login via dock_start.py: seeds defaults, becomes ready, reserves single 34px bar.
+# Start the native launcher and check the freshly seeded settings.
 /usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
 dock_pid=$!
 wait_ready
@@ -166,7 +120,7 @@ test -f "$XDG_CONFIG_HOME/tamlinux/shell/layout.json"
 test -f "$XDG_CONFIG_HOME/tamlinux/shell/settings.json"
 expect_area top
 
-# 4. One owner per command: tam-shell and tam-menu route to tam-dock.
+# One owner per command: tam-shell and tam-menu route to tam-dock.
 test "$(tam-shell menu ping)" = "ok"
 status_out=$(tam-shell menu status)
 case "$status_out" in
@@ -180,7 +134,29 @@ expect_area bottom
 test "$(tam-shell tamlinux-shell setBarPosition top)" = "top"
 expect_area top
 
-# 5. Logout (SIGTERM): clean exit 0, socket unlinked, reservation released.
+# Exercise repeated widget IDs across every row and rebuild both edges.
+layout="$XDG_CONFIG_HOME/tamlinux/shell/layout.json"
+/usr/bin/python3 -I - "$layout" <<'PYTEST'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+controls = ["fred.keyboard"] * 32
+layout = {group: controls for group in ("left", "center", "right")}
+data = {"layout": layout, "centerAnchor": "fred.keyboard", "position": "top"}
+temporary = path.with_suffix(".tmp")
+temporary.write_text(json.dumps(data))
+temporary.replace(path)
+PYTEST
+for edge in bottom top bottom top; do
+	test "$(tam-shell tamlinux-shell setBarPosition "$edge")" = "$edge"
+	expect_area "$edge"
+done
+cp "$layout" "$live/expected-layout.json"
+cp "$XDG_CONFIG_HOME/tamlinux/shell/settings.json" "$live/expected-settings.json"
+
+# Logout (SIGTERM): clean exit 0, socket unlinked, reservation released.
 set -- "$live"/tam-dock/*.sock
 test -S "$1"
 sock_path=$1
@@ -202,10 +178,12 @@ if "$binary" menu ping >/dev/null 2>&1; then
 fi
 expect_area full
 
-# 6. Restart on same display: rebinds cleanly and restores readiness + reservation.
+# Restart on same display: rebinds cleanly and restores readiness + reservation.
 /usr/bin/python3 -IB "$host_dir/dock_start.py" > "$live/dock.log" 2>&1 &
 dock_pid=$!
 wait_ready
+cmp "$live/expected-layout.json" "$layout"
+cmp "$live/expected-settings.json" "$XDG_CONFIG_HOME/tamlinux/shell/settings.json"
 expect_area top
 test "$(tam-shell menu ping)" = "ok"
 test "$(tam-shell tamlinux.panels toggle fred.clock)" = "ok"

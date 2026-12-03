@@ -2,7 +2,7 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.4.6 on dev. Provides the native clipboard commands alongside the dock.
+- **Current version:** 0.4.9 on dev. Provides the native clipboard commands alongside the dock.
 - **Next** — Move the graphical session and capture portals into tam-twig. Integrate the native clipboard and session into the 0.7.14 source installer alongside wlroots-free tam-pane.
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 
