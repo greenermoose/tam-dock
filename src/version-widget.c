@@ -10,7 +10,26 @@
 #include <tam.h>
 #include <unistd.h>
 
-enum { METADATA_LIMIT = 16384, NOTES_LIMIT = 65536, NOTES_COLUMNS = 72 };
+enum { METADATA_LIMIT = 16384, NOTES_LIMIT = 65536,
+	NOTES_COMPACT_W = 400, NOTES_BASE_W = 680, NOTES_MAX_W = 960 };
+
+enum note_kind {
+	NOTE_HEADING,
+	NOTE_PARAGRAPH,
+	NOTE_BULLET,
+};
+
+struct note_block {
+	enum note_kind kind;
+	char *text;
+	bool group_break;
+};
+
+static void note_block_clear(void *data)
+{
+	struct note_block *block = data;
+	g_free(block->text);
+}
 
 static const char *installed;
 static char *display, *label, *tooltip, *cultivar_path;
@@ -75,65 +94,264 @@ static bool notes_header(const char *line, const char *version)
 	return g_str_has_prefix(line, header);
 }
 
-static void wrap_line(GString *out, char *line)
+static GArray *parse_note_blocks(const char *installed_version,
+	const char *display_version, const char *text);
+
+static char *format_note_blocks(GArray *blocks)
 {
-	g_strchomp(line);
-	if (g_utf8_strlen(line, -1) <= NOTES_COLUMNS) {
-		g_string_append(out, line);
-		return;
-	}
-	size_t indent_len = strspn(line, " \t");
-	g_autofree char *indent = line[indent_len] == '-' && g_ascii_isspace(line[indent_len + 1]) ?
-		g_strdup("  ") : g_strndup(line, indent_len);
-	g_string_append_len(out, line, indent_len);
-	g_auto(GStrv) words = g_strsplit_set(line + indent_len, " \t", -1);
-	glong column = (glong)indent_len;
-	bool first = true;
-	for (size_t i = 0; words[i]; i++) {
-		if (!*words[i])
-			continue;
-		glong width = g_utf8_strlen(words[i], -1);
-		if (!first) {
-			if (column + 1 + width > NOTES_COLUMNS) {
+	GString *out = g_string_new(NULL);
+	for (guint i = 0; i < blocks->len; i++) {
+		struct note_block *b = &g_array_index(blocks, struct note_block, i);
+		if (i > 0) {
+			struct note_block *prev = &g_array_index(blocks, struct note_block, i - 1);
+			if (prev->kind == NOTE_HEADING || b->kind == NOTE_PARAGRAPH ||
+			    prev->kind == NOTE_PARAGRAPH || b->group_break)
+				g_string_append(out, "\n\n");
+			else
 				g_string_append_c(out, '\n');
-				g_string_append(out, indent);
-				column = (glong)strlen(indent);
-			} else {
-				g_string_append_c(out, ' ');
-				column++;
-			}
 		}
-		g_string_append(out, words[i]);
-		column += width;
-		first = false;
+		if (b->kind == NOTE_BULLET)
+			g_string_append(out, "\xe2\x80\xa2 ");
+		g_string_append(out, b->text);
 	}
+	return g_string_free(out, false);
 }
 
 char *version_notes(const char *installed_version, const char *display_version, const char *text)
 {
-	if (text && installed_version && *installed_version && strcmp(installed_version, "unknown")) {
+	g_autoptr(GArray) blocks = parse_note_blocks(installed_version, display_version, text);
+	return format_note_blocks(blocks);
+}
+
+static const char *notes_path(void)
+{
+	return env_or("TAMLINUX_VERSION_NOTES",
+		"/usr/lib/tamlinux/current/share/tamlinux/version-notes.txt");
+}
+
+static bool is_bullet_line(const char *s, const char **rest)
+{
+	if ((s[0] == '-' || s[0] == '*') && (s[1] == ' ' || s[1] == '\t')) {
+		const char *p = s + 2;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		*rest = p;
+		return true;
+	}
+	return false;
+}
+
+static void flush_note_block(GArray *blocks, enum note_kind *kind,
+	GString **text, bool *group_break)
+{
+	if (!*text)
+		return;
+	if ((*text)->len > 0) {
+		struct note_block b = {
+			.kind = *kind,
+			.text = g_string_free(*text, false),
+			.group_break = *group_break,
+		};
+		g_array_append_val(blocks, b);
+	} else {
+		g_string_free(*text, true);
+	}
+	*text = NULL;
+	*group_break = false;
+}
+
+static GArray *parse_note_blocks(const char *installed_version,
+	const char *display_version, const char *text)
+{
+	GArray *blocks = g_array_new(false, true, sizeof(struct note_block));
+	g_array_set_clear_func(blocks, note_block_clear);
+
+	if (text && installed_version && *installed_version &&
+	    strcmp(installed_version, "unknown")) {
 		g_autofree char *trimmed = g_strdup(text);
 		g_auto(GStrv) lines = g_strsplit(g_strstrip(trimmed), "\n", -1);
+		if (lines[0])
+			g_strchomp(lines[0]);
 		if (lines[0] && (notes_header(lines[0], installed_version) ||
 		    notes_header(lines[0], display_version))) {
-			GString *wrapped = g_string_new(NULL);
-			for (size_t i = 0; lines[i]; i++) {
-				if (i)
-					g_string_append_c(wrapped, '\n');
-				wrap_line(wrapped, lines[i]);
+			struct note_block heading = {
+				.kind = NOTE_HEADING,
+				.text = g_strdup(lines[0]),
+				.group_break = false,
+			};
+			g_array_append_val(blocks, heading);
+
+			enum note_kind kind = NOTE_PARAGRAPH;
+			GString *cur = NULL;
+			bool group_break = false;
+			bool saw_blank = false;
+
+			for (size_t i = 1; lines[i]; i++) {
+				g_strchomp(lines[i]);
+				const char *s = lines[i];
+				while (*s == ' ' || *s == '\t')
+					s++;
+				if (!*s) {
+					flush_note_block(blocks, &kind, &cur, &group_break);
+					saw_blank = true;
+					continue;
+				}
+				const char *item = NULL;
+				if (is_bullet_line(s, &item)) {
+					flush_note_block(blocks, &kind, &cur, &group_break);
+					kind = NOTE_BULLET;
+					cur = g_string_new(item);
+					group_break = saw_blank;
+					saw_blank = false;
+				} else if (cur) {
+					if (cur->len > 0)
+						g_string_append_c(cur, ' ');
+					g_string_append(cur, s);
+				} else {
+					kind = NOTE_PARAGRAPH;
+					cur = g_string_new(s);
+					group_break = false;
+					saw_blank = false;
+				}
 			}
-			return g_string_free(wrapped, false);
+			flush_note_block(blocks, &kind, &cur, &group_break);
+			return blocks;
 		}
 	}
-	return g_strdup_printf("Tamlinux %s version notes\n\n"
-		"No version notes recorded for this version.", display_version);
+
+	struct note_block heading = {
+		.kind = NOTE_HEADING,
+		.text = g_strdup_printf("Tamlinux %s version notes",
+			display_version ? display_version : "unknown"),
+	};
+	struct note_block empty = {
+		.kind = NOTE_PARAGRAPH,
+		.text = g_strdup("No version notes recorded for this version."),
+	};
+	g_array_append_val(blocks, heading);
+	g_array_append_val(blocks, empty);
+	return blocks;
+}
+
+bool version_notes_panel_for(atom_widget *parent, const char *installed_version,
+	const char *display_version, const char *text)
+{
+	atom_widget *scroll = atom_scroller_add(parent);
+	if (!scroll)
+		return false;
+	atom_expand(scroll, 1, 1);
+	atom_scroller_keyboard_set(scroll, true);
+
+	atom_widget *content = atom_box_add(scroll, ATOM_VERTICAL);
+	if (!content)
+		return false;
+	atom_box_padding_set(content, 4);
+	atom_box_spacing_set(content, 8);
+	atom_align(content, ATOM_FILL, ATOM_START);
+
+	g_autoptr(GArray) blocks = parse_note_blocks(installed_version, display_version, text);
+	for (guint i = 0; i < blocks->len; i++) {
+		struct note_block *b = &g_array_index(blocks, struct note_block, i);
+		if (b->kind == NOTE_HEADING) {
+			atom_widget *title = atom_label_add(content, b->text);
+			if (!title)
+				return false;
+			atom_style(title, "title");
+			atom_label_wrap_set(title, true);
+			atom_align(title, ATOM_FILL, ATOM_START);
+			if (i + 1 < blocks->len)
+				atom_separator_add(content);
+		} else if (b->kind == NOTE_PARAGRAPH) {
+			atom_widget *p = atom_label_add(content, b->text);
+			if (!p)
+				return false;
+			atom_label_wrap_set(p, true);
+			atom_align(p, ATOM_FILL, ATOM_START);
+		} else if (b->kind == NOTE_BULLET) {
+			guint end = i + 1;
+			while (end < blocks->len) {
+				struct note_block *nb = &g_array_index(blocks, struct note_block, end);
+				if (nb->kind != NOTE_BULLET || nb->group_break)
+					break;
+				end++;
+			}
+			guint count = end - i;
+			atom_widget *table = atom_table_add(content, 2, count);
+			if (!table)
+				return false;
+			atom_align(table, ATOM_FILL, ATOM_START);
+			atom_table_spacing_set(table, 8, 6);
+			atom_table_column_expand_set(table, 1, 1);
+			for (guint r = 0; r < count; r++) {
+				struct note_block *nb = &g_array_index(blocks, struct note_block, i + r);
+				atom_widget *c0 = atom_table_cell_add(table, 0, r, 1, 1);
+				atom_widget *c1 = atom_table_cell_add(table, 1, r, 1, 1);
+				if (!c0 || !c1)
+					return false;
+				atom_align(c0, ATOM_START, ATOM_START);
+				atom_align(c1, ATOM_FILL, ATOM_START);
+				atom_widget *glyph = atom_label_add(c0, "\xe2\x80\xa2");
+				atom_widget *body = atom_label_add(c1, nb->text);
+				if (!glyph || !body)
+					return false;
+				atom_align(glyph, ATOM_START, ATOM_START);
+				atom_label_wrap_set(body, true);
+				atom_align(body, ATOM_FILL, ATOM_START);
+			}
+			i = end - 1;
+		}
+	}
+	return true;
+}
+
+bool version_notes_panel(atom_widget *parent)
+{
+	g_autofree char *text = read_text(notes_path(), NOTES_LIMIT);
+	return version_notes_panel_for(parent, installed, display, text);
+}
+
+int version_notes_preferred_width(int avail_width, int avail_height)
+{
+	g_autofree char *text = read_text(notes_path(), NOTES_LIMIT);
+	g_autoptr(GArray) blocks = parse_note_blocks(installed, display, text);
+	size_t chars = 0;
+	guint body_blocks = 0;
+	for (guint i = 0; i < blocks->len; i++) {
+		struct note_block *b = &g_array_index(blocks, struct note_block, i);
+		if (b->kind == NOTE_HEADING)
+			continue;
+		body_blocks++;
+		chars += strlen(b->text);
+	}
+	int width = NOTES_BASE_W;
+	if (chars < 180 && body_blocks <= 2) {
+		width = NOTES_COMPACT_W;
+	} else {
+		if (chars > 900) {
+			int extra = (int)((chars - 900) / 4);
+			width = MIN(NOTES_MAX_W, NOTES_BASE_W + extra);
+		}
+		if (avail_height > 0) {
+			int chars_per_line = MAX(32, (width - 48) / 8);
+			int est_lines = (int)(chars / (size_t)chars_per_line) + (int)body_blocks * 2;
+			int est_h = est_lines * 22 + 80;
+			if (est_h > avail_height - 40)
+				width = NOTES_MAX_W;
+		}
+	}
+	if (avail_width > 0) {
+		int cap = avail_width > 64 ? avail_width - 32 : avail_width;
+		if (width > cap)
+			width = cap;
+		if (width < 240 && cap >= 240)
+			width = 240;
+	}
+	return width;
 }
 
 char *version_widget_notes(void)
 {
-	const char *path = env_or("TAMLINUX_VERSION_NOTES",
-		"/usr/lib/tamlinux/current/share/tamlinux/version-notes.txt");
-	g_autofree char *text = read_text(path, NOTES_LIMIT);
+	g_autofree char *text = read_text(notes_path(), NOTES_LIMIT);
 	return version_notes(installed, display, text);
 }
 
@@ -254,6 +472,7 @@ atom_widget *version_widget_add(atom_widget *parent, atom_cb action, void *data,
 		atom_del(button);
 		return NULL;
 	}
+	atom_style(button, "flat");
 	if (hover) {
 		if (!tooltip)
 			update_tooltip();

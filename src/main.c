@@ -962,6 +962,19 @@ static void back_from_notes(atom_widget *widget, void *data)
 	show_overflow(dock, dock->notes_index);
 }
 
+static int version_notes_width(const struct dock *dock)
+{
+	const struct atom_output_info *out = dock && dock->menu_output.width > 0 ?
+		&dock->menu_output : (dock ? &dock->output : NULL);
+	int avail_w = 0, avail_h = 0;
+	if (out && out->width > 0 && out->height > 0) {
+		int sc = out->scale > 0 ? out->scale : 1;
+		avail_w = out->width / sc;
+		avail_h = MAX(200, out->height / sc - BAR_HEIGHT - 24);
+	}
+	return version_notes_preferred_width(avail_w, avail_h);
+}
+
 static void show_overflow_notes(atom_widget *button, void *data)
 {
 	struct dock *dock = data;
@@ -969,23 +982,17 @@ static void show_overflow_notes(atom_widget *button, void *data)
 	atom_del(dock->menu_body);
 	atom_widget *col = atom_box_add(dock->menu, ATOM_VERTICAL);
 	dock->menu_body = col;
+	if (col)
+		atom_expand(col, 1, 1);
 	atom_box_padding_set(col, 8);
 	atom_box_spacing_set(col, 4);
 	atom_widget *back = col ? atom_button_add(col, "Back to Overflow") : NULL;
-	atom_widget *scroll = col ? atom_scroller_add(col) : NULL;
-	g_autofree char *notes = version_widget_notes();
-	atom_widget *label = scroll ? atom_label_add(scroll, notes) : NULL;
-	if (!back || !label || atom_on(back, ATOM_CLICKED, back_from_notes, dock) != 0) {
+	if (!back || atom_on(back, ATOM_CLICKED, back_from_notes, dock) != 0 ||
+	    !version_notes_panel(col)) {
 		close_menu();
 		return;
 	}
-	atom_expand(scroll, 1, 1);
-	atom_scroller_keyboard_set(scroll, true);
-	atom_label_wrap_set(label, true);
-	/* Fill the viewport width so the label measures and draws at the
-	 * same width; a shrunk label centers overflowing text and hides
-	 * its top where no scroll can reach it. */
-	atom_align(label, ATOM_FILL, ATOM_CENTER);
+	fit_popup(dock, version_notes_width(dock));
 	atom_focus(back);
 }
 
@@ -1980,7 +1987,9 @@ static bool bar_open_panel(struct dock *dock, struct panel_control panel,
 			show_keyboard_board(dock);
 		return true;
 	case PANEL_VERSION:
-		if (!middle && open_popup(dock, dock->window, rect, ephemeral))
+		if (!middle &&
+		    open_popup_sized(dock, dock->window, rect,
+		    version_notes_width(dock), ephemeral))
 			show_version_notes_panel(dock);
 		return true;
 	case PANEL_NONE:
@@ -3185,20 +3194,11 @@ static void show_version_notes_panel(struct dock *dock)
 	atom_widget *col = replace_popup_body(dock);
 	if (col)
 		atom_expand(col, 1, 1);
-	atom_widget *scroll = col ? atom_scroller_add(col) : NULL;
-	g_autofree char *notes = version_widget_notes();
-	atom_widget *label = scroll ? atom_label_add(scroll, notes) : NULL;
-	if (!label) {
+	if (!col || !version_notes_panel(col)) {
 		close_menu();
 		return;
 	}
-	atom_expand(scroll, 1, 1);
-	atom_scroller_keyboard_set(scroll, true);
-	atom_label_wrap_set(label, true);
-	/* Fill the viewport width so the label measures and draws at the
-	 * same width; a shrunk label centers overflowing text and hides
-	 * its top where no scroll can reach it. */
-	atom_align(label, ATOM_FILL, ATOM_CENTER);
+	fit_popup(dock, version_notes_width(dock));
 }
 
 static bool open_panel_by_id(const char *focused, const char *raw_id)
@@ -3222,13 +3222,15 @@ static bool open_panel_by_id(const char *focused, const char *raw_id)
 	atom_box_padding_set(card, 0);
 	bool is_disk = strcmp(id, DISK_SPEEDTEST_ID) == 0;
 	bool is_sysinfo = strcmp(id, SYSINFO_ID) == 0;
+	bool is_version = strcmp(id, "fred.tamversion") == 0;
 	int avail_h = 500;
 	if (dock->output.height > 0) {
 		int sc = dock->output.scale > 0 ? dock->output.scale : 1;
 		avail_h = MAX(200, dock->output.height / sc - BAR_HEIGHT - 24);
 	}
 	atom_min_size(card,
-		is_disk ? 320 : (is_sysinfo ? SYSINFO_WIDTH : MENU_WIDTH),
+		is_disk ? 320 : (is_sysinfo ? SYSINFO_WIDTH :
+			(is_version ? version_notes_width(dock) : MENU_WIDTH)),
 		is_disk ? 0 : (is_sysinfo ? avail_h : 500));
 	if (!is_disk)
 		atom_expand(card, 1, 1);
