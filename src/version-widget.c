@@ -389,7 +389,7 @@ static void update_tooltip(void)
 		read_text("/proc/sys/kernel/osrelease", METADATA_LIMIT);
 	const char *compositor = env_or("TAMLINUX_COMPOSITOR",
 		env_or("XDG_CURRENT_DESKTOP", env_or("DESKTOP_SESSION", "tam-pane")));
-	const char *compositor_version = env_or("TAMLINUX_HYPRLAND_VERSION", "");
+	const char *compositor_version = env_or("TAMLINUX_COMPOSITOR_VERSION", "");
 	g_autofree char *os = os_name();
 	GString *text = g_string_new(title);
 	g_string_append_printf(text, "\n%s", os);
