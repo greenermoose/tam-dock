@@ -1,8 +1,11 @@
 WHATNOW
 
-Updated: 2026-12-03, with W46
+Updated: 2026-12-03, with W48
 
 STATE
+
+  W48 lets Go, Start and Quick Launch grow within their output. The
+  dock build uses the new tam-atom popup and measurement interfaces.
 
   W47 records the test migration. The native checks, clipboard, headless smoke and session rehearsals use
 

@@ -5,7 +5,18 @@
   "start.fixture": {"label": "Fixture", "action": "true"},
   "quicklaunch": {"label": "Quick Launch", "aliases": ["quick"]},
   "quicklaunch.test": {"label": "Test action", "target": "start"},
+  "quicklaunch.01": {"label": "Launch 01", "target": "start"},
+  "quicklaunch.02": {"label": "Launch 02", "target": "start"},
+  "quicklaunch.03": {"label": "Launch 03", "target": "start"},
+  "quicklaunch.04": {"label": "Launch 04", "target": "start"},
+  "quicklaunch.05": {"label": "Launch 05", "target": "start"},
+  "quicklaunch.06": {"label": "Launch 06", "target": "start"},
+  "quicklaunch.07": {"label": "Launch 07", "target": "start"},
+  "quicklaunch.08": {"label": "Launch 08", "target": "start"},
+  "quicklaunch.09": {"label": "Launch 09", "target": "start"},
+  "quicklaunch.10": {"label": "Launch 10", "target": "start"},
+  "quicklaunch.11": {"label": "Launch 11", "target": "start"},
   "style": {"label": "Style"},
   "style.bar": {"label": "Menu Bar"},
-  "style.bar.position": {"label": "Position", "target": "quicklaunch"}
+  "style.bar.position": {"label": "Position", "action": "true"}
 }

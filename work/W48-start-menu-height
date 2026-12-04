@@ -1,0 +1,26 @@
+W48 START MENU HEIGHT
+
+Date: 2026-12-03
+AI harness: Codex CLI 0.173.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "Allow this menu to grow when there is room on the screen so
+  it doesn't need to be scrolled."
+  Fred: "Implement the plan."
+
+DONE
+
+  - Grow menu cards from their existing height using widget metrics.
+    Keep the expanded height during search and route changes.
+  - Built and ran the dock's headless seat checks with sibling sources.
+
+FAILED
+
+  - The sandbox blocks temporary Wayland sockets. The isolated
+    compositor test ran with sandbox approval.
+
+HANDOFF
+
+  - Verify the next packaged candidate on a physical display.

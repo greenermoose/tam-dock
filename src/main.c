@@ -129,6 +129,7 @@ struct dock {
 	size_t keyboard_board_index;
 	size_t notes_index, clock_index;
 	atom_widget *menu_parent, *menu_body, *menu_scroller, *menu_rows;
+	int menu_height;
 	char *menu_route;
 	atom_widget *menu_search, *menu_back;
 	GPtrArray *menu_history;
@@ -244,6 +245,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	menu_prompt_finish(dock->prompt, NULL);
 	g_clear_pointer(&dock->prompt, menu_prompt_free);
 	dock->menu = dock->menu_parent = dock->menu_body = dock->menu_scroller = dock->menu_rows = NULL;
+	dock->menu_height = 0;
 	dock->clock_index = dock->weather_index = dock->tides_index = dock->agents_index =
 		dock->sysinfo_index = dock->network_index = dock->bluetooth_index =
 		dock->audio_index = dock->display_index = dock->monitor_index = dock->tray_index =
@@ -567,6 +569,8 @@ static void set_menu_route(struct dock *dock, const char *route)
 	atom_expand(dock->menu_scroller, 1, 1);
 	menu_runtime_provider(string(member(menu_data, route), "provider"), true);
 	rebuild_menu_rows(dock, "");
+	if (dock->menu_parent == dock->menu)
+		atom_layer_popup_grow_height(dock->menu);
 }
 
 static void refresh_catalog(void)
@@ -730,6 +734,29 @@ static atom_widget *desktop_box(atom_widget *parent, enum atom_orient orientatio
 	return box;
 }
 
+static int catalog_height(struct dock *dock, int width, int available, int scale)
+{
+	int height = atom_widget_content_height(dock->menu_body,
+		atom_widget_px(dock->menu, width));
+	int logical_height = (int)(((int64_t)height * 1200 + scale - 1) / scale);
+	dock->menu_height = MAX(dock->menu_height, MAX(MENU_HEIGHT, logical_height));
+	return MIN(dock->menu_height, available);
+}
+
+static void prepare_catalog_overlay(atom_widget *win, int inner_width, void *data)
+{
+	struct dock *dock = data;
+	struct atom_rect geometry = atom_geometry(win);
+	int padding = (geometry.w - inner_width) / 2;
+	int scale = atom_widget_px(win, 1200);
+	if (scale <= 0 || inner_width <= 0)
+		return;
+	int width = (int)((int64_t)inner_width * 1200 / scale);
+	int available = MAX(0, (int)((int64_t)(geometry.h - 2 * padding) * 1200 / scale));
+	int height = catalog_height(dock, MIN(MENU_WIDTH, width), available, scale);
+	atom_min_size(dock->menu_parent, MENU_WIDTH, height);
+}
+
 static void prepare_desktop_go(atom_widget *win, int inner_width, void *data)
 {
 	(void)data;
@@ -741,7 +768,7 @@ static void prepare_desktop_go(atom_widget *win, int inner_width, void *data)
 	int top = MIN(desktop_go.top, MAX(0, height - 1));
 	int end = MAX(top + 1, height - desktop_go.bottom);
 	int menu_width = MIN(MENU_WIDTH, width);
-	int menu_height = MIN(MENU_HEIGHT, end - top);
+	int menu_height = catalog_height(&desktop_menu, menu_width, end - top, scaled);
 	int x = CLAMP(desktop_go.x, 0, width - menu_width);
 	int y = CLAMP(desktop_go.y, top, end - menu_height);
 	atom_min_size(desktop_go.left, x, 0);
@@ -868,10 +895,11 @@ static bool open_menu_route_mode(const char *input, const char *focused,
 	}
 	atom_style(card, "card");
 	atom_box_padding_set(card, 0);
-	atom_min_size(card, MENU_WIDTH, MENU_HEIGHT);
+	atom_min_size(card, MENU_WIDTH, 0);
 	atom_expand(card, 1, 1);
 	atom_align(card, ATOM_CENTER, bottom ? ATOM_END : ATOM_START);
 	dock->menu_parent = card;
+	atom_win_prepare_layout_set(dock->menu, prepare_catalog_overlay, dock);
 	set_menu_route(dock, route);
 	return open_menu == dock;
 }

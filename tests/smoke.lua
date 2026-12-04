@@ -32,11 +32,13 @@ S.test("headless Go input proof", function()
         env.TAM_DOCK_WEATHER_BIN, env.TAM_DOCK_TEST_PANE = helpers, path(pane)
         env.PATH = helpers .. ":" .. env.PATH
         env.TAM_DOCK_PROMPT_PROOF, env.TAM_DOCK_WIDGET_PROOF, env.TAM_DOCK_VERSION_PROOF = "1", "1", "1"
+        env.TAM_DOCK_START_HEIGHT_PROOF = "1"
         local result = P.run({ "sh", runner, test, "--dock", binary, path("tests/menu.jsonc"),
             path("preview/tam-pane.lua") }, { env = env, clear_env = true, timeout = 120 })
         io.stdout:write(result.stdout)
         T.eq(result.code, 0, result.stderr)
         for _, proof in ipairs({
+            "Start menu fits tall and short outputs",
             "dock select and input return results and cancel on both edges",
             "workspaces and indicator hover on both edges",
             "dock version hover, notes and Overflow on both edges",
