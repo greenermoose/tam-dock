@@ -592,3 +592,85 @@ void dock_desktop_stop(void)
 	desktop_retry = 0;
 	desktop_disconnect();
 }
+
+bool dock_compositor_focused_window(char *id_out, size_t id_size, char *app_out, size_t app_size)
+{
+	if (id_out && id_size)
+		id_out[0] = '\0';
+	if (app_out && app_size)
+		app_out[0] = '\0';
+	g_autofree char *path = compositor_path();
+	if (!path)
+		return false;
+	int fd = tam_sock_connect(path, TIMEOUT_MS);
+	if (fd < 0)
+		return false;
+	bool found = false;
+	const char command[] = "windows\n";
+	char line[1024];
+	uint64_t deadline = atom_now_ms() + TIMEOUT_MS;
+	if (!same_user(fd) ||
+	    send(fd, command, sizeof(command) - 1, MSG_NOSIGNAL) != (ssize_t)(sizeof(command) - 1) ||
+	    tam_sock_read_line(fd, line, sizeof(line), TIMEOUT_MS) != 2 ||
+	    strcmp(line, "OK") != 0)
+		goto out;
+	for (size_t i = 0; i < 256 && atom_now_ms() < deadline; i++) {
+		uint64_t now = atom_now_ms();
+		if (now >= deadline || tam_sock_read_line(fd, line, sizeof(line), (int)(deadline - now)) < 0)
+			break;
+		if (strcmp(line, "END") == 0)
+			break;
+		char *save = NULL;
+		char *type = strtok_r(line, "\t", &save);
+		if (!type || strcmp(type, "window") != 0)
+			continue;
+		const char *id = NULL;
+		const char *app = NULL;
+		bool focused = false;
+		for (char *field = strtok_r(NULL, "\t", &save); field;
+		     field = strtok_r(NULL, "\t", &save)) {
+			if (g_str_has_prefix(field, "id="))
+				id = field + 3;
+			else if (g_str_has_prefix(field, "app_id="))
+				app = field + 7;
+			else if (strcmp(field, "focused=1") == 0)
+				focused = true;
+		}
+		if (focused) {
+			if (id_out && id_size && id)
+				g_strlcpy(id_out, id, id_size);
+			if (app_out && app_size && app) {
+				g_autofree char *decoded = g_strcompress(app);
+				g_strlcpy(app_out, decoded, app_size);
+			}
+			found = true;
+			break;
+		}
+	}
+out:
+	close(fd);
+	return found;
+}
+
+bool dock_compositor_send_key(const char *combo)
+{
+	if (!combo || !*combo || strpbrk(combo, "\r\n\t"))
+		return false;
+	g_autofree char *path = compositor_path();
+	if (!path)
+		return false;
+	int fd = tam_sock_connect(path, TIMEOUT_MS);
+	if (fd < 0)
+		return false;
+	bool ok = false;
+	g_autofree char *command = g_strdup_printf("dispatch send_key %s\n", combo);
+	size_t len = strlen(command);
+	char line[256];
+	if (same_user(fd) &&
+	    send(fd, command, len, MSG_NOSIGNAL) == (ssize_t)len &&
+	    tam_sock_read_line(fd, line, sizeof(line), TIMEOUT_MS) >= 2 &&
+	    strncmp(line, "OK", 2) == 0)
+		ok = true;
+	close(fd);
+	return ok;
+}

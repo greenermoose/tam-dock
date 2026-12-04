@@ -25,4 +25,8 @@ void dock_menu_stop(void);
 void dock_desktop_start(void (*click)(const char *output, int x, int y), void (*changed)(void));
 void dock_desktop_stop(void);
 
+/* Query the focused tam-pane window and dispatch a key combo via TAM_PANE_SOCKET. */
+bool dock_compositor_focused_window(char *id_out, size_t id_size, char *app_out, size_t app_size);
+bool dock_compositor_send_key(const char *combo);
+
 #endif

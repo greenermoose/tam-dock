@@ -14,6 +14,8 @@
 #include "audio-widget.h"
 #include "display-widget.h"
 #include "monitor-widget.h"
+#include "clipboard-history.h"
+#include "clipboard-panel.h"
 #include "disk-speedtest-panel.h"
 #include "dock-util.h"
 #include "power-widget.h"
@@ -261,6 +263,7 @@ static void menu_destroyed(atom_widget *widget, void *data)
 	open_menu = NULL;
 	open_panel_id[0] = '\0';
 	disk_speedtest_stop();
+	clipboard_panel_close();
 	dock->frozen = false;
 	dock->menu_ephemeral = false;
 	dock->popup_inside = false;
@@ -3196,7 +3199,8 @@ static const char *canonical_panel_id(const char *id)
 	    strcmp(id, DISPLAY_ID) == 0 ||
 	    strcmp(id, TRAY_ID) == 0 ||
 	    strcmp(id, POWER_ID) == 0 ||
-	    strcmp(id, DISK_SPEEDTEST_ID) == 0)
+	    strcmp(id, DISK_SPEEDTEST_ID) == 0 ||
+	    strcmp(id, CLIPBOARD_PANEL_ID) == 0)
 		return id;
 	return NULL;
 }
@@ -3243,6 +3247,14 @@ static bool open_panel_by_id(const char *focused, const char *raw_id)
 	if (!dock)
 		return false;
 
+	bool is_disk = strcmp(id, DISK_SPEEDTEST_ID) == 0;
+	bool is_clipboard = strcmp(id, CLIPBOARD_PANEL_ID) == 0;
+	char target_win[64] = "";
+	char target_app[128] = "";
+	if (is_clipboard)
+		dock_compositor_focused_window(target_win, sizeof(target_win),
+			target_app, sizeof(target_app));
+
 	close_menu();
 	if (!open_overlay(dock))
 		return false;
@@ -3253,7 +3265,6 @@ static bool open_panel_by_id(const char *focused, const char *raw_id)
 	}
 	atom_style(card, "card");
 	atom_box_padding_set(card, 0);
-	bool is_disk = strcmp(id, DISK_SPEEDTEST_ID) == 0;
 	bool is_sysinfo = strcmp(id, SYSINFO_ID) == 0;
 	bool is_version = strcmp(id, "fred.tamversion") == 0;
 	int avail_h = 500;
@@ -3261,17 +3272,30 @@ static bool open_panel_by_id(const char *focused, const char *raw_id)
 		int sc = dock->output.scale > 0 ? dock->output.scale : 1;
 		avail_h = MAX(200, dock->output.height / sc - BAR_HEIGHT - 24);
 	}
-	atom_min_size(card,
-		is_disk ? 320 : (is_sysinfo ? SYSINFO_WIDTH :
-			(is_version ? version_notes_width(dock) : MENU_WIDTH)),
-		is_disk ? 0 : (is_sysinfo ? avail_h : 500));
+	int card_w = is_disk ? 320 :
+		(is_clipboard ? 640 :
+		(is_sysinfo ? SYSINFO_WIDTH :
+		(is_version ? version_notes_width(dock) : MENU_WIDTH)));
+	int card_h = is_disk ? 0 :
+		(is_clipboard ? MIN(520, avail_h) :
+		(is_sysinfo ? avail_h : 500));
+	atom_min_size(card, card_w, card_h);
 	if (!is_disk)
 		atom_expand(card, 1, 1);
-	atom_align(card, ATOM_CENTER, is_disk ? ATOM_CENTER : (bottom ? ATOM_END : ATOM_START));
+	atom_align(card, ATOM_CENTER,
+		(is_disk || is_clipboard) ? ATOM_CENTER : (bottom ? ATOM_END : ATOM_START));
 	dock->menu_parent = card;
 
 	if (is_disk) {
 		if (!disk_speedtest_panel(card, close_menu)) {
+			close_menu();
+			return false;
+		}
+		g_strlcpy(open_panel_id, id, sizeof(open_panel_id));
+		return open_menu == dock;
+	}
+	if (is_clipboard) {
+		if (!clipboard_panel_show(card, dock->menu, close_menu, target_win, target_app)) {
 			close_menu();
 			return false;
 		}
@@ -3421,6 +3445,22 @@ static bool handle_shell_cmd(const char *focused, int argc,
 			if (docks[i].window)
 				live++;
 		snprintf(reply, reply_size, "%zu", live);
+		return true;
+	}
+
+	if (strcmp(method, "clipboardClear") == 0) {
+		struct clipboard_store *store = clipboard_history_store();
+		clipboard_store_clear(store);
+		clipboard_store_save(store);
+		clipboard_panel_refresh();
+		g_strlcpy(reply, "ok", reply_size);
+		return true;
+	}
+
+	if (strcmp(method, "clipboardStatus") == 0) {
+		size_t count = clipboard_store_count(clipboard_history_store());
+		bool is_open = open_menu && strcmp(open_panel_id, CLIPBOARD_PANEL_ID) == 0;
+		snprintf(reply, reply_size, "%s %zu", is_open ? "open" : "closed", count);
 		return true;
 	}
 
@@ -3625,6 +3665,23 @@ int main(int argc, char **argv)
 	}
 	if (argc > 1 && strcmp(argv[1], "shell") == 0)
 		return dock_shell_send(argc - 2, argv + 2);
+	if (argc > 1 && strcmp(argv[1], "clipboard") == 0) {
+		if (argc == 3 && (strcmp(argv[2], "toggle") == 0 ||
+		    strcmp(argv[2], "summon") == 0 || strcmp(argv[2], "hide") == 0)) {
+			char *args[] = { argv[2], (char *)CLIPBOARD_PANEL_ID };
+			return dock_shell_send(2, args);
+		}
+		if (argc == 3 && strcmp(argv[2], "clear") == 0) {
+			char *args[] = { (char *)"clipboardClear" };
+			return dock_shell_send(1, args);
+		}
+		if (argc == 3 && strcmp(argv[2], "status") == 0) {
+			char *args[] = { (char *)"clipboardStatus" };
+			return dock_shell_send(1, args);
+		}
+		fputs("usage: tam-dock clipboard toggle|summon|hide|clear|status\n", stderr);
+		return 2;
+	}
 	bool control = false;
 	const char *menu_path = getenv("TAMLINUX_MENU_DEFAULT");
 	if (!menu_path)
@@ -3704,6 +3761,7 @@ int main(int argc, char **argv)
 		power_start(power_changed);
 		keyboard_board_start();
 		disk_speedtest_start();
+		clipboard_history_start(clipboard_panel_refresh);
 			atom_keep_running_set(true);
 			install_exit_signals();
 			refresh_outputs(NULL);
@@ -3735,6 +3793,8 @@ int main(int argc, char **argv)
 		tray_stop();
 		power_stop();
 		disk_speedtest_stop();
+		clipboard_panel_shutdown();
+		clipboard_history_stop();
 		keyboard_layout_stop();
 		atom_shutdown();
 		bar_widgets_stop();
