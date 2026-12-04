@@ -4,6 +4,7 @@ Updated: 2026-12-04, with W49
 
 STATE
 
+  W50 Let scroll events pass through the tides chart.
   0.4.10 on dev: removes the retired TAMLINUX_HYPRLAND_VERSION env lookup
   in version-widget.c (replaced by TAMLINUX_COMPOSITOR_VERSION) and carries
   forward W49's Set, Mirror and Omarchy controls and window-title previews.

@@ -913,6 +913,8 @@ static bool curve_input(atom_widget *canvas, const struct atom_canvas_input *in,
 	case ATOM_CANVAS_LEAVE:
 		page->scrubbing = false;
 		break;
+	case ATOM_CANVAS_SCROLL:
+		return false;
 	case ATOM_CANVAS_RELEASE:
 		return true;
 	case ATOM_CANVAS_KEY:

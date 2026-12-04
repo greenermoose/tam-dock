@@ -2,7 +2,7 @@
 
 tam-dock is the native Wayland bar, menu, and dock for Tamlinux.
 
-- **Current version:** 0.4.10 on dev. Provides `tam-dock` and the native clipboard commands (`tam-copy`, `tam-paste`, `wl-copy`, `wl-paste`).
+- **Current version:** 0.4.11 on dev. Provides `tam-dock` and the native clipboard commands (`tam-copy`, `tam-paste`, `wl-copy`, `wl-paste`).
 - **Next** — Complete Fred's desktop trials for the remaining PH02 widgets/panels and proceed to PH03 grouped app switching. (The graphical session and capture portals live in `tam-stem` per D296/D297.)
 - **Versioning** — Bump the patch version with each code change in a development series. Each minor series starts at patch 0. Planned patch numbers show the intended order and may move as work lands. The phase plans describe the scope and acceptance checks for each series. Tamlinux releases have their own version sequence.
 

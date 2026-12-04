@@ -62,6 +62,13 @@ static void write_text(const char *path, const char *text)
 
 int main(void)
 {
+	struct panel panel = { .scrubbing = true, .scrub = 123 };
+	const struct atom_canvas_input scroll = { .type = ATOM_CANVAS_SCROLL };
+	page = &panel;
+	assert(!curve_input(NULL, &scroll, NULL));
+	assert(panel.scrubbing && panel.scrub == 123);
+	page = NULL;
+
 	/* Times convert from the place's wall clock to instants. */
 	gint64 t;
 	assert(sample_time("2026-01-01T05:00", -18000, &t) && t == 1767261600);
