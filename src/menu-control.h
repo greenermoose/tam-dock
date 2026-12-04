@@ -22,7 +22,7 @@ bool dock_menu_listen(dock_menu_cb menu_cmd,
 	void (*close_menu)(void), dock_shell_cb shell_cmd);
 void dock_menu_stop(void);
 /* A NULL output signals session lock or loss of the event stream. */
-void dock_desktop_start(void (*click)(const char *output, int x, int y));
+void dock_desktop_start(void (*click)(const char *output, int x, int y), void (*changed)(void));
 void dock_desktop_stop(void);
 
 #endif

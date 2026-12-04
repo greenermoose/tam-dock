@@ -1,8 +1,11 @@
 WHATNOW
 
-Updated: 2026-12-03, with W48
+Updated: 2026-12-04, with W49
 
 STATE
+
+  W49 adds Set, Mirror and Omarchy controls and window-title
+  previews. The dock headless suite passed on both bar edges.
 
   W48 lets Go, Start and Quick Launch grow within their output. The
   dock build uses the new tam-atom popup and measurement interfaces.

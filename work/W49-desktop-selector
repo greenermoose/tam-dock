@@ -1,0 +1,40 @@
+W49 DESKTOP SELECTOR
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.2-sol
+
+GUIDANCE
+
+  Fred: "We should have three modes: Set Mode (indicated by a S), Mirror
+    Mode (M), or Omarchy Mode (O) shown after the numbers. Hovering over the
+    numbers should show which windows are being displayed. If you have three
+    displays, for example, when you hover over 1 in set mode you should see
+    a list of the set 1 windows on the left, center, and right displays. In
+    Set Mode, displays are coordinated as sets.  Clicking on 1 should show
+    set 1: tag 1 windows on your left, tag 2 windows on your center, and tag
+    3 windows on your right display. Clicking on 2 should show tag 4 windows
+    on your left, tag 5 on center, and tag 6 on right display."
+
+  Fred: "Clarify that if you have only one display on your host, you do not
+    see the mode button. If you have two displays, you will see four sets (1
+    = tags 1 and 2, 2 = tags 3 and 4, etc.). If you have three displays,
+    you'll see three sets (1 = tags 1,2,3, 2 = tags 4,5,6, etc.)."
+
+  Fred: "Implement the plan."
+
+  Fred: "Commit and then release your work claims."
+
+DONE
+
+  - Add the S/M/O control, display-aware set buttons and title previews.
+  - make test passed, including dock clicks and hover on both edges.
+
+FAILED
+
+  - The initial dock proof clicked before the new layout was ready.
+    The updated proof passed on both edges.
+
+HANDOFF
+
+  - Use the matching tam-pane change when preparing the desktop trial.

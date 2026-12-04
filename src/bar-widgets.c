@@ -6,7 +6,8 @@
 #include <tam.h>
 
 enum { TAG_COUNT = 9, TAG_MASK = (1 << TAG_COUNT) - 1,
-	MAX_TAG_ROWS = 64, RESULT_LIMIT = 16384, PROBE_TIMEOUT = 2500 };
+	MAX_TAG_ROWS = 64, RESULT_LIMIT = 16384, DESKTOP_LIMIT = 65536,
+	MAX_DESKTOP_WINDOWS = 128, TITLES_PER_DISPLAY = 8, PROBE_TIMEOUT = 2500 };
 
 enum indicator_id { RECORDING, REMINDER, NIGHTLIGHT, DND, STAY_AWAKE, INDICATOR_COUNT };
 enum state { UNAVAILABLE, INACTIVE, ACTIVE };
@@ -61,10 +62,27 @@ struct tag_state {
 	unsigned view, occupied;
 };
 
+struct desktop_output {
+	char *name;
+	unsigned selection;
+};
+
+struct desktop_window {
+	char *title, *output;
+	unsigned tags;
+};
+
+struct desktop_state {
+	char mode;
+	unsigned count, occupied, omitted;
+	GArray *outputs, *windows;
+};
+
 struct view {
-	atom_widget *group, *buttons[TAG_COUNT];
+	atom_widget *group, *buttons[TAG_COUNT], *mode_button;
 	char *output;
 	int rendered[TAG_COUNT];
+	unsigned preview_revision;
 	const bool *reveal, *frozen;
 	atom_cb recording_menu;
 	void *data;
@@ -74,6 +92,9 @@ static tam_loop_t *loop;
 static int timer;
 static GPtrArray *views;
 static GHashTable *tags;
+static struct desktop_state *desktop;
+static bool legacy_tags;
+static unsigned desktop_revision = 1;
 static tam_exec_proc_t *tags_job, *dispatch_job;
 static bool tags_refresh, always_show;
 static unsigned order[INDICATOR_COUNT], order_count;
@@ -138,6 +159,182 @@ invalid:
 	return NULL;
 }
 
+static void free_output(gpointer data)
+{
+	struct desktop_output *output = data;
+	g_free(output->name);
+}
+
+static void free_window(gpointer data)
+{
+	struct desktop_window *window = data;
+	g_free(window->title);
+	g_free(window->output);
+}
+
+static void free_desktop(struct desktop_state *state)
+{
+	g_array_unref(state->outputs);
+	g_array_unref(state->windows);
+	g_free(state);
+}
+
+static struct desktop_state *parse_desktop(const char *text)
+{
+	g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+	g_auto(GStrv) header = g_strsplit(lines[0], "\t", -1);
+	unsigned outputs, count, occupied, omitted;
+	if (g_strv_length(header) != 6 || strcmp(header[0], "desktop") ||
+	    strlen(header[1]) != 1 || !strchr("-SMO", header[1][0]) ||
+	    !mask_read(header[2], &count) || count == 0 || count > TAG_COUNT ||
+	    !mask_read(header[3], &outputs) || outputs > MAX_TAG_ROWS ||
+	    !mask_read(header[4], &occupied) || !mask_read(header[5], &omitted))
+		return NULL;
+	unsigned width = MIN(outputs, TAG_COUNT);
+	char mode = header[1][0];
+	if ((mode == '-' && outputs > 1) || (mode != '-' && outputs < 2) ||
+	    count != (mode == 'S' ? TAG_COUNT / width : TAG_COUNT))
+		return NULL;
+
+	struct desktop_state *state = g_new0(struct desktop_state, 1);
+	state->mode = mode;
+	state->count = count;
+	state->occupied = occupied;
+	state->omitted = omitted;
+	state->outputs = g_array_new(FALSE, FALSE, sizeof(struct desktop_output));
+	state->windows = g_array_new(FALSE, FALSE, sizeof(struct desktop_window));
+	g_array_set_clear_func(state->outputs, free_output);
+	g_array_set_clear_func(state->windows, free_window);
+	unsigned valid = (1u << count) - 1u;
+	for (size_t i = 1; lines[i] && *lines[i]; i++) {
+		g_auto(GStrv) fields = g_strsplit(lines[i], "\t", -1);
+		if (state->outputs->len < outputs) {
+			if (g_strv_length(fields) != 3)
+				goto invalid;
+			struct desktop_output output;
+			g_autofree char *name = g_strcompress(fields[1]);
+			if (strcmp(fields[0], "output") || !valid_output(name) ||
+			    !mask_read(fields[2], &output.selection) ||
+			    !output.selection || (output.selection & ~valid))
+				goto invalid;
+			for (guint j = 0; j < state->outputs->len; j++) {
+				if (!strcmp(name, g_array_index(state->outputs, struct desktop_output, j).name))
+					goto invalid;
+			}
+			output.name = g_steal_pointer(&name);
+			g_array_append_val(state->outputs, output);
+		} else {
+			struct desktop_window window;
+			if (g_strv_length(fields) != 4 || strcmp(fields[0], "window") ||
+			    state->windows->len == MAX_DESKTOP_WINDOWS ||
+			    !mask_read(fields[1], &window.tags) || !*fields[3])
+				goto invalid;
+			g_autofree char *name = *fields[2] ? g_strcompress(fields[2]) : NULL;
+			if ((name && (!valid_output(name) || window.tags)) || (!name && !window.tags))
+				goto invalid;
+			window.output = g_steal_pointer(&name);
+			g_autofree char *title = g_strcompress(fields[3]);
+			for (char *ch = title; *ch; ch++) {
+				if (g_ascii_iscntrl(*ch))
+					*ch = ' ';
+			}
+			window.title = g_utf8_make_valid(title, -1);
+			g_array_append_val(state->windows, window);
+		}
+		if (!lines[i + 1] || (!*lines[i + 1] && lines[i + 2]))
+			goto invalid;
+	}
+	if (state->outputs->len == outputs)
+		return state;
+invalid:
+	free_desktop(state);
+	return NULL;
+}
+
+static const struct desktop_output *desktop_output(const char *name)
+{
+	for (guint i = 0; desktop && i < desktop->outputs->len; i++) {
+		const struct desktop_output *output = &g_array_index(desktop->outputs, struct desktop_output, i);
+		if (!strcmp(name, output->name))
+			return output;
+	}
+	return NULL;
+}
+
+static void preview_titles(GString *tip, unsigned mask, const char *output)
+{
+	unsigned count = 0;
+	for (guint i = 0; i < desktop->windows->len; i++) {
+		const struct desktop_window *window = &g_array_index(desktop->windows, struct desktop_window, i);
+		bool matches = window->output ? g_strcmp0(output, window->output) == 0 :
+			(window->tags & mask) != 0;
+		if (!matches)
+			continue;
+		if (count++ < TITLES_PER_DISPLAY)
+			g_string_append_printf(tip, "\n%s", window->title);
+	}
+	if (count > TITLES_PER_DISPLAY || (desktop->omitted & mask))
+		g_string_append(tip, "\nMore windows…");
+	else if (!count)
+		g_string_append(tip, "\nNo windows");
+}
+
+static bool output_has_local_windows(const char *output)
+{
+	for (guint i = 0; i < desktop->windows->len; i++) {
+		const struct desktop_window *window = &g_array_index(desktop->windows, struct desktop_window, i);
+		if (g_strcmp0(window->output, output) == 0)
+			return true;
+	}
+	return false;
+}
+
+static bool desktop_preview(atom_widget *button, const char *output_name,
+	unsigned number, bool refresh)
+{
+	unsigned mask = 1u << (number - 1);
+	if (desktop->mode == 'S') {
+		unsigned width = MIN(desktop->outputs->len, TAG_COUNT);
+		mask = ((1u << width) - 1u) << ((number - 1) * width);
+	}
+	if (!refresh)
+		return (desktop->occupied & mask) != 0;
+	GString *tip = g_string_new(NULL);
+	if (desktop->mode == 'S') {
+		unsigned width = MIN(desktop->outputs->len, TAG_COUNT);
+		g_string_append_printf(tip, "Set %u", number);
+		for (guint i = 0; i < desktop->outputs->len; i++) {
+			const struct desktop_output *output = &g_array_index(desktop->outputs, struct desktop_output, i);
+			unsigned tag = (number - 1) * width + i + 1;
+			if (i < width) {
+				g_string_append_printf(tip, "\n\n%s · Tag %u", output->name, tag);
+				preview_titles(tip, 1u << (tag - 1), output->name);
+			} else {
+				g_string_append_printf(tip, "\n\n%s\nNo tag", output->name);
+				if (output_has_local_windows(output->name))
+					preview_titles(tip, 0, output->name);
+			}
+		}
+	} else {
+		g_string_append_printf(tip, "Tag %u", number);
+		if (desktop->mode == 'M') {
+			preview_titles(tip, mask, NULL);
+			for (guint i = 0; i < desktop->outputs->len; i++) {
+				const struct desktop_output *output = &g_array_index(desktop->outputs, struct desktop_output, i);
+				if (output_has_local_windows(output->name)) {
+					g_string_append_printf(tip, "\n\n%s", output->name);
+					preview_titles(tip, 0, output->name);
+				}
+			}
+		} else {
+			preview_titles(tip, mask, output_name);
+		}
+	}
+	atom_tooltip_set(button, tip->str);
+	g_string_free(tip, TRUE);
+	return (desktop->occupied & mask) != 0;
+}
+
 static bool complete(const tam_exec_result_t *res)
 {
 	return !res->error && !res->timed_out && !res->truncated;
@@ -157,9 +354,20 @@ static void tags_done(tam_exec_result_t *res, void *data)
 	tam_exec_finish(tags_job);
 	tags_job = NULL;
 	const char *text = result_text(res);
+	if (!legacy_tags && complete(res) && res->exit_code == 1 &&
+	    g_strcmp0(res->stderr_buf, "tam-pane msg: unknown command\n") == 0) {
+		legacy_tags = true;
+		tags_refresh = true;
+	}
 	g_clear_pointer(&tags, g_hash_table_unref);
-	if (text && (!*text || g_str_has_suffix(text, "\n")))
-		tags = parse_tags(text);
+	g_clear_pointer(&desktop, free_desktop);
+	if (text && (!*text || g_str_has_suffix(text, "\n"))) {
+		if (legacy_tags)
+			tags = parse_tags(text);
+		else if (*text)
+			desktop = parse_desktop(text);
+	}
+	desktop_revision++;
 	bar_widgets_update();
 }
 
@@ -244,10 +452,13 @@ static bool advance(void *unused)
 	tam_loop_iterate(loop, 0);
 	if (tags_refresh && !tags_job && !dispatch_job) {
 		tags_refresh = false;
-		const char *argv[] = { "tam-pane", "msg", "tags", NULL };
-		tags_job = start_job(argv, PROBE_TIMEOUT, tags_done, NULL);
+		const char *argv[] = { "tam-pane", "msg", legacy_tags ? "tags" : "desktop", NULL };
+		tam_exec_opts_t opts = { .timeout_ms = PROBE_TIMEOUT, .max_output = DESKTOP_LIMIT };
+		tags_job = tam_exec_start(loop, argv, &opts, tags_done, NULL);
 		if (!tags_job) {
 			g_clear_pointer(&tags, g_hash_table_unref);
+			g_clear_pointer(&desktop, free_desktop);
+			desktop_revision++;
 			bar_widgets_update();
 		}
 	}
@@ -307,6 +518,8 @@ void bar_widgets_stop(void)
 	}
 	g_clear_pointer(&loop, tam_loop_free);
 	g_clear_pointer(&tags, g_hash_table_unref);
+	g_clear_pointer(&desktop, free_desktop);
+	legacy_tags = false;
 	g_clear_pointer(&views, g_ptr_array_unref);
 }
 
@@ -365,28 +578,50 @@ static void update_view(struct view *view)
 {
 	if (view->output) {
 		const struct tag_state *state = tags ? g_hash_table_lookup(tags, view->output) : NULL;
+		const struct desktop_output *output = desktop_output(view->output);
+		const bool refresh = view->preview_revision != desktop_revision;
+		view->preview_revision = desktop_revision;
+		unsigned count = output ? desktop->count : TAG_COUNT;
 		for (unsigned i = 0; i < TAG_COUNT; i++) {
 			atom_widget *button = view->buttons[i];
+			atom_visible_set(button, i < count);
+			if (i >= count)
+				continue;
 			unsigned bit = 1u << i;
-			bool active = state && (state->view & bit);
-			bool occupied = state && (state->occupied & bit);
-			int appearance = !state ? 0 : active ? 3 : occupied ? 2 : 1;
-			if (appearance == view->rendered[i])
+			bool active = output ? (output->selection & bit) != 0 :
+				state && (state->view & bit);
+			bool occupied = output ? desktop_preview(button, view->output, i + 1, refresh) :
+				state && (state->occupied & bit);
+			if (!output && refresh)
+				atom_tooltip_set(button, NULL);
+			int appearance = !state && !output ? 0 : active ? 3 : occupied ? 2 : 1;
+			if (appearance == view->rendered[i] && (view->reveal || !refresh))
 				continue;
 			view->rendered[i] = appearance;
 			char label[32];
 			if (view->reveal)
 				g_snprintf(label, sizeof(label), active ? "[%u]" : occupied ? "%u·" : "%u", i + 1);
 			else
-				g_snprintf(label, sizeof(label), active ? "Workspace %u (active)" :
-					occupied ? "Workspace %u (occupied)" : "Workspace %u", i + 1);
+				g_snprintf(label, sizeof(label), "%s %u%s",
+					output && desktop->mode == 'S' ? "Set" : "Tag", i + 1,
+					active ? " (active)" : occupied ? " (occupied)" : "");
 			atom_button_text_set(button, label);
 			atom_style(button, active ? "workspace-active" :
 				occupied ? "workspace-occupied" : "workspace-empty");
-			atom_disabled_set(button, !state);
+			atom_disabled_set(button, !state && !output);
+		}
+		bool show_mode = output && desktop->mode != '-';
+		atom_visible_set(view->mode_button, show_mode);
+		if (show_mode) {
+			const char *name = desktop->mode == 'S' ? "Set Mode" :
+				desktop->mode == 'M' ? "Mirror Mode" : "Omarchy Mode";
+			char label[] = { desktop->mode, '\0' };
+			atom_button_text_set(view->mode_button, view->reveal ? label : name);
+			atom_tooltip_set(view->mode_button, name);
 		}
 		return;
 	}
+
 	if (view->frozen && *view->frozen)
 		return;
 	bool visible = false;
@@ -427,15 +662,24 @@ static void destroyed(atom_widget *widget, void *data)
 static void workspace_clicked(atom_widget *button, void *data)
 {
 	struct view *view = data;
-	if (!tags || !g_hash_table_contains(tags, view->output) ||
+	const struct desktop_output *output = desktop_output(view->output);
+	if ((!output && (!tags || !g_hash_table_contains(tags, view->output))) ||
 	    !valid_output(view->output) || dispatch_job)
 		return;
-	for (unsigned i = 0; i < TAG_COUNT; i++) {
+	if (button == view->mode_button && output && desktop->mode != '-') {
+		const char *argv[] = { "tam-pane", "msg", "desktop", "cycle", NULL };
+		dispatch_job = start_job(argv, PROBE_TIMEOUT, dispatch_done, NULL);
+		schedule();
+		return;
+	}
+	unsigned count = output ? desktop->count : TAG_COUNT;
+	for (unsigned i = 0; i < count; i++) {
 		if (button != view->buttons[i])
 			continue;
-		char tag[] = { (char)('1' + i), 0 };
-		const char *argv[] = { "tam-pane", "msg", "dispatch", "tag", "view", tag, view->output, NULL };
-		dispatch_job = start_job(argv, PROBE_TIMEOUT, dispatch_done, NULL);
+		char number[] = { (char)('1' + i), 0 };
+		const char *native[] = { "tam-pane", "msg", "desktop", "select", number, view->output, NULL };
+		const char *legacy[] = { "tam-pane", "msg", "dispatch", "tag", "view", number, view->output, NULL };
+		dispatch_job = start_job(output ? native : legacy, PROBE_TIMEOUT, dispatch_done, NULL);
 		schedule();
 		return;
 	}
@@ -520,6 +764,15 @@ atom_widget *bar_widgets_add(atom_widget *parent, const char *id, const char *ou
 			atom_min_size(button, 30, 0);
 		if (button)
 			atom_on(button, ATOM_CLICKED, workspace ? workspace_clicked : indicator_clicked, view);
+	}
+	if (workspace) {
+		view->mode_button = atom_button_add(view->group, "");
+		if (view->mode_button) {
+			atom_style(view->mode_button, "workspace-empty");
+			if (reveal)
+				atom_min_size(view->mode_button, 30, 0);
+			atom_on(view->mode_button, ATOM_CLICKED, workspace_clicked, view);
+		}
 	}
 	g_ptr_array_add(views, view);
 	update_view(view);

@@ -233,6 +233,11 @@ static void update_bar_widgets(void *unused)
 	bar_widgets_update();
 }
 
+static void refresh_desktop_selector(void)
+{
+	bar_widgets_refresh(false);
+}
+
 static void menu_destroyed(atom_widget *widget, void *data)
 {
 	(void)widget;
@@ -3702,7 +3707,7 @@ int main(int argc, char **argv)
 			atom_keep_running_set(true);
 			install_exit_signals();
 			refresh_outputs(NULL);
-			dock_desktop_start(desktop_go_click);
+			dock_desktop_start(desktop_go_click, refresh_desktop_selector);
 			atom_loop_timer(atom_main_loop(), 1000, refresh_outputs, NULL);
 			status = atom_run();
 			cleanup_exit_signals();

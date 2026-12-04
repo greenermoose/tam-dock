@@ -33,9 +33,12 @@ BUILD AND USE
   TAMLINUX_BAR_EXCLUSIVE=0 disables reservation. The existing
   ~/.local/state/tamlinux/toggles/bar-off flag hides the bar.
 
-  Use fred.workspaces for the nine native tags on each output. Brackets
-  mark the active tag and a dot marks occupied tags. Click a tag to show
-  it on that output. The dock reads tam-pane's tag IPC through tam-pane msg.
+  Use fred.workspaces for the desktop selector. Brackets mark active
+  selections and a dot marks occupied selections. Hover over a number to
+  see its window titles. One display shows tags 1–9. With multiple displays,
+  click S, M or O to cycle between Set, Mirror and Omarchy modes. Set Mode
+  groups tags into four pairs on two displays or three triples on three.
+  Tag 9 is available in Mirror and Omarchy modes when using two displays.
   Use tamlinux.indicators for the recording, reminder, Night Light,
   Do Not Disturb, and Stay Awake controls. Active indicators stay visible.
   Hover over the bar to reveal the others. Set alwaysShow to true in the

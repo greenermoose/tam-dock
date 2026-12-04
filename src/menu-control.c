@@ -463,10 +463,11 @@ void dock_menu_stop(void)
 
 /* A separate subscription keeps menu-control requests independent of input. */
 static int desktop_fd = -1, desktop_retry;
-static char desktop_line[512];
+static char desktop_line[4096];
 static size_t desktop_len;
 static bool desktop_ready;
 static void (*desktop_click)(const char *, int, int);
+static void (*desktop_changed)(void);
 
 static void desktop_disconnect(void)
 {
@@ -497,6 +498,7 @@ static void desktop_event(char *line)
 	if (!desktop_ready) {
 		if (!strcmp(line, "OK")) {
 			desktop_ready = true;
+			desktop_changed();
 		} else {
 			/* Older compositors reject the subscription. */
 			dock_desktop_stop();
@@ -505,6 +507,13 @@ static void desktop_event(char *line)
 	}
 	if (!strcmp(line, "event\tsession.lock\tlocked=1")) {
 		desktop_click(NULL, 0, 0);
+		return;
+	}
+	if (g_str_has_prefix(line, "event\twindow.") ||
+	    g_str_has_prefix(line, "event\ttag.change\t") ||
+	    g_str_has_prefix(line, "event\tmonitor.") ||
+	    strcmp(line, "event\tconfig.reload") == 0) {
+		desktop_changed();
 		return;
 	}
 	const char prefix[] = "event\tdesktop.click\tmonitor=";
@@ -556,7 +565,8 @@ static bool desktop_connect(void *data)
 	int fd = path ? tam_sock_connect(path, 5) : -1;
 	if (fd < 0)
 		return true;
-	const char request[] = "subscribe desktop.click session.lock\n";
+	const char request[] = "subscribe desktop.click session.lock window.open window.close "
+		"window.change tag.change monitor.add monitor.remove config.reload\n";
 	if (same_user(fd) &&
 	    send(fd, request, sizeof(request) - 1, MSG_DONTWAIT | MSG_NOSIGNAL) ==
 		(ssize_t)(sizeof(request) - 1) &&
@@ -567,9 +577,10 @@ static bool desktop_connect(void *data)
 	return true;
 }
 
-void dock_desktop_start(void (*click)(const char *, int, int))
+void dock_desktop_start(void (*click)(const char *, int, int), void (*changed)(void))
 {
 	desktop_click = click;
+	desktop_changed = changed;
 	desktop_connect(NULL);
 	desktop_retry = atom_loop_timer(atom_main_loop(), 1000, desktop_connect, NULL);
 }
